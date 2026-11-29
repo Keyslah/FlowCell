@@ -1,3 +1,11 @@
+2026-11-29 FlowCell v0.1.19 release preparation:
+- Versioned 0.1.18 -> 0.1.19 for the current Plastered Wall 03, Button Editor, Blender setup, and updated program catalog changes.
+
+2026-11-27 Development Illustrator Layers reconciliation:
+- Updated the separate development profile to the current installed Illustrator panel structure: Files 2, Layers 21, Toolset 2, Utility 3. Retained the 20 former Layers Builder Button identities, their related Pop-outs and owners, renamed their panel to Layers, and added Rename. Removed the obsolete original Layers panel and its 19-Button Pop from active development state; their files and state are backed up.
+- Development Button-state revision 1103 -> 1104, production validator 0 issues, 30 unrelated Pop-out units preserved. All 21 action entry files match installed by SHA-256; development descriptors point to development sources. Backed up 99 verified files at flowcellbackend/local/diagnostics/illustrator-dev-layers-reconcile-20261127/. Installed Button state remained unchanged.
+- Development launcher rebuilt the release automatically and Button-state bootstrap completed. Live desktop interaction and Illustrator host execution were not tested. Development and installed profiles remain independent and future changes are not automatically synchronized.
+
 2026-11-27 Plastered Wall 03 installed and GitHub sync:
 - Merged 4 upstream commits through 17c671f with the new theme. The only merge conflict was PROGRAM_SUMMARY.txt, retaining both sets of entries. The merged frontend passed 1050 of 1050 tests and the development release rebuilt and restarted.
 - Installed FlowCell 0.1.17 -> 0.1.18 using the merged NSIS payload. Installed executable and theme hashes match the payload and source. Installed and development frontends bootstrapped successfully; the installed backend reported 5 bindings and 0 registration errors. Installer exit code was unavailable because its backend remained a descendant of the installer process wait.
