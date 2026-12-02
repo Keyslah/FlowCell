@@ -586,7 +586,7 @@ mod tests {
 
     #[test]
     fn bundled_main_looks_keep_their_mode_when_the_theme_is_stored() {
-        for mode in ["chipped-concrete", "concrete-moss", "plastered-wall-03"] {
+        for mode in ["chipped-concrete", "concrete-moss", "plastered-wall-03", "nordic-moss", "icelandic-lava-sand", "shrubland-australian-gravel"] {
             let mut theme = json!({"kind":"FlowCellTheme","version":2,
                 "target":{"kind":"flowcell","page":"main"},
                 "page":{"assets":{"background-image":{"mode":mode,"path":null}}}});

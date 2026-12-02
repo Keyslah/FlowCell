@@ -1,0 +1,1909 @@
+{
+ "_about": "FlowCell Main page geometry for main-texture-sample: the 133 rendered key shapes (47 widths/variants plus numbered cuts, each its own uv_seed so no two visible keys show the same picture), the 4 rails and the page base, exactly as the Plastered Wall 03 / Nordic Moss themes rendered them. Never edit shapes, seeds or breaks here: the Main page's skins and rails depend on them.",
+ "key_look": {
+  "frames": 8,
+  "scale": 2,
+  "samples": 96,
+  "margins": [
+   13,
+   13,
+   31,
+   33
+  ],
+  "height": 10,
+  "quality": 84,
+  "tone": 1.1,
+  "travels": [
+   0,
+   0.02041,
+   0.08163,
+   0.18367,
+   0.32653,
+   0.5102,
+   0.73469,
+   1
+  ],
+  "well": "remesh"
+ },
+ "rail_look": {
+  "scale": 2,
+  "margins": [
+   16,
+   16,
+   44,
+   56
+  ],
+  "height": 20,
+  "voxel": 0.8,
+  "quality": 88,
+  "tone": 1.1,
+  "wear_base": 0.12,
+  "wear_passes": 24,
+  "wear": 1.8
+ },
+ "keys": [
+  {
+   "name": "k048",
+   "w": 48,
+   "h": 37.294964,
+   "seed": 7048,
+   "tone": 1.0
+  },
+  {
+   "name": "k052",
+   "w": 52,
+   "h": 37.294964,
+   "seed": 7052,
+   "tone": 1.0
+  },
+  {
+   "name": "k056",
+   "w": 56,
+   "h": 37.294964,
+   "seed": 7056,
+   "tone": 1.0
+  },
+  {
+   "name": "k060",
+   "w": 60,
+   "h": 37.294964,
+   "seed": 7060,
+   "tone": 1.0
+  },
+  {
+   "name": "k064",
+   "w": 64,
+   "h": 37.294964,
+   "seed": 7064,
+   "tone": 1.0
+  },
+  {
+   "name": "k068",
+   "w": 68,
+   "h": 37.294964,
+   "seed": 7068,
+   "tone": 1.0
+  },
+  {
+   "name": "k072",
+   "w": 72,
+   "h": 37.294964,
+   "seed": 7072,
+   "tone": 1.0
+  },
+  {
+   "name": "k076",
+   "w": 76,
+   "h": 37.294964,
+   "seed": 7076,
+   "tone": 1.0
+  },
+  {
+   "name": "k080",
+   "w": 80,
+   "h": 37.294964,
+   "seed": 7080,
+   "tone": 1.0
+  },
+  {
+   "name": "k084",
+   "w": 84,
+   "h": 37.294964,
+   "seed": 7084,
+   "tone": 1.0
+  },
+  {
+   "name": "k088",
+   "w": 88,
+   "h": 37.294964,
+   "seed": 7088,
+   "tone": 1.0
+  },
+  {
+   "name": "k092",
+   "w": 92,
+   "h": 37.294964,
+   "seed": 7092,
+   "tone": 1.0
+  },
+  {
+   "name": "k096",
+   "w": 96,
+   "h": 37.294964,
+   "seed": 7096,
+   "tone": 1.0
+  },
+  {
+   "name": "k100",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0
+  },
+  {
+   "name": "k104",
+   "w": 104,
+   "h": 37.294964,
+   "seed": 7104,
+   "tone": 1.0
+  },
+  {
+   "name": "k108",
+   "w": 108,
+   "h": 37.294964,
+   "seed": 7108,
+   "tone": 1.0
+  },
+  {
+   "name": "k112",
+   "w": 112,
+   "h": 37.294964,
+   "seed": 7112,
+   "tone": 1.0
+  },
+  {
+   "name": "k116",
+   "w": 116,
+   "h": 37.294964,
+   "seed": 7116,
+   "tone": 1.0
+  },
+  {
+   "name": "k120",
+   "w": 120,
+   "h": 37.294964,
+   "seed": 7120,
+   "tone": 1.0
+  },
+  {
+   "name": "k124",
+   "w": 124,
+   "h": 37.294964,
+   "seed": 7124,
+   "tone": 1.0
+  },
+  {
+   "name": "k128",
+   "w": 128,
+   "h": 37.294964,
+   "seed": 7128,
+   "tone": 1.0
+  },
+  {
+   "name": "k132",
+   "w": 132,
+   "h": 37.294964,
+   "seed": 7132,
+   "tone": 1.0
+  },
+  {
+   "name": "k136",
+   "w": 136,
+   "h": 37.294964,
+   "seed": 7136,
+   "tone": 1.0
+  },
+  {
+   "name": "k140",
+   "w": 140,
+   "h": 37.294964,
+   "seed": 7140,
+   "tone": 1.0
+  },
+  {
+   "name": "k144",
+   "w": 144,
+   "h": 37.294964,
+   "seed": 7144,
+   "tone": 1.0
+  },
+  {
+   "name": "k148",
+   "w": 148,
+   "h": 37.294964,
+   "seed": 7148,
+   "tone": 1.0
+  },
+  {
+   "name": "k152",
+   "w": 152,
+   "h": 37.294964,
+   "seed": 7152,
+   "tone": 1.0
+  },
+  {
+   "name": "k156",
+   "w": 156,
+   "h": 37.294964,
+   "seed": 7156,
+   "tone": 1.0
+  },
+  {
+   "name": "k160",
+   "w": 160,
+   "h": 37.294964,
+   "seed": 7160,
+   "tone": 1.0
+  },
+  {
+   "name": "k164",
+   "w": 164,
+   "h": 37.294964,
+   "seed": 7164,
+   "tone": 1.0
+  },
+  {
+   "name": "k100b",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7201,
+   "tone": 1.0
+  },
+  {
+   "name": "k100c",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7202,
+   "tone": 1.0
+  },
+  {
+   "name": "k100d",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7203,
+   "tone": 1.0
+  },
+  {
+   "name": "k096b",
+   "w": 96,
+   "h": 37.294964,
+   "seed": 8360,
+   "tone": 1.0
+  },
+  {
+   "name": "k096c",
+   "w": 96,
+   "h": 37.294964,
+   "seed": 8361,
+   "tone": 1.0
+  },
+  {
+   "name": "k072b",
+   "w": 72,
+   "h": 37.294964,
+   "seed": 8120,
+   "tone": 1.0
+  },
+  {
+   "name": "k072c",
+   "w": 72,
+   "h": 37.294964,
+   "seed": 8121,
+   "tone": 1.0
+  },
+  {
+   "name": "k104b",
+   "w": 104,
+   "h": 37.294964,
+   "seed": 8440,
+   "tone": 1.0
+  },
+  {
+   "name": "k104c",
+   "w": 104,
+   "h": 37.294964,
+   "seed": 8441,
+   "tone": 1.0
+  },
+  {
+   "name": "k068b",
+   "w": 68,
+   "h": 37.294964,
+   "seed": 8080,
+   "tone": 1.0
+  },
+  {
+   "name": "k068c",
+   "w": 68,
+   "h": 37.294964,
+   "seed": 8081,
+   "tone": 1.0
+  },
+  {
+   "name": "k068d",
+   "w": 68,
+   "h": 37.294964,
+   "seed": 8082,
+   "tone": 1.0
+  },
+  {
+   "name": "k108b",
+   "w": 108,
+   "h": 37.294964,
+   "seed": 8480,
+   "tone": 1.0
+  },
+  {
+   "name": "k108c",
+   "w": 108,
+   "h": 37.294964,
+   "seed": 8481,
+   "tone": 1.0
+  },
+  {
+   "name": "k108d",
+   "w": 108,
+   "h": 37.294964,
+   "seed": 8482,
+   "tone": 1.0
+  },
+  {
+   "name": "k088b",
+   "w": 88,
+   "h": 37.294964,
+   "seed": 8280,
+   "tone": 1.0
+  },
+  {
+   "name": "k088c",
+   "w": 88,
+   "h": 37.294964,
+   "seed": 8281,
+   "tone": 1.0
+  },
+  {
+   "name": "k048-2",
+   "w": 48,
+   "h": 37.294964,
+   "seed": 7048,
+   "tone": 1.0,
+   "uv_seed": 904802
+  },
+  {
+   "name": "k048-3",
+   "w": 48,
+   "h": 37.294964,
+   "seed": 7048,
+   "tone": 1.0,
+   "uv_seed": 904803
+  },
+  {
+   "name": "k052-2",
+   "w": 52,
+   "h": 37.294964,
+   "seed": 7052,
+   "tone": 1.0,
+   "uv_seed": 905202
+  },
+  {
+   "name": "k052-3",
+   "w": 52,
+   "h": 37.294964,
+   "seed": 7052,
+   "tone": 1.0,
+   "uv_seed": 905203
+  },
+  {
+   "name": "k056-2",
+   "w": 56,
+   "h": 37.294964,
+   "seed": 7056,
+   "tone": 1.0,
+   "uv_seed": 905602
+  },
+  {
+   "name": "k056-3",
+   "w": 56,
+   "h": 37.294964,
+   "seed": 7056,
+   "tone": 1.0,
+   "uv_seed": 905603
+  },
+  {
+   "name": "k056-4",
+   "w": 56,
+   "h": 37.294964,
+   "seed": 7056,
+   "tone": 1.0,
+   "uv_seed": 905604
+  },
+  {
+   "name": "k056-5",
+   "w": 56,
+   "h": 37.294964,
+   "seed": 7056,
+   "tone": 1.0,
+   "uv_seed": 905605
+  },
+  {
+   "name": "k056-6",
+   "w": 56,
+   "h": 37.294964,
+   "seed": 7056,
+   "tone": 1.0,
+   "uv_seed": 905606
+  },
+  {
+   "name": "k060-2",
+   "w": 60,
+   "h": 37.294964,
+   "seed": 7060,
+   "tone": 1.0,
+   "uv_seed": 906002
+  },
+  {
+   "name": "k060-3",
+   "w": 60,
+   "h": 37.294964,
+   "seed": 7060,
+   "tone": 1.0,
+   "uv_seed": 906003
+  },
+  {
+   "name": "k060-4",
+   "w": 60,
+   "h": 37.294964,
+   "seed": 7060,
+   "tone": 1.0,
+   "uv_seed": 906004
+  },
+  {
+   "name": "k064-2",
+   "w": 64,
+   "h": 37.294964,
+   "seed": 7064,
+   "tone": 1.0,
+   "uv_seed": 906402
+  },
+  {
+   "name": "k064-3",
+   "w": 64,
+   "h": 37.294964,
+   "seed": 7064,
+   "tone": 1.0,
+   "uv_seed": 906403
+  },
+  {
+   "name": "k064-4",
+   "w": 64,
+   "h": 37.294964,
+   "seed": 7064,
+   "tone": 1.0,
+   "uv_seed": 906404
+  },
+  {
+   "name": "k064-5",
+   "w": 64,
+   "h": 37.294964,
+   "seed": 7064,
+   "tone": 1.0,
+   "uv_seed": 906405
+  },
+  {
+   "name": "k072-4",
+   "w": 72,
+   "h": 37.294964,
+   "seed": 7072,
+   "tone": 1.0,
+   "uv_seed": 907204
+  },
+  {
+   "name": "k072-5",
+   "w": 72,
+   "h": 37.294964,
+   "seed": 7072,
+   "tone": 1.0,
+   "uv_seed": 907205
+  },
+  {
+   "name": "k076-2",
+   "w": 76,
+   "h": 37.294964,
+   "seed": 7076,
+   "tone": 1.0,
+   "uv_seed": 907602
+  },
+  {
+   "name": "k076-3",
+   "w": 76,
+   "h": 37.294964,
+   "seed": 7076,
+   "tone": 1.0,
+   "uv_seed": 907603
+  },
+  {
+   "name": "k076-4",
+   "w": 76,
+   "h": 37.294964,
+   "seed": 7076,
+   "tone": 1.0,
+   "uv_seed": 907604
+  },
+  {
+   "name": "k076-5",
+   "w": 76,
+   "h": 37.294964,
+   "seed": 7076,
+   "tone": 1.0,
+   "uv_seed": 907605
+  },
+  {
+   "name": "k076-6",
+   "w": 76,
+   "h": 37.294964,
+   "seed": 7076,
+   "tone": 1.0,
+   "uv_seed": 907606
+  },
+  {
+   "name": "k080-2",
+   "w": 80,
+   "h": 37.294964,
+   "seed": 7080,
+   "tone": 1.0,
+   "uv_seed": 908002
+  },
+  {
+   "name": "k080-3",
+   "w": 80,
+   "h": 37.294964,
+   "seed": 7080,
+   "tone": 1.0,
+   "uv_seed": 908003
+  },
+  {
+   "name": "k080-4",
+   "w": 80,
+   "h": 37.294964,
+   "seed": 7080,
+   "tone": 1.0,
+   "uv_seed": 908004
+  },
+  {
+   "name": "k080-5",
+   "w": 80,
+   "h": 37.294964,
+   "seed": 7080,
+   "tone": 1.0,
+   "uv_seed": 908005
+  },
+  {
+   "name": "k084-2",
+   "w": 84,
+   "h": 37.294964,
+   "seed": 7084,
+   "tone": 1.0,
+   "uv_seed": 908402
+  },
+  {
+   "name": "k084-3",
+   "w": 84,
+   "h": 37.294964,
+   "seed": 7084,
+   "tone": 1.0,
+   "uv_seed": 908403
+  },
+  {
+   "name": "k084-4",
+   "w": 84,
+   "h": 37.294964,
+   "seed": 7084,
+   "tone": 1.0,
+   "uv_seed": 908404
+  },
+  {
+   "name": "k084-5",
+   "w": 84,
+   "h": 37.294964,
+   "seed": 7084,
+   "tone": 1.0,
+   "uv_seed": 908405
+  },
+  {
+   "name": "k088-4",
+   "w": 88,
+   "h": 37.294964,
+   "seed": 7088,
+   "tone": 1.0,
+   "uv_seed": 908804
+  },
+  {
+   "name": "k092-2",
+   "w": 92,
+   "h": 37.294964,
+   "seed": 7092,
+   "tone": 1.0,
+   "uv_seed": 909202
+  },
+  {
+   "name": "k092-3",
+   "w": 92,
+   "h": 37.294964,
+   "seed": 7092,
+   "tone": 1.0,
+   "uv_seed": 909203
+  },
+  {
+   "name": "k092-4",
+   "w": 92,
+   "h": 37.294964,
+   "seed": 7092,
+   "tone": 1.0,
+   "uv_seed": 909204
+  },
+  {
+   "name": "k096-4",
+   "w": 96,
+   "h": 37.294964,
+   "seed": 7096,
+   "tone": 1.0,
+   "uv_seed": 909604
+  },
+  {
+   "name": "k096-5",
+   "w": 96,
+   "h": 37.294964,
+   "seed": 7096,
+   "tone": 1.0,
+   "uv_seed": 909605
+  },
+  {
+   "name": "k100-5",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910005
+  },
+  {
+   "name": "k100-6",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910006
+  },
+  {
+   "name": "k100-7",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910007
+  },
+  {
+   "name": "k100-8",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910008
+  },
+  {
+   "name": "k100-9",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910009
+  },
+  {
+   "name": "k100-10",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910010
+  },
+  {
+   "name": "k100-11",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910011
+  },
+  {
+   "name": "k100-12",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910012
+  },
+  {
+   "name": "k100-13",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910013
+  },
+  {
+   "name": "k100-14",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910014
+  },
+  {
+   "name": "k100-15",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910015
+  },
+  {
+   "name": "k100-16",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910016
+  },
+  {
+   "name": "k100-17",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910017
+  },
+  {
+   "name": "k100-18",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910018
+  },
+  {
+   "name": "k100-19",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910019
+  },
+  {
+   "name": "k100-20",
+   "w": 100,
+   "h": 37.294964,
+   "seed": 7100,
+   "tone": 1.0,
+   "uv_seed": 910020
+  },
+  {
+   "name": "k104-4",
+   "w": 104,
+   "h": 37.294964,
+   "seed": 7104,
+   "tone": 1.0,
+   "uv_seed": 910404
+  },
+  {
+   "name": "k104-5",
+   "w": 104,
+   "h": 37.294964,
+   "seed": 7104,
+   "tone": 1.0,
+   "uv_seed": 910405
+  },
+  {
+   "name": "k112-2",
+   "w": 112,
+   "h": 37.294964,
+   "seed": 7112,
+   "tone": 1.0,
+   "uv_seed": 911202
+  },
+  {
+   "name": "k112-3",
+   "w": 112,
+   "h": 37.294964,
+   "seed": 7112,
+   "tone": 1.0,
+   "uv_seed": 911203
+  },
+  {
+   "name": "k112-4",
+   "w": 112,
+   "h": 37.294964,
+   "seed": 7112,
+   "tone": 1.0,
+   "uv_seed": 911204
+  },
+  {
+   "name": "k116-2",
+   "w": 116,
+   "h": 37.294964,
+   "seed": 7116,
+   "tone": 1.0,
+   "uv_seed": 911602
+  },
+  {
+   "name": "k116-3",
+   "w": 116,
+   "h": 37.294964,
+   "seed": 7116,
+   "tone": 1.0,
+   "uv_seed": 911603
+  },
+  {
+   "name": "k120-2",
+   "w": 120,
+   "h": 37.294964,
+   "seed": 7120,
+   "tone": 1.0,
+   "uv_seed": 912002
+  },
+  {
+   "name": "k120-3",
+   "w": 120,
+   "h": 37.294964,
+   "seed": 7120,
+   "tone": 1.0,
+   "uv_seed": 912003
+  },
+  {
+   "name": "k124-2",
+   "w": 124,
+   "h": 37.294964,
+   "seed": 7124,
+   "tone": 1.0,
+   "uv_seed": 912402
+  },
+  {
+   "name": "k124-3",
+   "w": 124,
+   "h": 37.294964,
+   "seed": 7124,
+   "tone": 1.0,
+   "uv_seed": 912403
+  },
+  {
+   "name": "k124-4",
+   "w": 124,
+   "h": 37.294964,
+   "seed": 7124,
+   "tone": 1.0,
+   "uv_seed": 912404
+  },
+  {
+   "name": "k128-2",
+   "w": 128,
+   "h": 37.294964,
+   "seed": 7128,
+   "tone": 1.0,
+   "uv_seed": 912802
+  },
+  {
+   "name": "k128-3",
+   "w": 128,
+   "h": 37.294964,
+   "seed": 7128,
+   "tone": 1.0,
+   "uv_seed": 912803
+  },
+  {
+   "name": "k128-4",
+   "w": 128,
+   "h": 37.294964,
+   "seed": 7128,
+   "tone": 1.0,
+   "uv_seed": 912804
+  },
+  {
+   "name": "k132-2",
+   "w": 132,
+   "h": 37.294964,
+   "seed": 7132,
+   "tone": 1.0,
+   "uv_seed": 913202
+  },
+  {
+   "name": "k132-3",
+   "w": 132,
+   "h": 37.294964,
+   "seed": 7132,
+   "tone": 1.0,
+   "uv_seed": 913203
+  },
+  {
+   "name": "k136-2",
+   "w": 136,
+   "h": 37.294964,
+   "seed": 7136,
+   "tone": 1.0,
+   "uv_seed": 913602
+  },
+  {
+   "name": "k136-3",
+   "w": 136,
+   "h": 37.294964,
+   "seed": 7136,
+   "tone": 1.0,
+   "uv_seed": 913603
+  },
+  {
+   "name": "k140-2",
+   "w": 140,
+   "h": 37.294964,
+   "seed": 7140,
+   "tone": 1.0,
+   "uv_seed": 914002
+  },
+  {
+   "name": "k140-3",
+   "w": 140,
+   "h": 37.294964,
+   "seed": 7140,
+   "tone": 1.0,
+   "uv_seed": 914003
+  },
+  {
+   "name": "k144-2",
+   "w": 144,
+   "h": 37.294964,
+   "seed": 7144,
+   "tone": 1.0,
+   "uv_seed": 914402
+  },
+  {
+   "name": "k144-3",
+   "w": 144,
+   "h": 37.294964,
+   "seed": 7144,
+   "tone": 1.0,
+   "uv_seed": 914403
+  },
+  {
+   "name": "k148-2",
+   "w": 148,
+   "h": 37.294964,
+   "seed": 7148,
+   "tone": 1.0,
+   "uv_seed": 914802
+  },
+  {
+   "name": "k148-3",
+   "w": 148,
+   "h": 37.294964,
+   "seed": 7148,
+   "tone": 1.0,
+   "uv_seed": 914803
+  },
+  {
+   "name": "k152-2",
+   "w": 152,
+   "h": 37.294964,
+   "seed": 7152,
+   "tone": 1.0,
+   "uv_seed": 915202
+  },
+  {
+   "name": "k152-3",
+   "w": 152,
+   "h": 37.294964,
+   "seed": 7152,
+   "tone": 1.0,
+   "uv_seed": 915203
+  },
+  {
+   "name": "k156-2",
+   "w": 156,
+   "h": 37.294964,
+   "seed": 7156,
+   "tone": 1.0,
+   "uv_seed": 915602
+  },
+  {
+   "name": "k156-3",
+   "w": 156,
+   "h": 37.294964,
+   "seed": 7156,
+   "tone": 1.0,
+   "uv_seed": 915603
+  },
+  {
+   "name": "k160-2",
+   "w": 160,
+   "h": 37.294964,
+   "seed": 7160,
+   "tone": 1.0,
+   "uv_seed": 916002
+  },
+  {
+   "name": "k160-3",
+   "w": 160,
+   "h": 37.294964,
+   "seed": 7160,
+   "tone": 1.0,
+   "uv_seed": 916003
+  },
+  {
+   "name": "k164-2",
+   "w": 164,
+   "h": 37.294964,
+   "seed": 7164,
+   "tone": 1.0,
+   "uv_seed": 916402
+  },
+  {
+   "name": "k164-3",
+   "w": 164,
+   "h": 37.294964,
+   "seed": 7164,
+   "tone": 1.0,
+   "uv_seed": 916403
+  }
+ ],
+ "rails": [
+  {
+   "name": "program-rail",
+   "w": 162.647482,
+   "h": 585.841727,
+   "seed": 171,
+   "chunks": [
+    {
+     "side": "top",
+     "at": 0.05,
+     "depth": 6.2,
+     "along": 52.14,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.53,
+      "ramps": [
+       0.38,
+       0.27
+      ],
+      "wiggle": 1.07,
+      "dips": [
+       [
+        0.58,
+        0.12,
+        0.58
+       ]
+      ]
+     }
+    },
+    {
+     "side": "bottom",
+     "at": 0.0,
+     "depth": 5.91,
+     "along": 63.17,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.31,
+      "ramps": [
+       0.42,
+       0.38
+      ],
+      "wiggle": 0.87
+     }
+    },
+    {
+     "side": "left",
+     "at": -146.86,
+     "depth": 3.86,
+     "along": 94.15,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.34,
+      "ramps": [
+       0.36,
+       0.23
+      ],
+      "wiggle": 0.62
+     }
+    },
+    {
+     "side": "left",
+     "at": 145.63,
+     "depth": 4.47,
+     "along": 89.27,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.63,
+      "ramps": [
+       0.24,
+       0.34
+      ],
+      "wiggle": 0.67
+     }
+    },
+    {
+     "side": "right",
+     "at": -169.75,
+     "depth": 5.18,
+     "along": 91.53,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.62,
+      "ramps": [
+       0.44,
+       0.41
+      ],
+      "wiggle": 0.71
+     }
+    },
+    {
+     "side": "right",
+     "at": 169.4,
+     "depth": 3.61,
+     "along": 95.84,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.38,
+      "ramps": [
+       0.34,
+       0.3
+      ],
+      "wiggle": 0.71,
+      "dips": [
+       [
+        0.44,
+        0.08,
+        0.46
+       ]
+      ]
+     }
+    }
+   ],
+   "random_breaks": 0
+  },
+  {
+   "name": "panel-rail",
+   "w": 162.647482,
+   "h": 585.841727,
+   "seed": 172,
+   "chunks": [
+    {
+     "side": "top",
+     "at": 8.68,
+     "depth": 3.83,
+     "along": 45.58,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.46,
+      "ramps": [
+       0.33,
+       0.37
+      ],
+      "wiggle": 0.89
+     }
+    },
+    {
+     "side": "bottom",
+     "at": -7.22,
+     "depth": 4.95,
+     "along": 47.84,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.37,
+      "ramps": [
+       0.29,
+       0.34
+      ],
+      "wiggle": 0.88
+     }
+    },
+    {
+     "side": "left",
+     "at": -146.41,
+     "depth": 4.05,
+     "along": 95.51,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.44,
+      "ramps": [
+       0.26,
+       0.33
+      ],
+      "wiggle": 0.96
+     }
+    },
+    {
+     "side": "left",
+     "at": 131.01,
+     "depth": 4.07,
+     "along": 102.24,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.34,
+      "ramps": [
+       0.28,
+       0.39
+      ],
+      "wiggle": 0.64,
+      "dips": [
+       [
+        0.57,
+        0.08,
+        0.48
+       ]
+      ]
+     }
+    },
+    {
+     "side": "right",
+     "at": -137.88,
+     "depth": 6.24,
+     "along": 96.39,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.47,
+      "ramps": [
+       0.3,
+       0.28
+      ],
+      "wiggle": 0.81
+     }
+    },
+    {
+     "side": "right",
+     "at": 142.29,
+     "depth": 5.76,
+     "along": 85.08,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.39,
+      "ramps": [
+       0.39,
+       0.29
+      ],
+      "wiggle": 1.17,
+      "dips": [
+       [
+        0.48,
+        0.11,
+        0.39
+       ]
+      ]
+     }
+    }
+   ],
+   "random_breaks": 0
+  },
+  {
+   "name": "buttons-rail",
+   "w": 630.906475,
+   "h": 585.841727,
+   "seed": 173,
+   "chunks": [
+    {
+     "side": "top",
+     "at": -170.56,
+     "depth": 6.02,
+     "along": 115.0,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.64,
+      "ramps": [
+       0.38,
+       0.23
+      ],
+      "wiggle": 1.08,
+      "dips": [
+       [
+        0.44,
+        0.06,
+        0.42
+       ]
+      ]
+     }
+    },
+    {
+     "side": "top",
+     "at": 159.67,
+     "depth": 4.35,
+     "along": 90.94,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.45,
+      "ramps": [
+       0.26,
+       0.28
+      ],
+      "wiggle": 0.6
+     }
+    },
+    {
+     "side": "bottom",
+     "at": -149.17,
+     "depth": 4.55,
+     "along": 115.0,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.52,
+      "ramps": [
+       0.35,
+       0.26
+      ],
+      "wiggle": 1.06,
+      "dips": [
+       [
+        0.57,
+        0.09,
+        0.51
+       ]
+      ]
+     }
+    },
+    {
+     "side": "bottom",
+     "at": 155.13,
+     "depth": 5.52,
+     "along": 108.48,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.31,
+      "ramps": [
+       0.37,
+       0.4
+      ],
+      "wiggle": 0.64
+     }
+    },
+    {
+     "side": "left",
+     "at": -136.66,
+     "depth": 5.8,
+     "along": 97.71,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.39,
+      "ramps": [
+       0.23,
+       0.3
+      ],
+      "wiggle": 0.76
+     }
+    },
+    {
+     "side": "left",
+     "at": 145.13,
+     "depth": 3.54,
+     "along": 114.91,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.35,
+      "ramps": [
+       0.32,
+       0.29
+      ],
+      "wiggle": 0.98,
+      "dips": [
+       [
+        0.61,
+        0.07,
+        0.58
+       ]
+      ]
+     }
+    },
+    {
+     "side": "right",
+     "at": -149.77,
+     "depth": 4.86,
+     "along": 108.16,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.66,
+      "ramps": [
+       0.42,
+       0.43
+      ],
+      "wiggle": 0.83,
+      "dips": [
+       [
+        0.67,
+        0.06,
+        0.51
+       ]
+      ]
+     }
+    },
+    {
+     "side": "right",
+     "at": 146.49,
+     "depth": 5.16,
+     "along": 96.84,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.41,
+      "ramps": [
+       0.32,
+       0.23
+      ],
+      "wiggle": 0.54,
+      "dips": [
+       [
+        0.34,
+        0.12,
+        0.52
+       ]
+      ]
+     }
+    }
+   ],
+   "random_breaks": 0
+  },
+  {
+   "name": "info-rail",
+   "w": 198.474835,
+   "h": 585.841727,
+   "seed": 174,
+   "chunks": [
+    {
+     "side": "top",
+     "at": -4.88,
+     "depth": 4.73,
+     "along": 58.73,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.62,
+      "ramps": [
+       0.33,
+       0.36
+      ],
+      "wiggle": 1.12
+     }
+    },
+    {
+     "side": "bottom",
+     "at": 7.0,
+     "depth": 4.34,
+     "along": 69.5,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.52,
+      "ramps": [
+       0.24,
+       0.34
+      ],
+      "wiggle": 0.68,
+      "dips": [
+       [
+        0.58,
+        0.07,
+        0.56
+       ]
+      ]
+     }
+    },
+    {
+     "side": "left",
+     "at": -139.99,
+     "depth": 5.92,
+     "along": 93.7,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.56,
+      "ramps": [
+       0.44,
+       0.42
+      ],
+      "wiggle": 0.75,
+      "dips": [
+       [
+        0.45,
+        0.07,
+        0.4
+       ]
+      ]
+     }
+    },
+    {
+     "side": "left",
+     "at": 168.99,
+     "depth": 3.93,
+     "along": 82.65,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.59,
+      "ramps": [
+       0.24,
+       0.25
+      ],
+      "wiggle": 0.5
+     }
+    },
+    {
+     "side": "right",
+     "at": -124.5,
+     "depth": 5.79,
+     "along": 86.2,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.5,
+      "ramps": [
+       0.22,
+       0.32
+      ],
+      "wiggle": 0.78
+     }
+    },
+    {
+     "side": "right",
+     "at": 139.54,
+     "depth": 5.26,
+     "along": 101.75,
+     "z": "full",
+     "kind": "long",
+     "shape": {
+      "peak": 0.34,
+      "ramps": [
+       0.4,
+       0.41
+      ],
+      "wiggle": 1.12,
+      "dips": [
+       [
+        0.53,
+        0.1,
+        0.59
+       ]
+      ]
+     }
+    }
+   ],
+   "random_breaks": 0
+  }
+ ],
+ "base": {
+  "name": "main-base",
+  "w": 1255.5,
+  "h": 736.5,
+  "face_at": [
+   1.5,
+   1.5
+  ],
+  "margins": [
+   1.5,
+   1.5,
+   30.0,
+   36.0
+  ],
+  "seed": 178,
+  "height": 10,
+  "voxel": 0.8,
+  "quality": 88,
+  "scale": 2,
+  "wear_base": 0.12,
+  "wear_passes": 24,
+  "wear": 1.8,
+  "radii": [
+   45.0,
+   3.0,
+   8.0,
+   12.0
+  ],
+  "softbox_far": 5.0,
+  "tone_target": 126.8,
+  "fade": 3.0,
+  "chunks": [
+   {
+    "side": "top",
+    "at": -406.75,
+    "depth": 5,
+    "along": 72,
+    "z": "full",
+    "kind": "long",
+    "shape": {
+     "peak": 0.68,
+     "ramps": [
+      0.42,
+      0.2
+     ],
+     "wiggle": 0.6
+    }
+   },
+   {
+    "side": "top",
+    "at": -169.25,
+    "depth": 6,
+    "along": 82,
+    "z": "full",
+    "kind": "long",
+    "shape": {
+     "peak": 0.33,
+     "ramps": [
+      0.2,
+      0.4
+     ],
+     "wiggle": 1.2,
+     "dips": [
+      [
+       0.58,
+       0.08,
+       0.55
+      ]
+     ]
+    }
+   },
+   {
+    "side": "top",
+    "at": 627.75,
+    "depth": 12,
+    "along": 55,
+    "z": "full",
+    "kind": "long"
+   },
+   {
+    "side": "right",
+    "at": 368.25,
+    "depth": 11,
+    "along": 50,
+    "z": "full",
+    "kind": "long"
+   },
+   {
+    "side": "right",
+    "at": 77.25,
+    "depth": 10,
+    "along": 95,
+    "z": "full",
+    "kind": "long"
+   },
+   {
+    "side": "bottom",
+    "at": -569.25,
+    "depth": 11,
+    "along": 290,
+    "z": "full",
+    "kind": "long"
+   },
+   {
+    "side": "bottom",
+    "at": 415.75,
+    "depth": 9,
+    "along": 110,
+    "z": "full",
+    "kind": "long",
+    "shape": {
+     "peak": 0.72,
+     "ramps": [
+      0.48,
+      0.18
+     ],
+     "wiggle": 1.6
+    }
+   }
+  ],
+  "random_breaks": 0,
+  "wear_near": 0.5
+ },
+ "sample": {
+  "_about": "The sample picture: 700 x 330 CSS px at 2x, page base from x=40, the Buttons rail at (31, 110), twelve Buttons with live lit labels (compose.py).",
+  "canvas": [
+   700,
+   330
+  ],
+  "base_at": [
+   -38.5,
+   7.5
+  ],
+  "rail": "buttons-rail",
+  "rail_at": [
+   31,
+   110
+  ],
+  "buttons": [
+   [
+    "k100",
+    "Save Layout",
+    40,
+    40
+   ],
+   [
+    "k100b",
+    "Load Layout",
+    166.5,
+    40
+   ],
+   [
+    "k100c",
+    "Settings",
+    293,
+    40
+   ],
+   [
+    "k100d",
+    "Theme",
+    419.5,
+    40
+   ],
+   [
+    "k100-5",
+    "Add Macro",
+    58.5,
+    135
+   ],
+   [
+    "k100-6",
+    "Open Pop",
+    188.5,
+    135
+   ],
+   [
+    "k100-7",
+    "Select All",
+    318.5,
+    135
+   ],
+   [
+    "k056",
+    "Fan",
+    448.5,
+    135
+   ],
+   [
+    "k100-8",
+    "Buttons",
+    58.5,
+    200
+   ],
+   [
+    "k072",
+    "Order",
+    188.5,
+    200
+   ],
+   [
+    "k084",
+    "Delete",
+    290,
+    200
+   ],
+   [
+    "k124",
+    "Add Program",
+    404,
+    200
+   ]
+  ]
+ },
+ "rail_frames": {
+  "_about": "Picture size and top-face box (left, top, right, bottom in picture px) every rendered rail must land on; themeRuntime.ts lays these faces over the rails.",
+  "program-rail": {
+   "size": [
+    445,
+    1316
+   ],
+   "face": [
+    31.095,
+    32.002,
+    357.935,
+    1209.251
+   ]
+  },
+  "panel-rail": {
+   "size": [
+    445,
+    1316
+   ],
+   "face": [
+    31.095,
+    32.002,
+    357.935,
+    1209.251
+   ]
+  },
+  "buttons-rail": {
+   "size": [
+    1382,
+    1316
+   ],
+   "face": [
+    30.994,
+    32.013,
+    1294.733,
+    1205.483
+   ]
+  },
+  "info-rail": {
+   "size": [
+    517,
+    1316
+   ],
+   "face": [
+    31.074,
+    32.001,
+    429.647,
+    1208.476
+   ]
+  }
+ },
+ "base_frame": {
+  "_about": "The page base picture after crop: the 1276 x 762 Main window frame at 2x.",
+  "size": [
+   2552,
+   1524
+  ]
+ },
+ "page": {
+  "_about": "Main page geometry from FlowCellFrontend/src/pages/main/mainLayout.ts (CSS px): the 1276 x 762 window frame, the page at MAIN_PAGE_BASE_OFFSET inside it, and each rail's rectangle in page coordinates (x, y, w, h). A rail picture's rendered top face maps exactly onto its rectangle (themeRuntime.ts).",
+  "frame": [
+   1276,
+   762
+  ],
+  "offset": [
+   10,
+   0
+  ],
+  "rails": {
+   "program-rail": [
+    5.500015,
+    108.353741,
+    162.647482,
+    585.841727
+   ],
+   "panel-rail": [
+    183.687065,
+    108.353741,
+    162.647482,
+    585.841727
+   ],
+   "buttons-rail": [
+    369.125914,
+    108.353741,
+    630.906475,
+    585.841727
+   ],
+   "info-rail": [
+    1017.989209,
+    108.353741,
+    198.474835,
+    585.841727
+   ]
+  }
+ }
+}

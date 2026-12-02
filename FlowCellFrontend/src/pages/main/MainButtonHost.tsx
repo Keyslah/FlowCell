@@ -100,7 +100,8 @@ export function MainButtonHost({
     : sizedPlacement;
   const gridUsesCore = !absolute;
   const railPosition = useMainRailPosition(button, absolute, renderedPlacement.width, gridUsesCore);
-  const renderSkin = useMainKeyMaterial();
+  // Panel content draws inside the panel viewport (not absolute); header and rail keys always show.
+  const renderSkin = useMainKeyMaterial({ id: button.id, panel: !absolute });
 
   return (
     <span
@@ -165,7 +166,7 @@ export function MainControlHost({
   const skin = getChippedConcreteButtonSkin(control.label, isHeader ? control.width : undefined);
   const height = targetHeightOverride ?? control.height;
   const railPosition = useMainRailPosition(control, absolute, control.width);
-  const renderSkin = useMainKeyMaterial();
+  const renderSkin = useMainKeyMaterial({ id: control.id, panel: !absolute });
   const canonicalControl: CanonicalButtonRecord = {
     id: control.id,
     role: "panel-owner",

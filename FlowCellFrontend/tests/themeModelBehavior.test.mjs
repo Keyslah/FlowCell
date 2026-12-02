@@ -1818,7 +1818,7 @@ test("FlowCell page registry round-trips Main background and individual rail tok
 });
 
 test("Main presets draw rendered rails and leave Buttons and Default unchanged", () => {
-  assert.deepEqual(MAIN_THEME_PRESETS.map((preset) => preset.label), ["Chipped Concrete", "Concrete Moss", "Plastered Wall 03"]);
+  assert.deepEqual(MAIN_THEME_PRESETS.map((preset) => preset.label), ["Chipped Concrete", "Concrete Moss", "Plastered Wall 03", "Nordic Moss", "Icelandic lava sand", "Shrubland Australian Ground Fine Gravel Dry 02"]);
   assert.equal(mainThemePresetAppearance("missing"), null);
   assert.equal(mainThemePresetAppearance("concrete"), null);
   for (const preset of MAIN_THEME_PRESETS) {
@@ -1900,6 +1900,27 @@ test("the supplied plaster theme is valid and leaves saved Buttons alone", () =>
   const theme = JSON.parse(readFileSync(new URL("../public/themes/main/Plastered Wall 03.flowtheme.json", import.meta.url), "utf8"));
   assert.equal(isFlowCellThemeFile(theme), true);
   assert.equal(renderedMainTheme(theme.page)?.label, "Plastered Wall 03");
+  assert.deepEqual(theme.buttons, []);
+});
+
+test("the supplied Nordic Moss theme is valid and leaves saved Buttons alone", () => {
+  const theme = JSON.parse(readFileSync(new URL("../public/themes/main/Nordic Moss.flowtheme.json", import.meta.url), "utf8"));
+  assert.equal(isFlowCellThemeFile(theme), true);
+  assert.equal(renderedMainTheme(theme.page)?.label, "Nordic Moss");
+  assert.deepEqual(theme.buttons, []);
+});
+
+test("the supplied Icelandic lava sand theme is valid and leaves saved Buttons alone", () => {
+  const theme = JSON.parse(readFileSync(new URL("../public/themes/main/Icelandic lava sand.flowtheme.json", import.meta.url), "utf8"));
+  assert.equal(isFlowCellThemeFile(theme), true);
+  assert.equal(renderedMainTheme(theme.page)?.label, "Icelandic lava sand");
+  assert.deepEqual(theme.buttons, []);
+});
+
+test("the supplied Shrubland Australian gravel theme is valid and leaves saved Buttons alone", () => {
+  const theme = JSON.parse(readFileSync(new URL("../public/themes/main/Shrubland Australian Ground Fine Gravel Dry 02.flowtheme.json", import.meta.url), "utf8"));
+  assert.equal(isFlowCellThemeFile(theme), true);
+  assert.equal(renderedMainTheme(theme.page)?.label, "Shrubland Australian Ground Fine Gravel Dry 02");
   assert.deepEqual(theme.buttons, []);
 });
 
@@ -2332,6 +2353,132 @@ test("Plastered Wall 03 draws matching keys without changing the saved skin or i
   const variantKeys = { ...keys, k100b: { ...keys.k100, sprite: "UklGRgB=" } };
   assert.match(plasteredWall03KeyTwin(variant, variantKeys).structure, /base64,UklGRgB=/);
   assert.match(plasteredWall03KeyTwin(variant, keys).structure, /base64,UklGRg==/);
+});
+
+test("Nordic Moss draws matching keys with white lit labels and each key's own render", async () => {
+  const { nordicMossKeyTwin } = await import("./.compiled-button-system/button/skins/nordicMossKeyTwin.js");
+  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
+  const saved = getChippedConcreteButtonSkin("Refresh", 100);
+  const before = structuredClone(saved);
+  const key = { sprite: "UklGRg==", picture: [-12.5, -13, 143, 83], frames: 12, profile: "6 9 0,0 100,5.5" };
+  const keys = { k100: key, k100b: { ...key, sprite: "UklGRgB=" }, "k100-2": { ...key, sprite: "UklGRgC=" } };
+  const twin = nordicMossKeyTwin(saved, keys);
+  assert.notEqual(twin, saved);
+  assert.equal(nordicMossKeyTwin(saved, keys), twin);
+  assert.match(twin.structure, /data:image\/webp;base64,UklGRg==/);
+  assert.match(twin.name, /^Nordic Moss/);
+  // The label is lit from inside the cut in pure white light; its layout is the saved label's.
+  const label = twin.structure.match(/<span data-anim="cl" style="([^"]*)"/)[1];
+  assert.match(label, /color:rgb\(255,255,255\)/);
+  assert.match(label, /font-weight:300/);
+  // Thin text: Segoe UI Variable's display optical size and a glow without a tight 1 px halo.
+  assert.match(label, /font-family:'Segoe UI Variable Display','Segoe UI',sans-serif/);
+  assert.match(label, /font-variation-settings:'opsz' 36/);
+  assert.match(label, /text-shadow:0 0 4px rgba\(255,255,255,0\.4\)/);
+  assert.doesNotMatch(label, /0 0 1px/);
+  assert.equal((label.match(/font-weight:/g) ?? []).length, 1, "the saved bold weight is replaced, not stacked");
+  assert.match(label, /mix-blend-mode:plus-lighter/);
+  assert.doesNotMatch(label, /255,246,228/);
+  assert.deepEqual(saved, before);
+  assert.equal(compileButtonSkin(twin).ok, true);
+  const unrelated = { ...saved, name: "Green Basic" };
+  assert.equal(nordicMossKeyTwin(unrelated, keys), unrelated);
+  // With a slot pick, keys of one width draw different renders: the base key, its lettered keys, then numbered cuts.
+  assert.match(nordicMossKeyTwin(saved, keys, () => 1).structure, /base64,UklGRgB=/);
+  assert.match(nordicMossKeyTwin(saved, keys, () => 2).structure, /base64,UklGRgC=/);
+  assert.match(nordicMossKeyTwin(saved, keys, () => undefined).structure, /base64,UklGRg==/);
+});
+
+test("Icelandic lava sand draws matching keys with white lit labels and each key's own render", async () => {
+  const { icelandicLavaSandKeyTwin } = await import("./.compiled-button-system/button/skins/icelandicLavaSandKeyTwin.js");
+  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
+  const saved = getChippedConcreteButtonSkin("Refresh", 100);
+  const before = structuredClone(saved);
+  const key = { sprite: "UklGRg==", picture: [-12.5, -13, 143, 83], frames: 12, profile: "6 9 0,0 100,5.5" };
+  const keys = { k100: key, k100b: { ...key, sprite: "UklGRgB=" }, "k100-2": { ...key, sprite: "UklGRgC=" } };
+  const twin = icelandicLavaSandKeyTwin(saved, keys);
+  assert.notEqual(twin, saved);
+  assert.equal(icelandicLavaSandKeyTwin(saved, keys), twin);
+  assert.match(twin.structure, /data:image\/webp;base64,UklGRg==/);
+  assert.match(twin.name, /^Icelandic lava sand/);
+  // The label is lit from inside the cut in pure white light; its layout is the saved label's.
+  const label = twin.structure.match(/<span data-anim="cl" style="([^"]*)"/)[1];
+  assert.match(label, /color:rgb\(255,255,255\)/);
+  assert.match(label, /font-weight:400/);
+  // Approved weight 400: Segoe UI Variable display optical size and a glow without a tight 1 px halo.
+  assert.match(label, /font-family:'Segoe UI Variable Display','Segoe UI',sans-serif/);
+  assert.match(label, /font-variation-settings:'opsz' 36/);
+  assert.match(label, /text-shadow:0 0 4px rgba\(255,255,255,0\.4\)/);
+  assert.doesNotMatch(label, /0 0 1px/);
+  assert.equal((label.match(/font-weight:/g) ?? []).length, 1, "the saved bold weight is replaced, not stacked");
+  assert.match(label, /mix-blend-mode:plus-lighter/);
+  assert.doesNotMatch(label, /255,246,228/);
+  assert.deepEqual(saved, before);
+  assert.equal(compileButtonSkin(twin).ok, true);
+  const unrelated = { ...saved, name: "Green Basic" };
+  assert.equal(icelandicLavaSandKeyTwin(unrelated, keys), unrelated);
+  // With a slot pick, keys of one width draw different renders: the base key, its lettered keys, then numbered cuts.
+  assert.match(icelandicLavaSandKeyTwin(saved, keys, () => 1).structure, /base64,UklGRgB=/);
+  assert.match(icelandicLavaSandKeyTwin(saved, keys, () => 2).structure, /base64,UklGRgC=/);
+  assert.match(icelandicLavaSandKeyTwin(saved, keys, () => undefined).structure, /base64,UklGRg==/);
+});
+
+test("Shrubland gravel keys retain the saved skin while using the approved lit label", async () => {
+  const { shrublandAustralianGravelKeyTwin } = await import("./.compiled-button-system/button/skins/shrublandAustralianGravelKeyTwin.js");
+  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
+  const original = getChippedConcreteButtonSkin("Refresh", 100);
+  const saved = { ...original, hover: `${original.hover}\n--custom-hover-detail:7px;` };
+  const before = structuredClone(saved);
+  const profile = `10 16 ${Array.from({ length: 20 }, (_, index) => `${index},${index / 4}`).join(" ")}`;
+  const key = { sprite: "UklGRg==", picture: [-12.5, -13, 143, 83], frames: 20, profile };
+  const keys = { k100: key, k100b: { ...key, sprite: "UklGRgB=" } };
+  const twin = shrublandAustralianGravelKeyTwin(saved, keys);
+  const label = twin.structure.match(/<span data-anim="cl" style="([^"]*)"/)[1];
+  assert.match(label, /font-family:'Segoe UI',sans-serif/);
+  assert.match(label, /font-size:15px/);
+  assert.match(label, /font-weight:400/);
+  assert.match(label, /color:#ffffff/);
+  assert.match(label, /-webkit-text-stroke:0\.5px #351b12/);
+  assert.match(label, /text-shadow:0 -1px 0 #29130b,0 0 2px rgba\(255,255,255,\.8\),0 0 5px rgba\(255,255,255,\.35\)/);
+  assert.equal((label.match(/font-weight:/g) ?? []).length, 1);
+  assert.match(twin.hover, /--custom-hover-detail:7px;/);
+  assert.ok(twin.hover.includes(`--cc-motion-frame: ${10 / 19 * 100}%;`));
+  assert.ok(twin.hover.includes("--cc-motion-label-y: 2.5px;"));
+  assert.ok(twin.release.includes(`--cc-motion-frame: ${16 / 19 * 100}%;`));
+  assert.ok(twin.release.includes("--cc-motion-label-y: 4px;"));
+  assert.ok(twin.pressed.includes("--cc-motion-frame: 100%;"));
+  assert.ok(twin.held.includes("--cc-motion-frame: 100%;"));
+  assert.equal(shrublandAustralianGravelKeyTwin(saved, { k100: { ...key, profile: "invalid" } }), saved);
+  assert.match(shrublandAustralianGravelKeyTwin(saved, keys, () => 1).structure, /base64,UklGRgB=/);
+  assert.deepEqual(saved, before);
+  assert.equal(compileButtonSkin(twin).ok, true);
+});
+
+test("Main keys claim distinct render slots, and panel content never moves the keys that always show", async () => {
+  const { claimMainKeySlot, releaseMainKeySlot, mainKeySlot, mainKeySlotsVersion } =
+    await import("./.compiled-button-system/button/skins/mainKeyVariants.js");
+  const header = Array.from({ length: 15 }, (_, index) => `slot-test-header-${index}`);
+  for (const id of header) claimMainKeySlot({ id, group: "k100", priority: 0 });
+  claimMainKeySlot({ id: "slot-test-other-width", group: "k072", priority: 0 });
+  const before = header.map((id) => mainKeySlot(id, 20));
+  assert.equal(new Set(before).size, 15, "15 keys of one width get 15 different renders");
+  assert.ok(before.every((slot) => Number.isInteger(slot) && slot >= 0 && slot < 20));
+  const version = mainKeySlotsVersion();
+  claimMainKeySlot({ id: header[0], group: "k100", priority: 0 });
+  assert.equal(mainKeySlotsVersion(), version, "repeating a claim changes nothing");
+  const panel = Array.from({ length: 5 }, (_, index) => `slot-test-panel-${index}`);
+  for (const id of panel) claimMainKeySlot({ id, group: "k100", priority: 1 });
+  assert.deepEqual(header.map((id) => mainKeySlot(id, 20)), before);
+  assert.equal(new Set([...header, ...panel].map((id) => mainKeySlot(id, 20))).size, 20);
+  for (const id of panel) releaseMainKeySlot(id);
+  assert.deepEqual(header.map((id) => mainKeySlot(id, 20)), before);
+  assert.equal(mainKeySlot("slot-test-unclaimed", 20), undefined);
+  // More keys than renders: slots repeat only then.
+  assert.equal(new Set(header.map((id) => mainKeySlot(id, 4))).size, 4);
+  for (const id of [...header, "slot-test-other-width"]) releaseMainKeySlot(id);
 });
 
 test("Plastered Wall 03 gives the saved eight-frame Concrete family modern hover and press travel", async () => {

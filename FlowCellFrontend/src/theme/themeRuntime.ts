@@ -18,7 +18,26 @@ import plasteredWall03RailButtons from "../assets/backgrounds/plastered-wall-03-
 import plasteredWall03RailInfo from "../assets/backgrounds/plastered-wall-03-rail-info.webp";
 import plasteredWall03RailPanel from "../assets/backgrounds/plastered-wall-03-rail-panel.webp";
 import plasteredWall03RailProgram from "../assets/backgrounds/plastered-wall-03-rail-program.webp";
+import nordicMossBase from "../assets/backgrounds/nordic-moss-base.webp";
+import nordicMossRailButtons from "../assets/backgrounds/nordic-moss-rail-buttons.webp";
+import nordicMossRailInfo from "../assets/backgrounds/nordic-moss-rail-info.webp";
+import nordicMossRailPanel from "../assets/backgrounds/nordic-moss-rail-panel.webp";
+import nordicMossRailProgram from "../assets/backgrounds/nordic-moss-rail-program.webp";
+import icelandicLavaSandBase from "../assets/backgrounds/icelandic-lava-sand-base.webp";
+import icelandicLavaSandRailButtons from "../assets/backgrounds/icelandic-lava-sand-rail-buttons.webp";
+import icelandicLavaSandRailInfo from "../assets/backgrounds/icelandic-lava-sand-rail-info.webp";
+import icelandicLavaSandRailPanel from "../assets/backgrounds/icelandic-lava-sand-rail-panel.webp";
+import icelandicLavaSandRailProgram from "../assets/backgrounds/icelandic-lava-sand-rail-program.webp";
+import shrublandAustralianGravelBase from "../assets/backgrounds/shrubland-australian-gravel-base.webp";
+import shrublandAustralianGravelFaintShadowBase from "../assets/backgrounds/shrubland-australian-gravel-base-faint-shadow.webp";
+import shrublandAustralianGravelRailButtons from "../assets/backgrounds/shrubland-australian-gravel-rail-buttons.webp";
+import shrublandAustralianGravelRailInfo from "../assets/backgrounds/shrubland-australian-gravel-rail-info.webp";
+import shrublandAustralianGravelRailPanel from "../assets/backgrounds/shrubland-australian-gravel-rail-panel.webp";
+import shrublandAustralianGravelRailProgram from "../assets/backgrounds/shrubland-australian-gravel-rail-program.webp";
 import { CONCRETE_MOSS_KEY_MATERIAL, MAIN_KEY_MATERIAL_ATTRIBUTE } from "../button/skins/concreteMossKeyTwin.js";
+import { NORDIC_MOSS_KEY_MATERIAL } from "../button/skins/nordicMossKeyTwin.js";
+import { ICELANDIC_LAVA_SAND_KEY_MATERIAL } from "../button/skins/icelandicLavaSandKeyTwin.js";
+import { SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL } from "../button/skins/shrublandAustralianGravelKeyTwin.js";
 import { PLASTERED_WALL_03_KEY_MATERIAL } from "../button/skins/plasteredWall03KeyTwin.js";
 import { MAIN_PAGE_BASE_OFFSET, RAIL_SLAB_BLEED_PX, rails } from "../pages/main/mainLayout.js";
 import {
@@ -288,6 +307,30 @@ const PLASTERED_WALL_03_RAIL_SLABS: RailSlabSet = {
   "info-rail": { url: plasteredWall03RailInfo, size: [517, 1316], face: [31.074, 32.001, 429.647, 1208.476] }
 };
 
+// Nordic Moss rails are Mossy Ground, with the same rail geometry and framing as the other rendered slab looks.
+const NORDIC_MOSS_RAIL_SLABS: RailSlabSet = {
+  "program-rail": { url: nordicMossRailProgram, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
+  "panel-rail": { url: nordicMossRailPanel, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
+  "buttons-rail": { url: nordicMossRailButtons, size: [1382, 1316], face: [30.994, 32.013, 1294.733, 1205.483] },
+  "info-rail": { url: nordicMossRailInfo, size: [517, 1316], face: [31.074, 32.001, 429.647, 1208.476] }
+};
+
+// Icelandic lava sand uses the same rendered rail geometry and framing as Nordic Moss.
+const ICELANDIC_LAVA_SAND_RAIL_SLABS: RailSlabSet = {
+  "program-rail": { url: icelandicLavaSandRailProgram, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
+  "panel-rail": { url: icelandicLavaSandRailPanel, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
+  "buttons-rail": { url: icelandicLavaSandRailButtons, size: [1382, 1316], face: [30.994, 32.013, 1294.733, 1205.483] },
+  "info-rail": { url: icelandicLavaSandRailInfo, size: [517, 1316], face: [31.074, 32.001, 429.647, 1208.476] }
+};
+
+// The gravel look uses the same rendered rail geometry and framing as the other slab looks.
+const SHRUBLAND_AUSTRALIAN_GRAVEL_RAIL_SLABS: RailSlabSet = {
+  "program-rail": { url: shrublandAustralianGravelRailProgram, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
+  "panel-rail": { url: shrublandAustralianGravelRailPanel, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
+  "buttons-rail": { url: shrublandAustralianGravelRailButtons, size: [1382, 1316], face: [30.994, 32.013, 1294.733, 1205.483] },
+  "info-rail": { url: shrublandAustralianGravelRailInfo, size: [517, 1316], face: [31.074, 32.001, 429.647, 1208.476] }
+};
+
 function railSlabEntries(base: string, slabs: RailSlabSet): Array<readonly [string, string]> {
   const entries: Array<readonly [string, string]> = [
     ["--flowcell-main-rail-backdrop-filter", "none"],
@@ -316,7 +359,10 @@ function railSlabEntries(base: string, slabs: RailSlabSet): Array<readonly [stri
 const MAIN_SLAB_LOOKS = {
   "chipped-concrete": railSlabEntries(chippedConcreteBase, CHIPPED_CONCRETE_RAIL_SLABS),
   "concrete-moss": railSlabEntries(concreteMossBase, CONCRETE_MOSS_RAIL_SLABS),
-  "plastered-wall-03": railSlabEntries(plasteredWall03Base, PLASTERED_WALL_03_RAIL_SLABS)
+  "plastered-wall-03": railSlabEntries(plasteredWall03Base, PLASTERED_WALL_03_RAIL_SLABS),
+  "nordic-moss": railSlabEntries(nordicMossBase, NORDIC_MOSS_RAIL_SLABS),
+  "icelandic-lava-sand": railSlabEntries(icelandicLavaSandBase, ICELANDIC_LAVA_SAND_RAIL_SLABS),
+  "shrubland-australian-gravel": railSlabEntries(shrublandAustralianGravelBase, SHRUBLAND_AUSTRALIAN_GRAVEL_RAIL_SLABS)
 } as const;
 
 /** The rendered-slab look the Main page shows, if any. */
@@ -353,6 +399,12 @@ function buildThemePageCssUpdate(appearance: ThemePageAppearance): ThemePageCssU
                 ? `url("${concreteMossBase}")`
                 : mode === "plastered-wall-03"
                   ? `url("${plasteredWall03Base}")`
+                : mode === "nordic-moss"
+                  ? `url("${nordicMossBase}")`
+                : mode === "icelandic-lava-sand"
+                  ? `url("${icelandicLavaSandBase}")`
+                : mode === "shrubland-australian-gravel"
+                  ? `url("${shrublandAustralianGravelFaintShadowBase}")`
                 : mode === "custom" && asset.path
                   ? cssUrl(asset.path)
                   : null;
@@ -363,7 +415,10 @@ function buildThemePageCssUpdate(appearance: ThemePageAppearance): ThemePageCssU
     mainWindowShadow: appearance.pageId === "main" ? mainSlabLook(appearance) === null : undefined,
     mainKeyMaterial: appearance.pageId === "main"
       ? mainSlabLook(appearance) === "concrete-moss" ? CONCRETE_MOSS_KEY_MATERIAL
-        : mainSlabLook(appearance) === "plastered-wall-03" ? PLASTERED_WALL_03_KEY_MATERIAL : null
+        : mainSlabLook(appearance) === "plastered-wall-03" ? PLASTERED_WALL_03_KEY_MATERIAL
+          : mainSlabLook(appearance) === "nordic-moss" ? NORDIC_MOSS_KEY_MATERIAL
+            : mainSlabLook(appearance) === "icelandic-lava-sand" ? ICELANDIC_LAVA_SAND_KEY_MATERIAL
+              : mainSlabLook(appearance) === "shrubland-australian-gravel" ? SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL : null
       : undefined
   };
 }

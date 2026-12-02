@@ -28,7 +28,7 @@ export interface ThemePageAssetValue {
    * Bundled modes select built-in textures; only "custom" carries a path.
    * Rendered Main looks also use slab artwork and may draw Chipped Concrete keys in a matching material.
    */
-  mode: "default" | "none" | "custom" | "concrete" | "chipped-concrete" | "concrete-moss" | "plastered-wall-03";
+  mode: "default" | "none" | "custom" | "concrete" | "chipped-concrete" | "concrete-moss" | "plastered-wall-03" | "nordic-moss" | "icelandic-lava-sand" | "shrubland-australian-gravel";
   path: string | null;
 }
 
@@ -465,6 +465,37 @@ export const MAIN_THEME_PRESETS: readonly MainThemePreset[] = [
     backgroundImageMode: "plastered-wall-03",
     railBackground: "transparent",
     railBorder: "transparent"
+  },
+  {
+    // Quixel Megascans moss under white light: Nordic Moss se4rwei keys (lit white labels), Mossy Ground rails and
+    // a very dark Mossy Forest Floor page, each matched to its Fab preview sphere.
+    id: "nordic-moss",
+    label: "Nordic Moss",
+    renderKind: "rendered",
+    backgroundColor: "#131108",
+    backgroundImageMode: "nordic-moss",
+    railBackground: "transparent",
+    railBorder: "transparent"
+  },
+  {
+    // Quixel Megascans Icelandic lava sand smmleglb: the background, rails and keys use the approved 8K scan.
+    id: "icelandic-lava-sand",
+    label: "Icelandic lava sand",
+    renderKind: "rendered",
+    backgroundColor: "#242421",
+    backgroundImageMode: "icelandic-lava-sand",
+    railBackground: "transparent",
+    railBorder: "transparent"
+  },
+  {
+    // Quixel Megascans Shrubland Australian Ground Fine Gravel Dry 02 xilxcbw on keys, rails and background.
+    id: "shrubland-australian-gravel",
+    label: "Shrubland Australian Ground Fine Gravel Dry 02",
+    renderKind: "rendered",
+    backgroundColor: "#8F4C33",
+    backgroundImageMode: "shrubland-australian-gravel",
+    railBackground: "transparent",
+    railBorder: "transparent"
   }
 ];
 
@@ -514,7 +545,10 @@ export function isThemePageAppearance(value: unknown): value is ThemePageAppeara
       asset.mode !== "concrete" &&
       asset.mode !== "chipped-concrete" &&
       asset.mode !== "concrete-moss" &&
-      asset.mode !== "plastered-wall-03"
+      asset.mode !== "plastered-wall-03" &&
+      asset.mode !== "nordic-moss" &&
+      asset.mode !== "icelandic-lava-sand" &&
+      asset.mode !== "shrubland-australian-gravel"
     ) return false;
     if (asset.mode === "custom") return typeof asset.path === "string" && Boolean(asset.path.trim());
     return asset.path === null;

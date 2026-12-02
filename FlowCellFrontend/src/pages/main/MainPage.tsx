@@ -1624,7 +1624,6 @@ export default function MainPage() {
     [allButtons]
   );
   const panelButtons = allButtons.filter((button) => button.scriptFileName);
-  const showBlenderUpdate = selectedProgramName?.toLowerCase() === "blender" && selectedPanelName?.toLowerCase() === "files";
   const panelViewport = panelButtonViewport(resolvedButtonsById.get("buttons-add-script")?.x);
   const contextMenuButton = contextMenu ? (resolvedButtonsById.get(contextMenu.buttonId) ?? null) : null;
   const isScriptContextMenu =
@@ -3710,7 +3709,7 @@ export default function MainPage() {
               </div>
             </section>;
           }) : null}
-          {buttonDocument && (panelButtons.length > 0 || showBlenderUpdate) ? (
+          {buttonDocument && panelButtons.length > 0 ? (
             <section
               key={canonicalProgramPanelKey(selectedProgramName ?? "", selectedPanelName ?? "")}
               className="main-page__panel-buttons"
@@ -3726,11 +3725,6 @@ export default function MainPage() {
               } as CSSProperties}
             >
               {panelButtons.map(renderIndependentButton)}
-              {showBlenderUpdate && <CanonicalActionButton id="update-blender" label="Update Blender" width={144}
-                className="main-page__update-blender" onActivate={async () => {
-                  try { await openUpdateBlenderWindow(); }
-                  catch (error) { window.alert(formatErrorMessage(error)); }
-                }} />}
             </section>
           ) : null}
           </div>
@@ -3829,6 +3823,17 @@ export default function MainPage() {
                 ) : null}
                 {isProgramFolderContextMenu ? (
                   <>
+                    {/* Keyed to the real Program folder, so renaming the Program Button keeps this item. */}
+                    {contextMenuButton.folderName?.toLowerCase() === "blender" ? <CanonicalActionButton
+                      id={`button-context-update-blender:${contextMenuButton.id}`}
+                      label="Update Blender"
+                      className="button-context-menu__item"
+                      onActivate={async () => {
+                        closeContextMenu();
+                        try { await openUpdateBlenderWindow(); }
+                        catch (error) { window.alert(formatErrorMessage(error)); }
+                      }}
+                    /> : null}
                     <CanonicalActionButton
                       id={`button-context-rename-program:${contextMenuButton.id}`}
                       label="Rename Program Button"

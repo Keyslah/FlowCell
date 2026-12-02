@@ -144,3 +144,18 @@ test("Main Program rename action saves only the canonical Button label", () => {
   assert.match(mainPageSource, /Enter the Program Button label\./);
   assert.match(mainPageSource, /label="Rename Program Button"/);
 });
+
+test("Update Blender lives in the Blender Program Button's right-click menu and opens one-click choices", () => {
+  const mainPageSource = readFileSync(join(frontendRoot, "src", "pages", "main", "MainPage.tsx"), "utf8");
+  const windowSource = readFileSync(join(frontendRoot, "src", "pages", "program-setup", "UpdateBlenderWindowPage.tsx"), "utf8");
+  // No panel button any more; the menu item is keyed to the real Program folder, so a renamed label keeps it.
+  assert.doesNotMatch(mainPageSource, /showBlenderUpdate|id="update-blender"|main-page__update-blender/);
+  assert.match(mainPageSource, /contextMenuButton\.folderName\?\.toLowerCase\(\) === "blender" \? <CanonicalActionButton\s+id=\{`button-context-update-blender:/);
+  assert.match(mainPageSource, /label="Update Blender"[\s\S]{0,200}await openUpdateBlenderWindow\(\)/);
+  // The window: latest Blender in one click, every found installation one click away, or a picked blender.exe.
+  assert.match(windowSource, /onClick=\{\(\) => void run\(getLatest\)\}>Get latest Blender</);
+  assert.doesNotMatch(windowSource, /confirmInstall|Install and sync/);
+  assert.match(windowSource, /invoke<BlenderInventory>\("detect_blender_installations"\)/);
+  assert.match(windowSource, /\{current \? "Sync again" : "Use this one"\}/);
+  assert.match(windowSource, /if \(chosen\) await sync\(chosen\);/);
+});

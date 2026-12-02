@@ -7,20 +7,25 @@ import "./programSetup.css";
 
 type SyncResult = { version: string; count: number } | { version: string; needsPreferenceChoice: true };
 
+const LOOKING = "Looking for Blender on this computer…";
+const samePath = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Opened from the Blender Program Button's right-click menu. Every choice is one click: get the latest Blender,
+ * use one of the installations found on this computer (the same search the Blender program package uses when it
+ * is added), or pick a blender.exe. Each connects the installed FlowCell Buttons to that Blender right away.
+ */
 export default function UpdateBlenderWindowPage() {
   const [inventory, setInventory] = useState<BlenderInventory>({ registered: "", candidates: [] });
-  const [path, setPath] = useState("");
   const [busy, setBusy] = useState(true);
-  const [confirmInstall, setConfirmInstall] = useState(false);
   const [firstRun, setFirstRun] = useState<{ executable: string; version: string } | null>(null);
-  const [message, setMessage] = useState("Looking for Blender installations…");
+  const [message, setMessage] = useState(LOOKING);
   const [error, setError] = useState("");
   const working = useRef(false);
 
   function applyInventory(next: BlenderInventory) {
     setInventory(next);
-    setPath(next.candidates.length === 1 ? next.candidates[0].path : "");
-    setMessage(next.candidates.length ? "Choose the installation you want FlowCell to use." : "Browse to blender.exe or install Blender below.");
+    setMessage(next.candidates.length ? "" : "No Blender was found on this computer. Get the latest Blender or pick blender.exe.");
   }
 
   useEffect(() => {
@@ -58,42 +63,29 @@ export default function UpdateBlenderWindowPage() {
     setMessage(`Synced ${result.count} FlowCell actions to Blender ${result.version}. Open or restart that Blender version to load the bridge.`);
   }
 
-  async function install() {
-    setConfirmInstall(false);
-    setMessage("Windows Package Manager is checking for and installing Blender. Approve the Windows installer prompt if it appears.");
-    const { inventory: next, version, path: installedPath } = await installLatestBlender();
+  async function getLatest() {
+    setMessage("Windows Package Manager is getting the latest Blender. Approve the Windows installer prompt if it appears.");
+    const { inventory: next, version, path } = await installLatestBlender();
     applyInventory(next);
-    if (installedPath) {
-      setPath(installedPath);
-      await sync(installedPath, version);
-    } else {
-      setMessage("Blender installation finished. Select the installed executable and choose Sync FlowCell.");
-    }
+    if (path) await sync(path, version);
+    else setMessage("Blender installation finished. Choose it in the list below to connect FlowCell.");
   }
 
-  return <main className="program-setup" aria-busy={busy}>
+  async function pickExecutable() {
+    const [chosen] = await showOpenFileDialog({ title: "Choose blender.exe", filter: "Applications (*.exe)|*.exe", multiselect: false });
+    if (chosen) await sync(chosen);
+  }
+
+  async function lookAgain() {
+    setMessage(LOOKING);
+    applyInventory(await invoke<BlenderInventory>("detect_blender_installations"));
+  }
+
+  const registered = inventory.registered;
+  const registeredFound = !!registered && inventory.candidates.some(item => samePath(item.path, registered));
+
+  return <main className="program-setup blender-update" aria-busy={busy}>
     <h1>Update Blender</h1>
-    <p>Connect your existing FlowCell buttons to a Blender installation.</p>
-    {inventory.registered && <p className="blender-update__path">Current FlowCell path<br /><strong>{inventory.registered}</strong></p>}
-    <label>Blender installation
-      <select disabled={busy || !!firstRun} value={path} onChange={event => { setPath(event.target.value); setError(""); setMessage(""); }}>
-        <option value="">Select an installation</option>
-        {inventory.candidates.map(item => <option key={item.path} value={item.path}>Blender {item.version} · {item.path}</option>)}
-        {path && !inventory.candidates.some(item => item.path === path) && <option value={path}>{path}</option>}
-      </select>
-    </label>
-    <div className="blender-update__actions">
-      <button disabled={busy || !!firstRun} onClick={() => void run(async () => {
-        setMessage("Looking for Blender installations…");
-        applyInventory(await invoke<BlenderInventory>("detect_blender_installations"));
-      })}>Detect again</button>
-      <button disabled={busy || !!firstRun} onClick={() => void run(async () => {
-        const [chosen] = await showOpenFileDialog({ title: "Choose blender.exe", filter: "Applications (*.exe)|*.exe", multiselect: false });
-        if (chosen) { setPath(chosen); setMessage("Ready to sync the selected Blender installation."); }
-      })}>Browse…</button>
-      <button className="is-active" disabled={busy || !!firstRun || !path} onClick={() => void run(() => sync(path))}>Sync FlowCell</button>
-    </div>
-    <hr />
     {firstRun ? <>
       <p>Set up Blender {firstRun.version} before syncing your buttons. You can import your previous Blender settings, including add-ons, or start with Blender’s defaults.</p>
       <div className="blender-update__actions">
@@ -101,13 +93,32 @@ export default function UpdateBlenderWindowPage() {
         <button disabled={busy} onClick={() => void run(() => sync(firstRun.executable, firstRun.version, "defaults"))}>Use defaults and sync</button>
         <button disabled={busy} onClick={() => { setFirstRun(null); setMessage("Sync cancelled."); setError(""); }}>Cancel</button>
       </div>
-    </> : confirmInstall ? <>
-      <p>Save your work and close Blender. Windows Package Manager will download its latest Blender release and may replace the installed version. Continuing accepts the package and source agreements. FlowCell will then sync your buttons.</p>
-      <div className="blender-update__actions">
-        <button onClick={() => void run(install)} disabled={busy}>Install and sync</button>
-        <button onClick={() => setConfirmInstall(false)} disabled={busy}>Cancel</button>
-      </div>
-    </> : <button disabled={busy} onClick={() => setConfirmInstall(true)}>Install latest Blender…</button>}
+    </> : <>
+      <section className="blender-update__latest">
+        <button className="is-active blender-update__primary" disabled={busy} onClick={() => void run(getLatest)}>Get latest Blender</button>
+        <p className="blender-update__note">Downloads and installs the newest Blender with Windows Package Manager, then connects your FlowCell buttons to it. Save your work and close Blender first. Clicking accepts the package and source agreements.</p>
+      </section>
+      <section>
+        <div className="blender-update__heading">
+          <h2>Blender on this computer</h2>
+          <button disabled={busy} onClick={() => void run(lookAgain)}>Look again</button>
+        </div>
+        {inventory.candidates.length > 0 && <ul className="blender-update__list">
+          {inventory.candidates.map(item => {
+            const current = !!registered && samePath(item.path, registered);
+            return <li key={item.path} className={current ? "is-current" : undefined}>
+              <span className="blender-update__item">
+                <span><strong>Blender {item.version}</strong>{current && <span className="blender-update__badge">In use</span>}</span>
+                <span className="blender-update__path">{item.path}</span>
+              </span>
+              <button disabled={busy} onClick={() => void run(() => sync(item.path))}>{current ? "Sync again" : "Use this one"}</button>
+            </li>;
+          })}
+        </ul>}
+        {registered && !registeredFound && <p className="blender-update__path">FlowCell uses <strong>{registered}</strong></p>}
+        <button disabled={busy} onClick={() => void run(pickExecutable)}>Pick blender.exe…</button>
+      </section>
+    </>}
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}
   </main>;

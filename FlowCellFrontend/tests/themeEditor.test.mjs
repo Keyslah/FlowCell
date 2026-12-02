@@ -20,16 +20,29 @@ test("switching Main looks during key loading uses the current material", async 
   } }).outputText;
   const mossKeys = { material: "moss" };
   const plasterKeys = { material: "plaster" };
+  const nordicKeys = { material: "nordic-moss" };
+  const lavaKeys = { material: "icelandic-lava-sand" };
+  const gravelKeys = { material: "shrubland-australian-gravel" };
   let material = "concrete-moss";
   let changed;
   let subscribed = false;
   const document = { documentElement: { getAttribute: () => material } };
   class Observer { constructor(callback) { changed = callback; } observe() {} disconnect() {} }
   const modules = {
-    react: { useSyncExternalStore: (subscribe, snapshot) => {
-      if (!subscribed) { subscribe(() => {}); subscribed = true; }
-      return snapshot();
-    } },
+    react: {
+      useSyncExternalStore: (subscribe, snapshot) => {
+        if (!subscribed) { subscribe(() => {}); subscribed = true; }
+        return snapshot();
+      },
+      useLayoutEffect: () => {},
+      useMemo: (factory) => factory(),
+      useRef: (current) => ({ current })
+    },
+    "./mainKeyVariants": {
+      claimMainKeySlot: () => {}, releaseMainKeySlot: () => {}, mainKeySlot: () => undefined,
+      mainKeySlotsVersion: () => 0, subscribeMainKeySlots: () => () => {}
+    },
+    "./renderedKeyTwin": { renderedKeyGroup: () => "k100" },
     "./concreteMossKeyTwin": {
       CONCRETE_MOSS_KEY_MATERIAL: "concrete-moss", MAIN_KEY_MATERIAL_ATTRIBUTE: "data-flowcell-main-key-material",
       concreteMossKeyTwin: () => "moss"
@@ -37,8 +50,20 @@ test("switching Main looks during key loading uses the current material", async 
     "./plasteredWall03KeyTwin": {
       PLASTERED_WALL_03_KEY_MATERIAL: "plastered-wall-03", plasteredWall03KeyTwin: () => "plaster"
     },
+    "./nordicMossKeyTwin": {
+      NORDIC_MOSS_KEY_MATERIAL: "nordic-moss", nordicMossKeyTwin: () => "nordic-moss"
+    },
+    "./icelandicLavaSandKeyTwin": {
+      ICELANDIC_LAVA_SAND_KEY_MATERIAL: "icelandic-lava-sand", icelandicLavaSandKeyTwin: () => "icelandic-lava-sand"
+    },
+    "./shrublandAustralianGravelKeyTwin": {
+      SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL: "shrubland-australian-gravel", shrublandAustralianGravelKeyTwin: () => "shrubland-australian-gravel"
+    },
     "./concreteMossKeys": { CONCRETE_MOSS_KEYS: mossKeys },
-    "./plasteredWall03Keys": { PLASTERED_WALL_03_KEYS: plasterKeys }
+    "./plasteredWall03Keys": { PLASTERED_WALL_03_KEYS: plasterKeys },
+    "./nordicMossKeys": { NORDIC_MOSS_KEYS: nordicKeys },
+    "./icelandicLavaSandKeys": { ICELANDIC_LAVA_SAND_KEYS: lavaKeys },
+    "./shrublandAustralianGravelKeys": { SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS: gravelKeys }
   };
   const exports = {};
   new Function("exports", "require", "document", "MutationObserver", compiled)(exports, (name) => {
@@ -46,6 +71,18 @@ test("switching Main looks during key loading uses the current material", async 
     return modules[name];
   }, document, Observer);
   assert.equal(exports.useMainKeyMaterial(), undefined);
+  material = "nordic-moss";
+  changed();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(exports.useMainKeyMaterial({ id: "button-1" })({}), "nordic-moss");
+  material = "icelandic-lava-sand";
+  changed();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(exports.useMainKeyMaterial({ id: "button-1" })({}), "icelandic-lava-sand");
+  material = "shrubland-australian-gravel";
+  changed();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(exports.useMainKeyMaterial({ id: "button-1" })({}), "shrubland-australian-gravel");
   material = "plastered-wall-03";
   changed();
   await new Promise((resolve) => setImmediate(resolve));
@@ -917,7 +954,10 @@ test("Concrete Moss is its own Main look: moss slabs, and Main alone draws its k
   assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
   // Only the Main look sets the key material, and it is cleared for every other look.
   assert.match(runtime, /mainKeyMaterial: appearance\.pageId === "main"\s*\? mainSlabLook\(appearance\) === "concrete-moss" \? CONCRETE_MOSS_KEY_MATERIAL/);
-  assert.match(runtime, /mainSlabLook\(appearance\) === "plastered-wall-03" \? PLASTERED_WALL_03_KEY_MATERIAL : null/);
+  assert.match(runtime, /mainSlabLook\(appearance\) === "plastered-wall-03" \? PLASTERED_WALL_03_KEY_MATERIAL\s*:/);
+  assert.match(runtime, /mainSlabLook\(appearance\) === "nordic-moss" \? NORDIC_MOSS_KEY_MATERIAL\s*:/);
+  assert.match(runtime, /mainSlabLook\(appearance\) === "icelandic-lava-sand" \? ICELANDIC_LAVA_SAND_KEY_MATERIAL\s*:/);
+  assert.match(runtime, /mainSlabLook\(appearance\) === "shrubland-australian-gravel" \? SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL : null/);
   assert.match(runtime, /if \(update\.mainKeyMaterial === null\) root\.removeAttribute\(MAIN_KEY_MATERIAL_ATTRIBUTE\);/);
   // The swap is draw-only: sizing and family centering still come from the saved key.
   assert.match(host, /const drawnSkin = useMemo\(\(\) => renderSkin \? renderSkin\(skin\) : skin, \[renderSkin, skin\]\);/);
@@ -928,4 +968,56 @@ test("Concrete Moss is its own Main look: moss slabs, and Main alone draws its k
   for (const file of [["src", "button", "ButtonSurface.tsx"], ["src", "button", "editor", "ButtonWorkspace.tsx"]]) {
     assert.doesNotMatch(read(...file), /renderSkin|useMainKeyMaterial/);
   }
+});
+
+test("Nordic Moss is its own Main look: forest floor base, Mossy Ground rails and its own key pictures", () => {
+  const editor = read("src", "pages", "theme", "ThemeEditorPage.tsx");
+  const runtime = read("src", "theme", "themeRuntime.ts");
+  assert.match(editor, /<option value="nordic-moss">Nordic Moss<\/option>/);
+  assert.match(runtime, /import nordicMossBase from "\.\.\/assets\/backgrounds\/nordic-moss-base\.webp";/);
+  assert.match(runtime, /\bmode === "nordic-moss"\s*\?\s*`url\("\$\{nordicMossBase\}"\)`/);
+  assert.match(runtime, /"nordic-moss": railSlabEntries\(nordicMossBase, NORDIC_MOSS_RAIL_SLABS\)/);
+  for (const railId of ["program", "panel", "buttons", "info"]) {
+    assert.match(runtime, new RegExp(`"${railId}-rail": \\{ url: nordicMossRail`));
+    const slab = readFileSync(path.join(root, "src", "assets", "backgrounds", `nordic-moss-rail-${railId}.webp`));
+    assert.equal(slab.subarray(0, 4).toString("latin1"), "RIFF");
+    assert.equal(slab.subarray(8, 12).toString("latin1"), "WEBP");
+  }
+  const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "nordic-moss-base.webp"));
+  assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
+  const keys = read("src", "button", "skins", "nordicMossKeys.ts");
+  assert.match(keys, /export const NORDIC_MOSS_KEYS: ConcreteMossKeySet = \{/);
+  assert.equal((keys.match(/^ {2}"k\d{3}[a-z]?": \{ sprite: "UklGR/gm) ?? []).length, 47);
+  // Extra renders so keys of one width each draw their own picture (15 width-100 keys show at once).
+  assert.equal((keys.match(/^ {2}"k\d{3}-\d+": \{ sprite: "UklGR/gm) ?? []).length, 86);
+  assert.equal((keys.match(/^ {2}"k100(?:[a-z]|-\d+)?": /gm) ?? []).length, 20);
+  const main = read("src", "pages", "main", "MainButtonHost.tsx");
+  assert.match(main, /useMainKeyMaterial\(\{ id: button\.id, panel: !absolute \}\)/);
+  assert.match(main, /useMainKeyMaterial\(\{ id: control\.id, panel: !absolute \}\)/);
+});
+
+test("Icelandic lava sand is its own Main look with matching base, rails and keys", () => {
+  const editor = read("src", "pages", "theme", "ThemeEditorPage.tsx");
+  const runtime = read("src", "theme", "themeRuntime.ts");
+  assert.match(editor, /<option value="icelandic-lava-sand">Icelandic lava sand<\/option>/);
+  assert.match(runtime, /import icelandicLavaSandBase from "\.\.\/assets\/backgrounds\/icelandic-lava-sand-base\.webp";/);
+  assert.match(runtime, /\bmode === "icelandic-lava-sand"\s*\?\s*`url\("\$\{icelandicLavaSandBase\}"\)`/);
+  assert.match(runtime, /"icelandic-lava-sand": railSlabEntries\(icelandicLavaSandBase, ICELANDIC_LAVA_SAND_RAIL_SLABS\)/);
+  for (const railId of ["program", "panel", "buttons", "info"]) {
+    assert.match(runtime, new RegExp(`"${railId}-rail": \\{ url: icelandicLavaSandRail`));
+    const slab = readFileSync(path.join(root, "src", "assets", "backgrounds", `icelandic-lava-sand-rail-${railId}.webp`));
+    assert.equal(slab.subarray(0, 4).toString("latin1"), "RIFF");
+    assert.equal(slab.subarray(8, 12).toString("latin1"), "WEBP");
+  }
+  const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "icelandic-lava-sand-base.webp"));
+  assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
+  const keys = read("src", "button", "skins", "icelandicLavaSandKeys.ts");
+  assert.match(keys, /export const ICELANDIC_LAVA_SAND_KEYS: ConcreteMossKeySet = \{/);
+  assert.equal((keys.match(/^ {2}"k\d{3}[a-z]?": \{ sprite: "UklGR/gm) ?? []).length, 47);
+  // Extra renders so keys of one width each draw their own picture (15 width-100 keys show at once).
+  assert.equal((keys.match(/^ {2}"k\d{3}-\d+": \{ sprite: "UklGR/gm) ?? []).length, 86);
+  assert.equal((keys.match(/^ {2}"k100(?:[a-z]|-\d+)?": /gm) ?? []).length, 20);
+  const main = read("src", "pages", "main", "MainButtonHost.tsx");
+  assert.match(main, /useMainKeyMaterial\(\{ id: button\.id, panel: !absolute \}\)/);
+  assert.match(main, /useMainKeyMaterial\(\{ id: control\.id, panel: !absolute \}\)/);
 });

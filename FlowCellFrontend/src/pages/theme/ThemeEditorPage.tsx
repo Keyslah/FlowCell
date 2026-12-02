@@ -1445,6 +1445,9 @@ export default function ThemeEditorPage({
                             <option value="chipped-concrete">Chipped Concrete</option>
                             <option value="concrete-moss">Concrete Moss</option>
                             <option value="plastered-wall-03">Plastered Wall 03</option>
+                            <option value="nordic-moss">Nordic Moss</option>
+                            <option value="icelandic-lava-sand">Icelandic lava sand</option>
+                            <option value="shrubland-australian-gravel">Shrubland Australian Ground Fine Gravel Dry 02</option>
                             <option value="none">None</option>
                             <option value="custom">Custom image</option>
                           </select>

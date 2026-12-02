@@ -10,6 +10,8 @@ Use this document as the repository-local routing guide for FlowCell work. Inspe
 - [blender-theme](#blender-theme)
 - [react-tauri-button-skin-contract](#react-tauri-button-skin-contract)
 - [skin-author](#skin-author)
+- [flowcell-theme](#flowcell-theme)
+- [main-texture-sample](#main-texture-sample)
 
 ## flowcell
 
@@ -439,3 +441,20 @@ Before returning a replacement, run `.claude/skills/skin-author/scripts/validate
 ### Scope
 
 The same format applies to single-script Buttons, panel owners, tool-set owners, every tool-set child button, regular-popout members, and fan members. Assigned private appearances persist in `button-state.json`; explicitly saved reusable `.flowcell-button-skin.txt` files live outside canonical state in `flowcellbackend/local/Button editor/Skins`, and a working file path lasts only for the current editor selection/session rather than becoming Button metadata.
+
+## flowcell-theme
+
+**Use when:** the user invokes `$flowcell-theme` or asks to create, sample, or change a FlowCell theme.
+
+- The discoverable project skill is `.agents/skills/flowcell-theme/SKILL.md`. It accepts the user's chosen look, textures, images, colors, or other references; it does not choose a material or reuse a previous sample by default.
+- Main texture requests follow the existing `main-texture-sample` workflow. Unless overridden, one texture covers the background, rails, and buttons; samples show the full page in sizes A/B/C with thin white lit button text. Other theme requests follow their relevant workflow without imposing texture requirements.
+
+## main-texture-sample
+
+**Use when:** the user hands over textures for the Main page (Fab / Quixel Megascans links, Poly Haven, ambientCG, BlenderKit or files), asks for a sample or a texture test, or approves a sample and asks for the theme.
+
+- The skill is `.claude/skills/main-texture-sample/`: `SKILL.md` holds the user's rules and the sample steps, `theme.md` the theme checklist, `scripts/` the tools.
+- Universal: every piece is fitted to its own reference (texture size, angle under the page light, relief, the scan's own colour); no material's look is a default.
+- Full-resolution maps only (8K, or the listing's largest): `build_materials.py` refuses smaller or pre-shrunk maps; fine detail comes from supersampled renders shrunk afterwards.
+- A sample is pictures only (a work folder under `flowcellbackend/local/diagnostics/`) and touches no FlowCell source, build, installed app or active theme.
+- After approval, the theme step renders every key and rail with the sample's settings and packages them with the sample's grade. The new theme is registered beside Nordic Moss in every place it is registered, then saved as a bundled Main theme and rebuilt into the development FlowCell.
