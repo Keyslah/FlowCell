@@ -207,7 +207,10 @@ pub(crate) fn start_krita_brush_watch(app: tauri::AppHandle) -> Result<(), Strin
         .spawn(move || {
             use tauri::Emitter;
             let mut started = false;
-            let result = watch_brush_directory(directory, &app, &ready_tx, &mut started);
+            let result = watch_brush_directory(directory, &ready_tx, &mut started, || {
+                app.emit("krita-brush-handoffs-changed", ())
+                    .map_err(|e| format!("Cannot notify FlowCell of a Krita brush change: {e}"))
+            });
             if let Err(error) = &result {
                 if !started {
                     let _ = ready_tx.send(Err(error.clone()));
@@ -239,13 +242,12 @@ pub(crate) fn start_krita_brush_watch(_app: tauri::AppHandle) -> Result<(), Stri
 #[cfg(windows)]
 fn watch_brush_directory(
     directory: PathBuf,
-    app: &tauri::AppHandle,
     ready: &std::sync::mpsc::SyncSender<Result<(), String>>,
     started: &mut bool,
+    on_change: impl Fn() -> Result<(), String>,
 ) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use std::ptr::{null, null_mut};
-    use tauri::Emitter;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, ReadDirectoryChangesW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED,
@@ -323,7 +325,7 @@ fn watch_brush_directory(
             unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), bytes as usize) };
         // A zero-byte completion indicates overflow: rescan all handoffs.
         if data.is_empty() || brush_json_changed(data) {
-            let _ = app.emit("krita-brush-handoffs-changed", ());
+            on_change()?;
         }
     }
 }
@@ -378,6 +380,64 @@ fn brush_json_changed(data: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct TestDirectory(PathBuf);
+
+    impl TestDirectory {
+        fn new(label: &str) -> Self {
+            let unique = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "flowcell-brush-{label}-{}-{unique}",
+                std::process::id()
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn armed_watcher_ignores_ack_and_detects_atomic_brush_rename() {
+        use std::sync::mpsc::{channel, sync_channel, RecvTimeoutError};
+        use std::time::Duration;
+
+        let directory = TestDirectory::new("watch");
+        let staging = directory.0.join("brush.tmp");
+        fs::write(&staging, b"{}").unwrap();
+        let watched = directory.0.clone();
+        let (ready_tx, ready_rx) = sync_channel(1);
+        let (done_tx, done_rx) = channel();
+        let watcher = std::thread::spawn(move || {
+            let mut started = false;
+            let result = watch_brush_directory(watched, &ready_tx, &mut started, || {
+                Err("test received a brush change".into())
+            });
+            let _ = done_tx.send(result);
+        });
+        let timeout = Duration::from_secs(5);
+        ready_rx.recv_timeout(timeout).unwrap().unwrap();
+        fs::write(directory.0.join("brush.ack"), b"1").unwrap();
+        assert_eq!(
+            done_rx.recv_timeout(Duration::from_millis(200)),
+            Err(RecvTimeoutError::Timeout)
+        );
+        fs::rename(staging, directory.0.join("brush.json")).unwrap();
+        assert_eq!(
+            done_rx.recv_timeout(timeout).unwrap(),
+            Err("test received a brush change".into())
+        );
+        watcher.join().unwrap();
+    }
+
     #[cfg(windows)]
     #[test]
     fn watch_filters_ack_files_but_detects_json_and_bad_buffers() {
@@ -396,23 +456,8 @@ mod tests {
 
     #[test]
     fn malformed_brush_does_not_block_a_valid_pending_brush() {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
-            "flowcell-brush-scan-{}-{unique}",
-            std::process::id()
-        ));
-        fs::create_dir(&directory).unwrap();
-        // This guard removes only the short-lived test directory created above.
-        struct TestDirectory(PathBuf);
-        impl Drop for TestDirectory {
-            fn drop(&mut self) {
-                let _ = fs::remove_dir_all(&self.0);
-            }
-        }
-        let _cleanup = TestDirectory(directory.clone());
+        let fixture = TestDirectory::new("scan");
+        let directory = &fixture.0;
         let good = "a".repeat(64);
         let bad = "b".repeat(64);
         let brush = serde_json::json!({"id": good, "revision": "1", "name": "Brush", "filename": "brush.kpp", "size": 12});
@@ -422,7 +467,7 @@ mod tests {
         )
         .unwrap();
         fs::write(directory.join(format!("{bad}.json")), b"invalid json").unwrap();
-        let scan = pending_brush_buttons_in(&directory).unwrap();
+        let scan = pending_brush_buttons_in(directory).unwrap();
         assert_eq!(scan.ids, vec![good]);
         assert_eq!(scan.errors.len(), 1);
         assert_eq!(scan.errors[0].id, bad);

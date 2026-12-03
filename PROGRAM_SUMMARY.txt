@@ -1,4 +1,10 @@
+2026-12-02 Krita brush notifications in the development build
+- Replaced the Main window's 1,500 ms brush-folder poll with a Windows directory watcher. Main subscribes before starting the watcher, scans once for saves made while FlowCell was closed, and scans again when a JSON handoff changes. Acknowledgement files do not trigger a scan.
+- Brush saves that arrive during a scan queue another pass. FlowCell processes valid brushes even when another handoff is malformed or its Button fails to install. A failed brush stays pending for the next change or startup.
+- All 4 focused native tests and 7 focused frontend tests passed. A Windows fixture exercised atomic rename and acknowledgement filtering. The Main window tests covered startup, error reporting and cleanup. A simulated save followed by a size change from 20 px to 37.25 px retained the same Button and placement and published both revisions before acknowledgement.
+
 2026-12-02 Blender theme, Binds and Macro Lab fixes:
+- The program-package regression checks the distinct errors for a compact version 2 local theme in a package and an unsupported version 3 theme. Packaged defaults use expanded version 1.
 - Portable theme IPC pools repeated large strings; local portable themes use a compact version 2 representation and the reader accepts both older expanded themes and compact themes. Exports remain expanded version 1 for compatibility. Program theme saves use the selected filename for their library name; older generic-named local themes display their filename.
 - Blender release packaging expands compact themes to version 1 for older installations and validates pooled references and expansion size before staging.
 - Managed bridge bindings resolve relative script paths against their owning program folder. Macro text saved or recorded by FlowCell preserves exact UTF-8 whitespace and line breaks while retaining legacy INI compatibility. The separately observed incomplete playback has no established cause and is not claimed fixed.

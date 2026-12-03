@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { listPanelFolders } from "../../lib/programRails.js";
+import { makeSafeTauriUnlisten } from "../../lib/safeTauriUnlisten.js";
 import { publishButtonCommit } from "./ButtonDraftBus.js";
 import { cloneButtonDocument, createStableButtonId } from "./buttonDefaults.js";
 import {
@@ -8,7 +10,7 @@ import {
 } from "./ButtonStateRepository.js";
 import type { ButtonRecord } from "../types.js";
 
-import { applySavedBrushLabels, type SavedBrush } from "./kritaBrushButtonOperations.js";
+import { applySavedBrushLabels, createBrushSyncQueue, type PendingBrushButtons, type SavedBrush } from "./kritaBrushButtonOperations.js";
 
 async function commitBrush(brush: SavedBrush, installed?: InstallButtonSourceResult): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -50,33 +52,41 @@ export async function addKritaBrushToPanel(button: ButtonRecord, panelName: stri
   await importBrush(brush, target, createStableButtonId("krita-brush"));
 }
 
+async function syncBrush(id: string): Promise<void> {
+  const brush = await invoke<SavedBrush>("prepare_krita_brush_button", { id });
+  const current = await loadButtonStateDocument();
+  const existing = Object.values(current.buttons).filter(b => b.metadata.kritaBrushId === id || b.id === `krita-brush-${id}`);
+  if (!existing.length) {
+    await importBrush(brush, "Brushes", `krita-brush-${id}`);
+  } else if (existing.some(b => b.metadata.kritaBrushRevision !== brush.revision)) {
+    await commitBrush(brush);
+  }
+  await invoke("acknowledge_krita_brush_button", { id, revision: brush.revision });
+}
+
 export function startKritaBrushButtonSync(onError: (error: unknown) => void): () => void {
   let stopped = false;
-  let busy = false;
-  let lastError = "";
-  const poll = async () => {
-    if (stopped || busy) return;
-    busy = true;
+  const queue = createBrushSyncQueue(() => invoke<PendingBrushButtons>("pending_krita_brush_buttons"), syncBrush, onError);
+  const listeners = [
+    listen("krita-brush-handoffs-changed", () => { void queue.request(); }).then(makeSafeTauriUnlisten),
+    listen<string>("krita-brush-watch-error", event => {
+      if (!stopped) onError(event.payload);
+    }).then(makeSafeTauriUnlisten)
+  ];
+  async function start() {
     try {
-      const ids = await invoke<string[]>("pending_krita_brush_buttons");
-      for (const id of ids) {
-        if (stopped) break;
-        const brush = await invoke<SavedBrush>("prepare_krita_brush_button", { id });
-        const current = await loadButtonStateDocument();
-        const existing = Object.values(current.buttons).filter(b => b.metadata.kritaBrushId === id || b.id === `krita-brush-${id}`);
-        if (!existing.length) {
-          await importBrush(brush, "Brushes", `krita-brush-${id}`);
-        } else if (existing.some(b => b.metadata.kritaBrushRevision !== brush.revision)) {
-          await commitBrush(brush);
-        }
-        await invoke("acknowledge_krita_brush_button", { id, revision: brush.revision });
-      }
-      lastError = "";
+      await Promise.all(listeners);
+      if (!stopped) await invoke("start_krita_brush_watch");
     } catch (error) {
-      if (String(error) !== lastError) { lastError = String(error); onError(error); }
-    } finally { busy = false; }
+      if (!stopped) onError(error);
+    }
+    // Scan saves made while FlowCell was closed, even if the watcher could not start.
+    await queue.request();
+  }
+  void start();
+  return () => {
+    stopped = true;
+    queue.stop();
+    for (const listener of listeners) void listener.then(unlisten => unlisten(), () => {});
   };
-  const timer = window.setInterval(() => { void poll(); }, 1500);
-  void poll();
-  return () => { stopped = true; window.clearInterval(timer); };
 }

@@ -1,5 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setImmediate as settle } from "node:timers/promises";
+import { emit } from "@tauri-apps/api/event";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { createButtonStateDocument } from "./.compiled-button-system/button/state/buttonDefaults.js";
+import { subscribeButtonCommits } from "./.compiled-button-system/button/state/ButtonDraftBus.js";
+import { unpackButtonDocumentTransport } from "./.compiled-button-system/button/state/buttonDocumentTransport.js";
+import { startKritaBrushButtonSync } from "./.compiled-button-system/button/state/kritaBrushButtons.js";
 import { applySavedBrushLabels, createBrushSyncQueue } from "./.compiled-button-system/button/state/kritaBrushButtonOperations.js";
 
 test("resaving a brush updates its copies without relocating panels or replacing custom labels", () => {
@@ -100,4 +107,137 @@ test("stopping during a scan prevents further brush work and later requests", as
   await queue.request();
   assert.equal(scans, 1);
   assert.deepEqual(synced, []);
+});
+
+test("Main subscribes before arming the watcher, scans at startup and reacts to brush events", async () => {
+  globalThis.window = { crypto: globalThis.crypto };
+  const commands = [];
+  const errors = [];
+  let scans = 0;
+  mockIPC(async (command, args) => {
+    commands.push(command);
+    if (command === "start_krita_brush_watch") {
+      await emit("krita-brush-watch-error", "watcher diagnostic");
+      return;
+    }
+    if (command === "pending_krita_brush_buttons") {
+      scans += 1;
+      return scans === 1 ? { ids: [], errors: [] } : {
+        ids: ["ink"], errors: [{ id: "broken", error: "invalid file" }]
+      };
+    }
+    assert.equal(command, "prepare_krita_brush_button");
+    assert.deepEqual(args, { id: "ink" });
+    throw new Error("brush is unavailable");
+  }, { shouldMockEvents: true });
+  const stop = startKritaBrushButtonSync(error => errors.push(String(error)));
+  try {
+    await settle();
+    assert.deepEqual(commands, ["start_krita_brush_watch", "pending_krita_brush_buttons"]);
+    assert.deepEqual(errors, ["watcher diagnostic"]);
+    await emit("krita-brush-handoffs-changed");
+    await settle();
+    assert.deepEqual(commands.slice(2), ["pending_krita_brush_buttons", "prepare_krita_brush_button"]);
+    assert.equal(errors[1], "broken: invalid file\nink: brush is unavailable");
+    stop();
+    await settle();
+    assert.equal(window.__TAURI_INTERNALS__.callbacks.size, 0);
+    assert.equal(scans, 2);
+  } finally {
+    stop();
+    await settle();
+    clearMocks();
+    delete globalThis.window;
+  }
+});
+
+test("Main reports a watcher startup failure and still scans brushes saved while it was closed", async () => {
+  globalThis.window = { crypto: globalThis.crypto };
+  const commands = [];
+  const errors = [];
+  mockIPC(command => {
+    commands.push(command);
+    if (command === "start_krita_brush_watch") throw new Error("watch unavailable");
+    assert.equal(command, "pending_krita_brush_buttons");
+    return { ids: [], errors: [] };
+  }, { shouldMockEvents: true });
+  const stop = startKritaBrushButtonSync(error => errors.push(String(error)));
+  try {
+    await settle();
+    assert.deepEqual(commands, ["start_krita_brush_watch", "pending_krita_brush_buttons"]);
+    assert.deepEqual(errors, ["Error: watch unavailable"]);
+  } finally {
+    stop();
+    await settle();
+    clearMocks();
+    delete globalThis.window;
+  }
+});
+
+test("a saved brush is installed, then updated in place, with each revision published before acknowledgement", async () => {
+  globalThis.window = { crypto: globalThis.crypto };
+  const id = "a".repeat(64);
+  const ownerButtonId = `krita-brush-${id}`;
+  const sourcePath = `fixture/GeneratedBrushes/${id}`;
+  const revision1 = "1".repeat(64), revision2 = "2".repeat(64);
+  let brush = { id, sourcePath, revision: revision1, label: "Ink · 20 px" };
+  let persisted = createButtonStateDocument();
+  const events = [];
+  const errors = [];
+  mockIPC((command, args) => {
+    switch (command) {
+      case "start_krita_brush_watch": return;
+      case "pending_krita_brush_buttons": return { ids: [id], errors: [] };
+      case "prepare_krita_brush_button":
+        assert.deepEqual(args, { id });
+        return brush;
+      case "load_button_state": return persisted;
+      case "install_button_source": {
+        assert.deepEqual(args.request, { ownerButtonId, programName: "Krita", panelName: "Brushes", sourcePath, importKind: "script" });
+        const sourceIdentity = { programName: "Krita", panelName: "Brushes", fileName: "ink.flowcell-source.json" };
+        events.push(["install", ownerButtonId]);
+        return { ownerButtonId, sourceIdentity, owner: { label: brush.label, executionTarget: { kind: "panel-script", ...sourceIdentity } } };
+      }
+      case "commit_button_state":
+        assert.equal(args.request.expectedRevision, persisted.revision);
+        persisted = unpackButtonDocumentTransport(args.request.document);
+        events.push(["commit", persisted.buttons[ownerButtonId].metadata.kritaBrushRevision]);
+        return;
+      case "acknowledge_krita_brush_button":
+        assert.equal(args.id, id);
+        events.push(["ack", args.revision]);
+        return;
+      default: assert.fail(`Unexpected command: ${command}`);
+    }
+  }, { shouldMockEvents: true });
+  const unsubscribe = await subscribeButtonCommits(document => {
+    assert.deepEqual(document, persisted);
+    events.push(["publish", document.buttons[ownerButtonId].metadata.kritaBrushRevision]);
+  });
+  const stop = startKritaBrushButtonSync(error => errors.push(String(error)));
+  try {
+    await settle();
+    assert.deepEqual(errors, []);
+    assert.equal(persisted.buttons[ownerButtonId].label, "Ink · 20 px");
+    const placements = structuredClone(persisted.placements);
+    assert.equal(Object.keys(placements).length, 1);
+    brush = { ...brush, revision: revision2, label: "Ink · 37.25 px" };
+    await emit("krita-brush-handoffs-changed");
+    await settle();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(events, [
+      ["install", ownerButtonId], ["commit", revision1], ["publish", revision1], ["ack", revision1],
+      ["commit", revision2], ["publish", revision2], ["ack", revision2]
+    ]);
+    assert.equal(persisted.revision, 2);
+    assert.deepEqual(Object.keys(persisted.buttons), [ownerButtonId]);
+    assert.equal(persisted.buttons[ownerButtonId].label, "Ink · 37.25 px");
+    assert.deepEqual(persisted.placements, placements);
+  } finally {
+    stop();
+    await unsubscribe();
+    await settle();
+    clearMocks();
+    delete globalThis.window;
+  }
 });
