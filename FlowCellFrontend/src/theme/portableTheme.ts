@@ -159,8 +159,10 @@ export function portableThemeForScope(theme: PortableTheme, target: ThemeTarget)
   });
   const references = Object.fromEntries(Object.entries(theme.references).filter(([id]) => buttonIds.has(id)));
   const required = new Set(Object.values(references).flatMap((reference) => reference.kind === "source" ? [reference.dependencyId] : []));
-  return { ...structuredClone(theme), target: structuredClone(target),
-    theme: { ...structuredClone(theme.theme), target: structuredClone(target), buttons: structuredClone(buttons) },
+  // Scope selection is read-only. Reuse the large appearances and skin strings
+  // while constructing new filtered containers for planning and preview.
+  return { ...theme, target: structuredClone(target),
+    theme: { ...theme.theme, target: structuredClone(target), buttons },
     dependencies: theme.dependencies.filter((dependency) => required.has(dependency.id)), references, surfaces,
     presentation: Object.fromEntries(Object.entries(theme.presentation).filter(([id]) => placementIds.has(id))),
     ...(theme.programAppearance ? { programAppearance: {
@@ -703,7 +705,8 @@ export function applyPortableTheme(document: ButtonStateDocument, theme: Portabl
   if (plan.issues.length || plan.missingDependencies.length) {
     throw new Error([...plan.issues, ...plan.missingDependencies.map((dependency) => `Missing tool: ${dependency.sourceName} (${dependency.sourceVersion}).`)].join("\n"));
   }
-  const remapped: FlowCellThemeFile = { ...structuredClone(theme.theme), target: structuredClone(plan.selectedTarget), buttons: [] };
+  const { buttons: _savedButtons, ...themeHeader } = theme.theme;
+  const remapped: FlowCellThemeFile = { ...structuredClone(themeHeader), target: structuredClone(plan.selectedTarget), buttons: [] };
   for (const appearance of theme.theme.buttons) {
     const placementId = plan.placementIds[appearance.placementId];
     if (!placementId) continue;

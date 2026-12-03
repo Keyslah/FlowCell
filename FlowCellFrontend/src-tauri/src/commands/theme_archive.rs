@@ -461,7 +461,13 @@ fn collect_theme_tool_descriptors(program_name: Option<String>) -> Result<Vec<Va
 }
 
 #[tauri::command]
-pub(crate) fn package_flowcell_theme_archive(mut theme: Value, program_name: Option<String>) -> Result<Value, String> {
+pub(crate) fn package_flowcell_theme_archive(theme: Value, program_name: Option<String>) -> Result<Value, String> {
+    let theme = crate::button_document_transport::unpack_button_document(theme)?;
+    let result = package_theme_archive(theme, program_name)?;
+    Ok(crate::button_document_transport::pack_button_document(result))
+}
+
+fn package_theme_archive(mut theme: Value, program_name: Option<String>) -> Result<Value, String> {
     super::themes::validate_theme_target(&theme, program_name.as_deref())?;
     let previous_assets = theme.as_object_mut().ok_or("Theme must be an object.")?.remove("assets").unwrap_or(json!([]));
     let mut sources = validate_sources(&theme)?;
@@ -503,19 +509,79 @@ pub(crate) fn package_flowcell_theme_archive(mut theme: Value, program_name: Opt
     Ok(theme)
 }
 
+// Keep the normal archive header visible for library listing and target checks,
+// while pooling repeated large skin strings in the file itself. Old expanded
+// v1 archives remain readable; references are checked before use.
+const THEME_STRING_POOL: &str = "__flowcellThemeStringPool";
+
+pub(crate) fn compact_theme_archive(theme: Value) -> Result<Value, String> {
+    if theme.get(THEME_STRING_POOL).is_some() {
+        return Err("Theme contains a reserved string pool field.".into());
+    }
+    let packed = crate::button_document_transport::pack_button_document(theme);
+    if packed.get("__flowcellButtonDocumentTransport").is_none() { return Ok(packed); }
+    let Value::Object(mut envelope) = packed else { return Err("Invalid theme transport.".into()); };
+    let mut document = envelope.remove("document").ok_or("Theme transport document is missing.")?;
+    let strings = envelope.remove("strings").ok_or("Theme transport strings are missing.")?;
+    let references = envelope.remove("references").ok_or("Theme transport references are missing.")?;
+    let object = document.as_object_mut().ok_or("Theme must be an object.")?;
+    object.insert("version".into(), json!(2));
+    object.insert(
+        THEME_STRING_POOL.into(), json!({"version": 1, "strings": strings, "references": references}));
+    Ok(document)
+}
+
+fn expand_theme_archive(mut theme: Value) -> Result<Value, String> {
+    let Some(pool) = theme.as_object_mut().and_then(|object| object.remove(THEME_STRING_POOL)) else {
+        if theme.get("kind").and_then(Value::as_str) == Some("FlowCellPortableTheme") && theme.get("version").and_then(Value::as_u64) == Some(2) {
+            return Err("Theme string pool is missing.".into());
+        }
+        return Ok(theme);
+    };
+    if theme.get("kind").and_then(Value::as_str) != Some("FlowCellPortableTheme") || theme.get("version").and_then(Value::as_u64) != Some(2) {
+        return Err("Theme string pool requires portable theme version 2.".into());
+    }
+    theme["version"] = json!(1);
+    let Value::Object(mut pool) = pool else { return Err("Theme string pool must be an object.".into()); };
+    if pool.len() != 3 || pool.get("version").and_then(Value::as_u64) != Some(1) {
+        return Err("Theme string pool has an invalid version or shape.".into());
+    }
+    let strings = pool.remove("strings").ok_or("Theme string pool strings are missing.")?;
+    let references = pool.remove("references").ok_or("Theme string pool references are missing.")?;
+    let table = strings.as_array().ok_or("Theme string pool strings must be an array.")?;
+    let refs = references.as_array().ok_or("Theme string pool references must be an array.")?;
+    let mut expanded_bytes = 0u64;
+    for reference in refs {
+        let index = reference.as_array().filter(|entry| entry.len() == 2)
+            .and_then(|entry| entry[1].as_u64()).and_then(|value| usize::try_from(value).ok())
+            .ok_or("Theme string pool reference is invalid.")?;
+        let length = table.get(index).and_then(Value::as_str).ok_or("Theme string pool index is invalid.")?.len() as u64;
+        expanded_bytes = expanded_bytes.checked_add(length).ok_or("Theme archive exceeds 256 MiB.")?;
+        if expanded_bytes > MAX_ARCHIVE_BYTES { return Err("Theme archive exceeds 256 MiB.".into()); }
+    }
+    crate::button_document_transport::unpack_button_document(json!({
+        "__flowcellButtonDocumentTransport": 1, "document": theme,
+        "strings": strings, "references": references
+    }))
+}
+
 #[tauri::command]
 pub(crate) async fn save_portable_theme(path: String, theme: Value, program_name: Option<String>) -> Result<String, String> {
     // Keep file reads, hashing, encoding, validation and the atomic write off the UI thread.
     // The native task owns the snapshot once submitted, even if its editor window closes.
     tauri::async_runtime::spawn_blocking(move || {
-        let archive = package_flowcell_theme_archive(theme, program_name.clone())?;
+        let theme = crate::button_document_transport::unpack_button_document(theme)?;
+        let archive = package_theme_archive(theme, program_name.clone())?;
         super::layouts::save_flowcell_theme_file(path, archive, program_name, None)
     }).await.map_err(|error| format!("Theme save worker failed: {error}"))?
 }
 
 #[tauri::command]
 pub(crate) fn export_flowcell_theme_archive(path: String, theme: Value, program_name: Option<String>) -> Result<String, String> {
-    let theme = package_flowcell_theme_archive(theme, program_name)?;
+    let theme = crate::button_document_transport::unpack_button_document(theme)?;
+    // Exports retain the v1 expanded format for older FlowCell installations
+    // and release packaging tools. Local library files use the compact format.
+    let theme = package_theme_archive(theme, program_name)?;
     let bytes = serde_json::to_vec_pretty(&theme).map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_ARCHIVE_BYTES { return Err("Theme archive exceeds 256 MiB.".into()); }
     let target = PathBuf::from(path);
@@ -532,14 +598,25 @@ pub(crate) fn read_flowcell_theme_archive(path: String, program_name: Option<Str
     let mut resolved_path = Value::String(path);
     super::themes::remap_migrated_theme_paths(&mut resolved_path)?;
     let mut theme = read_json(Path::new(resolved_path.as_str().ok_or("Theme path is invalid.")?))?;
+    // In a compact archive, remap each pooled string only once. Reference
+    // path segments are object keys, not values, so never rewrite them.
+    let mut pool = theme.as_object_mut().and_then(|object| object.remove(THEME_STRING_POOL));
     super::themes::remap_migrated_theme_paths(&mut theme)?;
+    if let Some(ref mut pool_value) = pool {
+        if let Some(strings) = pool_value.get_mut("strings") {
+            super::themes::remap_migrated_theme_paths(strings)?;
+        }
+    }
+    if let Some(pool_value) = pool { theme[THEME_STRING_POOL] = pool_value; }
+    let theme = expand_theme_archive(theme)?;
     super::themes::validate_theme_target(&theme, program_name.as_deref())?;
     if theme.get("kind").and_then(Value::as_str)==Some("FlowCellPortableTheme") { validate_archive(&theme, program_name.as_deref())?; }
-    Ok(theme)
+    Ok(crate::button_document_transport::pack_button_document(theme))
 }
 
 #[tauri::command]
-pub(crate) fn materialize_flowcell_theme_archive(mut theme: Value, program_name: Option<String>) -> Result<Value, String> {
+pub(crate) fn materialize_flowcell_theme_archive(theme: Value, program_name: Option<String>) -> Result<Value, String> {
+    let mut theme = crate::button_document_transport::unpack_button_document(theme)?;
     let assets = validate_archive(&theme, program_name.as_deref())?;
     let root = super::themes::resolve_theme_directory(program_name.as_deref())?;
     let mut mappings = Vec::new();
@@ -563,11 +640,12 @@ pub(crate) fn materialize_flowcell_theme_archive(mut theme: Value, program_name:
         for (relative, path) in &mappings { next = next.replace(&format!("theme-asset:{relative}"), &path.to_string_lossy().replace('\\',"/")); }
         Ok(next)
     })?;
-    Ok(theme)
+    Ok(crate::button_document_transport::pack_button_document(theme))
 }
 
 #[tauri::command]
 pub(crate) fn prepare_theme_archive_sources(theme: Value, program_name: Option<String>) -> Result<Value, String> {
+    let theme = crate::button_document_transport::unpack_button_document(theme)?;
     validate_archive(&theme, program_name.as_deref())?;
     let sources = validate_sources(&theme)?;
     if sources.is_empty() { return Ok(json!({"token":null,"descriptors":[]})); }
@@ -620,6 +698,29 @@ pub(crate) fn finish_theme_archive_sources(token: String) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_archive_preserves_header_and_round_trips_large_repeated_skins() {
+        let large = "skin-data".repeat(20_000);
+        let theme = json!({"kind":"FlowCellPortableTheme", "version":1, "name":"Test",
+            "target":{"kind":"program","programName":"Blender"},
+            "theme":{"buttons":[{"skin":{"base":large}}, {"skin":{"base":large}}]}});
+        let packed = compact_theme_archive(theme.clone()).unwrap();
+        assert_eq!(packed["kind"], "FlowCellPortableTheme");
+        assert_eq!(packed["version"], 2);
+        assert_eq!(packed["name"], "Test");
+        assert_eq!(packed[THEME_STRING_POOL]["strings"].as_array().unwrap().len(), 1);
+        assert!(serde_json::to_vec(&packed).unwrap().len() < serde_json::to_vec(&theme).unwrap().len() * 3 / 4);
+        assert_eq!(expand_theme_archive(packed).unwrap(), theme);
+        assert_eq!(expand_theme_archive(theme.clone()).unwrap(), theme);
+    }
+
+    #[test]
+    fn corrupt_theme_string_pool_is_rejected() {
+        let invalid = json!({"kind":"FlowCellPortableTheme", "version":2,
+            "__flowcellThemeStringPool":{"version":1,"strings":["payload"],"references":[[["missing"],0]]}});
+        assert!(expand_theme_archive(invalid).is_err());
+    }
 
     #[test]
     fn background_theme_save_preserves_existing_file_when_asset_packaging_fails() {

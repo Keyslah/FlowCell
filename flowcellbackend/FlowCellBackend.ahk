@@ -4680,7 +4680,9 @@ class RecordedMacroStore {
                 step.direction := stepSection.Has("Direction") ? stepSection["Direction"] : "Down"
                 step.count := this.ParseInt(stepSection.Has("Count") ? stepSection["Count"] : "", 1)
             case "Text":
-                step.text := stepSection.Has("Text") ? stepSection["Text"] : ""
+                ; New macros store exact UTF-8 text as hex because INI trims whitespace.
+                decoded := stepSection.Has("TextUtf8Hex") ? this.DecodeTextUtf8Hex(stepSection["TextUtf8Hex"]) : {valid: false}
+                step.text := decoded.valid ? decoded.value : (stepSection.Has("Text") ? stepSection["Text"] : "")
             case "Key":
                 step.keys := stepSection.Has("Keys") ? stepSection["Keys"] : ""
             case "Script":
@@ -4700,6 +4702,16 @@ class RecordedMacroStore {
         }
 
         return step
+    }
+
+    DecodeTextUtf8Hex(encoded) {
+        if Mod(StrLen(encoded), 2) != 0 || !RegExMatch(encoded, "i)^[0-9a-f]*$")
+            return {valid: false}
+        size := StrLen(encoded) // 2
+        bytes := Buffer(size + 1, 0)
+        Loop size
+            NumPut("UChar", Integer("0x" SubStr(encoded, (A_Index - 1) * 2 + 1, 2)), bytes, A_Index - 1)
+        return {valid: true, value: size ? StrGet(bytes, "UTF-8") : ""}
     }
 
     ParseInt(value, defaultValue := 0) {

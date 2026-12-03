@@ -145,6 +145,43 @@ try {
     $portableResult = Copy-BlenderThemePackages -SourceLibrary $portableLibrary -Destination $portableStage
     Assert ($portableResult.PackageCount -eq 2 -and $portableResult.AssetCount -eq 1) 'flat complete themes and classic program themes are delivered with embedded images'
     Assert ((Get-FileHash -LiteralPath (Join-Path $portableLibrary 'Shared.flowcell-theme-pack.json')).Hash -eq (Get-FileHash -LiteralPath (Join-Path $portableStage 'Shared.flowcell-theme-pack.json')).Hash) 'portable archive bytes remain unchanged'
+    $pooledLibrary = Join-Path $fixtureRoot 'pooled-themes'
+    $encodedPicture = [Convert]::ToBase64String($portableBytes)
+    $pooledJson = @"
+{"kind":"FlowCellPortableTheme","version":2,"name":"Local","id":"pooled",
+ "target":{"kind":"program","programName":"Blender"},
+ "theme":{"kind":"FlowCellTheme","version":2,"target":{"kind":"program","programName":"Blender"},"buttons":[{"skin":{"base":null}},{"skin":{"base":null}}]},
+ "assets":[{"path":"assets/$portableHash.png","sha256":"$portableHash","base64":null}],
+ "__flowcellThemeStringPool":{"version":1,"strings":["shared skin","$encodedPicture"],
+ "references":[[["theme","buttons","0","skin","base"],0],[["theme","buttons","1","skin","base"],0],[["assets","0","base64"],1]]}}
+"@
+    $pooledSource = Join-Path $pooledLibrary 'Local.json'
+    Put $pooledSource $pooledJson
+    Put-Json (Join-Path $pooledLibrary 'Saved buckets.json') @{ format = 'blender-fields'; value = 'not a full theme' }
+    Put (Join-Path $pooledLibrary 'unrelated.json') 'not JSON'
+    $pooledHash = (Get-FileHash -LiteralPath $pooledSource).Hash
+    $pooledStage = Join-Path $fixtureRoot 'pooled-stage'
+    $pooledResult = Copy-BlenderThemePackages -SourceLibrary $pooledLibrary -Destination $pooledStage
+    $stagedPooled = Get-Content -LiteralPath (Join-Path $pooledStage 'Local.json') -Raw | ConvertFrom-Json
+    Assert ($pooledResult.PackageCount -eq 1 -and $pooledResult.AssetCount -eq 1) 'local compact theme is included while bucket files are ignored'
+    Assert ($stagedPooled.version -eq 1 -and -not $stagedPooled.PSObject.Properties['__flowcellThemeStringPool']) 'release theme is expanded to compatible version 1'
+    Assert ($stagedPooled.theme.buttons[0].skin.base -ceq 'shared skin' -and $stagedPooled.theme.buttons[1].skin.base -ceq 'shared skin') 'shared skin references are restored'
+    Assert ($stagedPooled.assets[0].base64 -ceq $encodedPicture) 'pooled asset data is restored and verified'
+    Assert ((Get-FileHash -LiteralPath $pooledSource).Hash -eq $pooledHash) 'local compact theme is not modified'
+    Put $pooledSource ($pooledJson.Replace('["theme","buttons","1","skin","base"]', '["theme","buttons","0","skin","base"]'))
+    Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $pooledLibrary -Destination (Join-Path $fixtureRoot 'pooled-invalid-stage') } 'duplicate pool references are rejected before staging'
+    Put $pooledSource ($pooledJson.Replace('["theme","buttons","1","skin","base"]', '["theme","buttons","9","skin","base"]'))
+    Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $pooledLibrary -Destination (Join-Path $fixtureRoot 'pooled-invalid-path-stage') } 'invalid pool paths are rejected before staging'
+    Put $pooledSource ($pooledJson.Replace('[["assets","0","base64"],1]', '[["assets","0","base64"],99]'))
+    Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $pooledLibrary -Destination (Join-Path $fixtureRoot 'pooled-invalid-index-stage') } 'out-of-range pool indices are rejected before staging'
+    $manyRefs = [Collections.Generic.List[object]]::new()
+    for ($i = 0; $i -lt 65; $i++) { $manyRefs.Add(@(@('items', [string]$i), 0)) }
+    $largePool = [pscustomobject]@{ kind='FlowCellPortableTheme'; version=2; items=[object[]]::new(65)
+      __flowcellThemeStringPool=[pscustomobject]@{ version=1; strings=@('x' * 4194304); references=$manyRefs.ToArray() } }
+    Assert-Rejected { Expand-PortableThemeForRelease $largePool 'fixture' } 'oversized pool expansion is rejected'
+    Put $pooledSource $pooledJson
+    Put (Join-Path $pooledLibrary 'invalid.flowtheme.json') 'not JSON'
+    Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $pooledLibrary -Destination (Join-Path $fixtureRoot 'explicit-invalid-stage') } 'invalid explicit theme files remain rejected' 'Invalid unified Blender theme'
     $portableTheme.assets[0].sha256 = 'bad-checksum'
     Put-Json (Join-Path $portableLibrary 'Shared.flowcell-theme-pack.json') $portableTheme
     Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $portableLibrary -Destination (Join-Path $fixtureRoot 'invalid-portable-stage') } 'corrupt embedded images are rejected before release'

@@ -497,6 +497,7 @@ class MacroRecorder {
                     lines.Push("Direction=" step.direction)
                     lines.Push("Count=" step.count)
                 case "Text":
+                    lines.Push("TextUtf8Hex=" this.EncodeTextUtf8Hex(step.text))
                     lines.Push("Text=" this.CleanIniValue(step.text))
                 case "Key":
                     lines.Push("Keys=" this.CleanIniValue(step.keys))
@@ -507,6 +508,15 @@ class MacroRecorder {
         file := FileOpen(this.outputPath, "w", "UTF-8")
         file.Write(this.JoinLines(lines) "`r`n")
         file.Close()
+    }
+
+    EncodeTextUtf8Hex(value) {
+        bytes := Buffer(StrPut(value, "UTF-8"), 0)
+        StrPut(value, bytes, "UTF-8")
+        encoded := ""
+        Loop bytes.Size - 1
+            encoded .= Format("{:02x}", NumGet(bytes, A_Index - 1, "UChar"))
+        return encoded
     }
 
     CleanIniValue(value) {
