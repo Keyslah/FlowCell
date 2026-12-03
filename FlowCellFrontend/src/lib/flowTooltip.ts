@@ -70,13 +70,6 @@ async function applyTooltipWindowChrome(window: WebviewWindow): Promise<void> {
   await window.setResizable(false).catch(() => {});
   await window.setAlwaysOnTop(true).catch(() => {});
   await window.setIgnoreCursorEvents(true).catch(() => {});
-
-  const backgroundTarget = window as WebviewWindow & {
-    setBackgroundColor?: (color: [number, number, number, number]) => Promise<void>;
-  };
-  if (typeof backgroundTarget.setBackgroundColor === "function") {
-    await backgroundTarget.setBackgroundColor([0, 0, 0, 0]).catch(() => {});
-  }
 }
 
 async function getTooltipWindow(initialText: string): Promise<WebviewWindow> {

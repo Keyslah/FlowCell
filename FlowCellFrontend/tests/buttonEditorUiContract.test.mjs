@@ -19,6 +19,19 @@ test("the Button Editor keeps its dark color scheme inside its own page", () => 
   assert.doesNotMatch(css, /:root\s*\{[^}]*color-scheme:/);
 });
 
+test("transparent child windows leave their opener's background alone", () => {
+  const openers = [
+    "button/windows/buttonWindows.ts",
+    "button/animations/buttonAnimationWindows.ts",
+    "lib/flowTooltip.ts"
+  ];
+  for (const path of openers) {
+    const source = readFileSync(join(frontendRoot, "src", path), "utf8");
+    assert.match(source, /transparent:\s*true/, path);
+    assert.doesNotMatch(source, /\bsetBackgroundColor\b/, path);
+  }
+});
+
 function readEditorSources() {
   return readdirSync(editorRoot, { withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.(?:css|ts|tsx)$/.test(entry.name))

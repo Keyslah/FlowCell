@@ -449,8 +449,9 @@ function applyThemePageCssUpdate(update: ThemePageCssUpdate, root: HTMLElement):
     if (value === null) root.style.removeProperty(property);
     else root.style.setProperty(property, value);
   }
-  if (update.mainKeyMaterial === null) root.removeAttribute(MAIN_KEY_MATERIAL_ATTRIBUTE);
-  else if (update.mainKeyMaterial !== undefined) root.setAttribute(MAIN_KEY_MATERIAL_ATTRIBUTE, update.mainKeyMaterial);
+  // An absent attribute means startup has yet to apply Main's saved appearance.
+  // An empty value means that appearance uses the Buttons' own skins.
+  if (update.mainKeyMaterial !== undefined) root.setAttribute(MAIN_KEY_MATERIAL_ATTRIBUTE, update.mainKeyMaterial ?? "");
   syncMainWindowShadow(update.mainWindowShadow);
 }
 
@@ -509,7 +510,12 @@ export function installThemeRuntime(): () => void {
       // With nothing saved, the Main page still gets its default look (Chipped Concrete), which needs
       // its runtime variables; the other pages' defaults are their stylesheets' own fallbacks.
       const appearance = stored.pages[pageId] ?? (pageId === "main" ? defaultThemePageAppearance("main") : null);
-      if (appearance) void applyThemePageAppearance(appearance).catch(() => {});
+      if (appearance) void applyThemePageAppearance(appearance).catch((error) => {
+        if (!disposed && pageId === "main" && !document.documentElement.hasAttribute(MAIN_KEY_MATERIAL_ATTRIBUTE)) {
+          console.warn("Could not apply the saved Main appearance on startup.", error);
+          applyThemePageCssUpdate(buildThemePageCssUpdate(defaultThemePageAppearance("main")), document.documentElement);
+        }
+      });
     }
   };
   void migrateStoredThemePaths().then(() => { if (!disposed) applyStored(); }).catch(() => { if (!disposed) applyStored(); });

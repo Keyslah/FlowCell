@@ -15,6 +15,7 @@ import {
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import { CanonicalActionButton } from "../../button/CanonicalActionButton";
+import { useMainKeyMaterialReady } from "../../button/skins/useMainKeyMaterial";
 import { editButtonInputs, hasEditableButtonInputs } from "../../button/runtime/buttonInputs";
 import { startButtonActivationStateCoordinator } from "../../button/runtime/ButtonActivationStateBus";
 import { addKritaBrushToPanel, startKritaBrushButtonSync } from "../../button/state/kritaBrushButtons";
@@ -845,6 +846,16 @@ export default function MainPage() {
   const [windowsSetupComplete, setWindowsSetupComplete] = useState(false);
   const [mainWindowActive, setMainWindowActive] = useState(false);
   const [windowsSetupPending, setWindowsSetupPending] = useState(true);
+  const [loadedNavigationScope, setLoadedNavigationScope] = useState<string | null>(null);
+  const [mainRevealed, setMainRevealed] = useState(false);
+  const mainKeyMaterialReady = useMainKeyMaterialReady();
+  const navigationScope = canonicalProgramPanelKey(selectedProgramName ?? "", selectedPanelName ?? "");
+  // Keep Main visible on subsequent navigation once its first complete setup has been shown.
+  useEffect(() => {
+    if (buttonBootstrapReady && windowsSetupComplete && mainKeyMaterialReady && loadedNavigationScope === navigationScope) {
+      setMainRevealed(true);
+    }
+  }, [buttonBootstrapReady, windowsSetupComplete, mainKeyMaterialReady, loadedNavigationScope, navigationScope]);
   const buttonDocumentRef = useRef<ButtonStateDocument | null>(null);
   const previousButtonDocumentRef = useRef<ButtonStateDocument | null>(null);
   const mainPopDraftSessionsRef = useRef<Map<string, MainPopDraftSession>>(new Map());
@@ -884,6 +895,7 @@ export default function MainPage() {
     records: PanelScriptFileRecord[]
   ) => {
     setPanelScripts(records);
+    setLoadedNavigationScope(canonicalProgramPanelKey(programName, panelName));
     const preferredSelection = preferredSelectedPanelScriptFileNamesRef.current;
     if (
       !preferredSelection ||
@@ -941,6 +953,8 @@ export default function MainPage() {
           applyPanelScriptRecords(programName, panelName, records);
         })
         .catch((error) => {
+          if (disposed || panelScriptLoadRequestRef.current !== requestId) return;
+          setLoadedNavigationScope(canonicalProgramPanelKey(programName, panelName));
           console.error(
             `Failed to refresh panel scripts for ${programName}/${panelName}.`,
             error
@@ -1199,6 +1213,7 @@ export default function MainPage() {
         // Panel folders are the navigation source of truth. Ordinary program
         // navigation must not wait on or mutate canonical Button-owner state.
         setPanelNames(nextPanelNames);
+        if (!nextPanelNames.length) setLoadedNavigationScope(canonicalProgramPanelKey(selectedProgramName, ""));
         setSelectedPanelName((current) => {
           const resolved = resolveFolderSelection(
             nextPanelNames,
@@ -1214,6 +1229,7 @@ export default function MainPage() {
           return;
         }
 
+        if (!selectedPanelNameRef.current) setLoadedNavigationScope(canonicalProgramPanelKey(selectedProgramName, ""));
         console.error(
           `Failed to load panel folders for ${selectedProgramName}.`,
           error
@@ -1254,6 +1270,7 @@ export default function MainPage() {
           return;
         }
 
+        setLoadedNavigationScope(canonicalProgramPanelKey(selectedProgramName, selectedPanelName));
         console.error(
           `Failed to load panel scripts for ${selectedProgramName}/${selectedPanelName}.`,
           error
@@ -1299,6 +1316,8 @@ export default function MainPage() {
             }
             applyPanelScriptRecords(selectedProgramName, selectedPanelName, nextPanelScripts);
           } catch (error) {
+            if (panelScriptLoadRequestRef.current !== requestId) return;
+            setLoadedNavigationScope(canonicalProgramPanelKey(selectedProgramName, selectedPanelName));
             console.error(
               `Failed to refresh macro panel scripts for ${selectedProgramName}/${selectedPanelName}.`,
               error
@@ -2121,6 +2140,7 @@ export default function MainPage() {
         const nextProgramNames = await listProgramFolders();
         if (cancelled) return;
         setProgramNames(nextProgramNames);
+        if (!nextProgramNames.length) setLoadedNavigationScope(canonicalProgramPanelKey("", ""));
         setSelectedProgramName((current) => resolveFolderSelection(nextProgramNames, current));
         // Main exposes these program Buttons even without a saved window layout.
         // Prepare them once before restoring additional windows; never poll.
@@ -2130,6 +2150,7 @@ export default function MainPage() {
         startupProgramsPrepared = true;
       } catch (error) {
         if (cancelled) return;
+        if (!selectedProgramNameRef.current) setLoadedNavigationScope(canonicalProgramPanelKey("", ""));
         console.error("Failed to load program folders.", error);
         window.alert(`Program folders failed to load.\n\n${formatErrorMessage(error)}`);
       }
@@ -3618,31 +3639,31 @@ export default function MainPage() {
       }}
     >
       <ExactPageFrame page={pageFrame}>
-        <div className="main-page__page">
+        {buttonBootstrapError ? (
+          <section
+            className="main-page__bootstrap-error"
+            role="alert"
+            aria-live="assertive"
+          >
+            <strong>Canonical Button state warning</strong>
+            <p>{buttonBootstrapError}</p>
+            <button
+              type="button"
+              className="main-page__bootstrap-error-close"
+              aria-label="Dismiss canonical Button state warning"
+              onClick={() => setButtonBootstrapError(null)}
+            >
+              ×
+            </button>
+          </section>
+        ) : null}
+        <div className="main-page__page" inert={!mainRevealed} style={mainRevealed ? undefined : { opacity: 0 }}>
           <div
             className="main-page__background"
             aria-hidden="true"
             style={{ backgroundImage: `var(--flowcell-main-background-image, url(${mainBackground}))` }}
           />
           <div className="main-page__content" style={MAIN_PAGE_CONTENT_STYLE}>
-          {buttonBootstrapError ? (
-            <section
-              className="main-page__bootstrap-error"
-              role="alert"
-              aria-live="assertive"
-            >
-              <strong>Canonical Button state warning</strong>
-              <p>{buttonBootstrapError}</p>
-              <button
-                type="button"
-                className="main-page__bootstrap-error-close"
-                aria-label="Dismiss canonical Button state warning"
-                onClick={() => setButtonBootstrapError(null)}
-              >
-                ×
-              </button>
-            </section>
-          ) : null}
           {rails.map((rail) => (
             <RailSurface
               key={rail.id}

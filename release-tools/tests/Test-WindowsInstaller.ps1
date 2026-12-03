@@ -87,6 +87,12 @@ function Launch-And-Check([string]$expectedLocal) {
 Run-Setup
 Check-StartupBackend
 Launch-And-Check $local
+$policyFixture = Join-Path $env:RUNNER_TEMP ('Screenshot shortcut fixture ' + [Guid]::NewGuid().ToString('N'))
+$policyScript = Get-Item -LiteralPath (Join-Path $install 'flowcellbackend/helpers/tests/Test-StartupShortcutPolicy.ahk')
+$policyCheck = Start-Process -FilePath (Join-Path $install 'flowcellbackend/runtime/AutoHotkey64.exe') `
+    -ArgumentList @('/ErrorStdOut', ('"' + $policyScript.FullName + '"'), ('"' + $policyFixture + '"')) `
+    -WorkingDirectory $policyScript.DirectoryName -PassThru -Wait -NoNewWindow
+if ($policyCheck.ExitCode -ne 0) { throw "Installed background shortcut checks failed with exit code $($policyCheck.ExitCode)." }
 $userFile=Join-Path $local 'Programs/Windows/preserve-user-data.txt'
 [IO.Directory]::CreateDirectory((Split-Path -Parent $userFile))|Out-Null
 [IO.File]::WriteAllText($userFile,'keep through upgrade and uninstall')

@@ -1024,7 +1024,7 @@ test("layout restores retired Theme pages through Main while retaining ordinary 
 });
 
 async function runStartupScenario({ savedLayout = false, connectionFails = false,
-  programListFails = false, layoutLoadFails = false } = {}) {
+  programListFails = false, layoutLoadFails = false, programs } = {}) {
   const source = readSource("src", "pages", "main", "MainPage.tsx");
   const settingsHandler = source.indexOf("const handleStartupSettingChange =");
   const start = source.indexOf("void (async () => {", settingsHandler);
@@ -1036,7 +1036,7 @@ async function runStartupScenario({ savedLayout = false, connectionFails = false
   const compiled = ts.transpileModule(startup, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   }).outputText;
-  const names = ["Illustrator", "Blender", "Fusion 360", "Krita", "Fresco", "Photoshop", "Windows",
+  const names = programs ?? ["Illustrator", "Blender", "Fusion 360", "Krita", "Fresco", "Photoshop", "Windows",
     ...Array.from({ length: 12 }, (_, index) => `Custom Host ${index}`)];
   const snapshot = { Windows: [{ Kind: "button-editor", ProgramName: "Illustrator" }] };
   const events = [];
@@ -1056,7 +1056,10 @@ async function runStartupScenario({ savedLayout = false, connectionFails = false
     },
     setProgramNames: value => events.push(["programs", ...value]),
     setSelectedProgramName: update => events.push(["selection", update(null)]),
-    resolveFolderSelection: (values, current) => current ?? values[0],
+    resolveFolderSelection: (values, current) => current ?? values[0] ?? null,
+    selectedProgramNameRef: { current: null },
+    canonicalProgramPanelKey: (programName, panelName) => [programName, panelName],
+    setLoadedNavigationScope: scope => events.push(["navigation-loaded", ...scope]),
     connectRunningLayoutPrograms: async value => {
       events.push(["connect", ...value]);
       if (connectionFails) throw new Error("host connection unavailable");
@@ -1094,6 +1097,13 @@ test("startup without a saved window layout prepares every Main program once", a
   ]);
 });
 
+test("an empty program inventory settles Main's initial navigation", async () => {
+  const { events } = await runStartupScenario({ programs: [] });
+  assert.deepEqual(events, [
+    ["list-programs"], ["programs"], ["navigation-loaded", "", ""], ["selection", null], ["connect"]
+  ]);
+});
+
 for (const connectionFails of [false, true]) {
   test(`startup restores saved panels without a second connection pass, unavailable=${connectionFails}`, async () => {
     const { events, names } = await runStartupScenario({ savedLayout: true, connectionFails });
@@ -1108,7 +1118,7 @@ for (const connectionFails of [false, true]) {
 test("startup program-list failure still lets the saved layout prepare its programs", async () => {
   const { events } = await runStartupScenario({ savedLayout: true, programListFails: true });
   assert.deepEqual(events, [
-    ["list-programs"], ["error", "Failed to load program folders."], ["alert"],
+    ["list-programs"], ["navigation-loaded", "", ""], ["error", "Failed to load program folders."], ["alert"],
     ["load-layout", "saved.flowlayout.json"], ["restore", true], ["last-layout", "saved.flowlayout.json"]
   ]);
 });

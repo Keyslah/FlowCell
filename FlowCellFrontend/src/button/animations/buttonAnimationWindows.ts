@@ -206,10 +206,6 @@ async function configureWindow(
   // Settings share this band while Animation is open, so either the explicit
   // positioning preview or its controls can be brought forward by selecting it.
   await target.setAlwaysOnTop(true);
-  const backgroundTarget = target as TauriWindow & {
-    setBackgroundColor?: (color: [number, number, number, number]) => Promise<void>;
-  };
-  await backgroundTarget.setBackgroundColor?.([0, 0, 0, 0]);
   await target.setIgnoreCursorEvents(!editing);
 }
 

@@ -305,6 +305,77 @@ function evaluate(node, parsed, context) {
   return new Function(...Object.keys(context), compiled)(...Object.values(context));
 }
 
+test("Main reveals once bootstrap, Windows setup, key material and the current panel are ready", () => {
+  const { component, parsed } = componentSource("pages/main/MainPage.tsx", "MainPage");
+  const reveal = effectContaining(component, parsed, "setMainRevealed(");
+  const scope = evaluate(parsed.statements.find(node =>
+    ts.isFunctionDeclaration(node) && node.name?.text === "canonicalProgramPanelKey"), parsed, {});
+  const selected = scope("Blender", "Files");
+  let visible = evaluate(initializerOf(component, parsed, "mainRevealed").arguments[0], parsed, {});
+  const check = (changes = {}) => evaluate(reveal, parsed, {
+    buttonBootstrapReady: true, windowsSetupComplete: true, mainKeyMaterialReady: true,
+    navigationScope: selected, loadedNavigationScope: selected,
+    setMainRevealed: value => { visible = value; }, ...changes
+  })();
+
+  assert.equal(visible, false);
+  for (const pending of [
+    { buttonBootstrapReady: false }, { windowsSetupComplete: false }, { mainKeyMaterialReady: false },
+    { loadedNavigationScope: null }, { loadedNavigationScope: scope("Illustrator", "Files") },
+    { loadedNavigationScope: scope("Blender", "Utility") }
+  ]) {
+    check(pending);
+    assert.equal(visible, false);
+  }
+  check();
+  assert.equal(visible, true);
+  check({ navigationScope: scope("Illustrator", "Layers"), mainKeyMaterialReady: false });
+  assert.equal(visible, true, "later navigation and theme changes must keep Main visible");
+});
+
+test("only the latest script request settles navigation, including empty results and read failures", async () => {
+  const { component, parsed } = componentSource("pages/main/MainPage.tsx", "MainPage");
+  const readScripts = effectContaining(component, parsed, "const nextPanelScripts = await listPanelButtonRecords(");
+  const settled = [];
+  const records = [];
+  const errors = [];
+  const panelScriptLoadRequestRef = { current: 0 };
+  const context = {
+    canonicalProgramPanelKey: (programName, panelName) => [programName, panelName],
+    setLoadedNavigationScope: scope => settled.push(scope),
+    setPanelScripts: value => records.push(value),
+    preferredSelectedPanelScriptFileNamesRef: { current: null }
+  };
+  const applyPanelScriptRecords = evaluate(initializerOf(component, parsed, "applyPanelScriptRecords").arguments[0], parsed, context);
+  const read = (panelName, response) => evaluate(readScripts, parsed, {
+    ...context, selectedProgramName: "Blender", selectedPanelName: panelName, panelScriptLoadRequestRef,
+    listPanelButtonRecords: () => response, applyPanelScriptRecords, formatErrorMessage: error => error.message,
+    console: { error() {} }, window: { alert: message => errors.push(message) }
+  })();
+
+  const stale = Promise.withResolvers();
+  const current = Promise.withResolvers();
+  const stopOld = read("Files", stale.promise);
+  const stopCurrent = read("Collections", current.promise);
+  stale.resolve([{ fileName: "old.py" }]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(settled, []);
+  assert.deepEqual(records, []);
+  current.resolve([]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(settled, [["Blender", "Collections"]]);
+  assert.deepEqual(records, [[]]);
+  stopOld();
+  stopCurrent();
+
+  const stopFailed = read("Utility", Promise.reject(new Error("folder unavailable")));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(settled, [["Blender", "Collections"], ["Blender", "Utility"]]);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /folder unavailable/);
+  stopFailed();
+});
+
 function installationHarness(overrides = {}) {
   const setup = componentSource("pages/program-setup/AddProgramWindowPage.tsx", "AddProgramWindowPage");
   const events = [];

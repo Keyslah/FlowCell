@@ -1,5 +1,4 @@
-; Only verified active sources owned by a Startup panel run when the frontend
-; is closed. Unknown, stale, or unowned bindings fail closed.
+; Windows Startup sources and owned Screenshots Buttons can run in the background.
 class FlowCellStartupShortcutPolicy {
     static SafePart(value) {
         return value != "" && value != "." && value != ".."
@@ -20,9 +19,21 @@ class FlowCellStartupShortcutPolicy {
     }
 
     static IsStartupSource(scriptPath, programsRoot) {
+        source := this.BackgroundSource(scriptPath, programsRoot)
+        return source && source.panel = "Startup"
+    }
+
+    static BackgroundSource(scriptPath, programsRoot) {
         try {
             path := FlowCellBackendIdentity.NormalizeRoot(scriptPath)
-            SplitPath path, , &sourceDir
+            SplitPath path, &fileName, &boundDir
+            ; A removed launcher cannot itself be rebased from redirected AppData.
+            ; Its existing parent still identifies the installed owner.
+            if fileName = "Temp_Shots.vbs" && !FileExist(path) {
+                boundDir := FlowCellBackendIdentity.RebaseProgramPath(boundDir, programsRoot)
+                path := boundDir "\" fileName
+            }
+            sourceDir := boundDir
             ; Source entry points may be nested beneath the owned source folder.
             Loop 16 {
                 SplitPath sourceDir, &name, &parent
@@ -42,7 +53,7 @@ class FlowCellStartupShortcutPolicy {
             panel := JsonStringValue(install, "panelName")
             sourceRelative := JsonStringValue(install, "sourceRelativePath")
             if !RegExMatch(owner, '^[A-Za-z0-9_-]{1,128}$') || StrLower(program) != "windows"
-                || StrLower(panel) != "startup" || !this.SafeRelative(sourceRelative)
+                || !this.SafePart(panel) || !this.SafeRelative(sourceRelative)
                 return false
             if JsonStringValue(install, "installId") != owner
                 return false
@@ -54,14 +65,30 @@ class FlowCellStartupShortcutPolicy {
                 return false
             expectedPackage := programRoot "\" localFolder "\" owner
             if !this.SamePhysicalPath(packageDir, expectedPackage)
-                || !this.SamePhysicalPath(path, expectedPackage "\" sourceRelative)
                 return false
+            current := expectedPackage "\" sourceRelative
+            exact := this.SamePhysicalPath(path, current)
+            if panel != "Startup" || !exact {
+                ; A filename alone does not make a Utility script a background tool.
+                ; Authenticate the owned package and its current entry point.
+                SplitPath current, &currentName, &currentDir
+                if (currentName != "Screenshots.vbs" && currentName != "Temp_Shots.vbs")
+                    || !this.SamePhysicalPath(currentDir, expectedPackage "\source")
+                    || !this.SamePhysicalPath(boundDir, currentDir)
+                    return false
+                descriptor := FileRead(currentDir "\flowcell.script.json", "UTF-8")
+                if JsonStringValue(descriptor, "id") != "windows.temp-shots"
+                    || JsonStringValue(descriptor, "source") != currentName
+                    return false
+                if !exact && !(fileName = "Temp_Shots.vbs" && currentName = "Screenshots.vbs")
+                    return false
+            }
             activePath := programRoot "\" panelsFolder "\" panel "\" owner ".flowcell-source.json"
             active := FileRead(activePath, "UTF-8")
             if JsonStringValue(active, "ownerButtonId") != owner
                 || JsonStringValue(active, "installId") != owner
                 || StrLower(JsonStringValue(active, "programName")) != StrLower(program)
-                || StrLower(JsonStringValue(active, "panelName")) != "startup"
+                || JsonStringValue(active, "panelName") != panel
                 return false
             activeSource := JsonStringValue(active, "sourcePath")
             if !RegExMatch(activeSource, 'i)^(?:[A-Z]:\\|\\\\|\\\\\?\\)') {
@@ -69,44 +96,33 @@ class FlowCellStartupShortcutPolicy {
                     return false
                 activeSource := programRoot "\" activeSource
             }
-            return this.SamePhysicalPath(path, activeSource)
+            if !this.SamePhysicalPath(current, activeSource)
+                return false
+            return {path: current, owner: owner, panel: panel, active: active}
         } catch {
             return false
         }
     }
 
-    static NeedsFirstRunSetup(scriptPath, programsRoot, localRoot) {
-        if !this.IsStartupSource(scriptPath, programsRoot)
+    static NeedsFirstRunSetup(scriptPath, programsRoot, localRoot, source?) {
+        if !IsSet(source)
+            source := this.BackgroundSource(scriptPath, programsRoot)
+        if !source
             return false
         try {
-            SplitPath scriptPath, &fileName, &dir
-            Loop 16 {
-                SplitPath dir, &name, &parent
-                if StrLower(name) = "source"
-                    break
-                dir := parent
-            }
-            if StrLower(name) != "source"
-                return false
-            install := FileRead(parent "\flowcell.install.json", "UTF-8")
-            owner := JsonStringValue(install, "ownerButtonId")
-            program := JsonStringValue(install, "programName")
-            programRoot := FlowCellBackendIdentity.NormalizeRoot(programsRoot) "\" program
-            manifest := FileRead(programRoot "\flowcell.program.json", "UTF-8")
-            panels := JsonStringValue(manifest, "panelsFolder")
-            active := FileRead(programRoot "\" panels "\Startup\" owner ".flowcell-source.json", "UTF-8")
             ; The Rust helper validates this declaration again before setup.
             ; Skip complete JSON strings, including braces and escaped quotes
             ; inside argument values, before looking for the firstRun field.
-            if !RegExMatch(active, 'is)"inputSetup"\s*:\s*\{(?:"(?:\\.|[^"\\])*"|[^"{}])*?"firstRun"\s*:\s*true')
+            if !RegExMatch(source.active, 'is)"inputSetup"\s*:\s*\{(?:"(?:\\.|[^"\\])*"|[^"{}])*?"firstRun"\s*:\s*true')
                 return false
-            cache := RTrim(localRoot, "\/") "\button-inputs\" owner ".json"
+            cache := RTrim(localRoot, "\/") "\button-inputs\" source.owner ".json"
             if !FileExist(cache)
                 return true
             if !RegExMatch(FileRead(cache, "UTF-8"), 'i)"configured"\s*:\s*true')
                 return true
-            if StrLower(fileName) = "screenshots.vbs" || StrLower(fileName) = "temp_shots.vbs"
-                return FlowCellTempShotsSettings.ReadFolder(scriptPath, localRoot) = ""
+            SplitPath source.path, &fileName
+            if fileName = "Screenshots.vbs" || fileName = "Temp_Shots.vbs"
+                return FlowCellTempShotsSettings.ReadFolder(source.path, localRoot) = ""
         } catch {
             ; A broken verified Startup source should go through the canonical
             ; helper, which can report a precise actionable error.

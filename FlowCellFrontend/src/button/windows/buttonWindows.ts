@@ -437,14 +437,8 @@ async function applyButtonWindowChrome(
   await target.setMaxSize(null);
   await target.setAlwaysOnTop(false);
 
-  if (transparent) {
-    const backgroundTarget = target as TauriWindow & {
-      setBackgroundColor?: (color: [number, number, number, number]) => Promise<void>;
-    };
-    await backgroundTarget.setBackgroundColor?.([0, 0, 0, 0]);
-    if (initializeCursorIgnore) {
-      await target.setIgnoreCursorEvents(true);
-    }
+  if (transparent && initializeCursorIgnore) {
+    await target.setIgnoreCursorEvents(true);
   }
 }
 

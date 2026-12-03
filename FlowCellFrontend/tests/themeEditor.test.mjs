@@ -23,7 +23,8 @@ test("switching Main looks during key loading uses the current material", async 
   const nordicKeys = { material: "nordic-moss" };
   const lavaKeys = { material: "icelandic-lava-sand" };
   const gravelKeys = { material: "shrubland-australian-gravel" };
-  let material = "concrete-moss";
+  let material = null;
+  let failPlaster = true;
   let changed;
   let subscribed = false;
   const document = { documentElement: { getAttribute: () => material } };
@@ -66,14 +67,21 @@ test("switching Main looks during key loading uses the current material", async 
     "./shrublandAustralianGravelKeys": { SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS: gravelKeys }
   };
   const exports = {};
-  new Function("exports", "require", "document", "MutationObserver", compiled)(exports, (name) => {
+  const warnings = [];
+  new Function("exports", "require", "document", "MutationObserver", "console", compiled)(exports, (name) => {
     assert.ok(name in modules, `unexpected import: ${name}`);
+    if (failPlaster && name === "./plasteredWall03Keys") throw new Error("unavailable");
     return modules[name];
-  }, document, Observer);
+  }, document, Observer, { warn: (...args) => warnings.push(args) });
+  assert.equal(exports.useMainKeyMaterialReady(), false, "Main is still waiting for its saved appearance");
+  material = "concrete-moss";
+  changed();
   assert.equal(exports.useMainKeyMaterial(), undefined);
   material = "nordic-moss";
   changed();
+  assert.equal(exports.useMainKeyMaterialReady(), false);
   await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(exports.useMainKeyMaterialReady(), true);
   assert.equal(exports.useMainKeyMaterial({ id: "button-1" })({}), "nordic-moss");
   material = "icelandic-lava-sand";
   changed();
@@ -85,6 +93,17 @@ test("switching Main looks during key loading uses the current material", async 
   assert.equal(exports.useMainKeyMaterial({ id: "button-1" })({}), "shrubland-australian-gravel");
   material = "plastered-wall-03";
   changed();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(exports.useMainKeyMaterialReady(), true, "a failed material reveals the canonical skins");
+  assert.equal(exports.useMainKeyMaterial(), undefined);
+  assert.equal(warnings.length, 1);
+  material = "";
+  changed();
+  assert.equal(exports.useMainKeyMaterialReady(), true, "Main's saved appearance uses the canonical skins");
+  failPlaster = false;
+  material = "plastered-wall-03";
+  changed();
+  assert.equal(exports.useMainKeyMaterialReady(), false);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(exports.useMainKeyMaterial()({}), "plaster");
   material = "concrete-moss";
@@ -995,7 +1014,7 @@ test("Concrete Moss is its own Main look: moss slabs, and Main alone draws its k
   assert.match(runtime, /mainSlabLook\(appearance\) === "nordic-moss" \? NORDIC_MOSS_KEY_MATERIAL\s*:/);
   assert.match(runtime, /mainSlabLook\(appearance\) === "icelandic-lava-sand" \? ICELANDIC_LAVA_SAND_KEY_MATERIAL\s*:/);
   assert.match(runtime, /mainSlabLook\(appearance\) === "shrubland-australian-gravel" \? SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL : null/);
-  assert.match(runtime, /if \(update\.mainKeyMaterial === null\) root\.removeAttribute\(MAIN_KEY_MATERIAL_ATTRIBUTE\);/);
+  assert.match(runtime, /if \(update\.mainKeyMaterial !== undefined\) root\.setAttribute\(MAIN_KEY_MATERIAL_ATTRIBUTE, update\.mainKeyMaterial \?\? ""\);/);
   // The swap is draw-only: sizing and family centering still come from the saved key.
   assert.match(host, /const drawnSkin = useMemo\(\(\) => renderSkin \? renderSkin\(skin\) : skin, \[renderSkin, skin\]\);/);
   assert.match(host, /<ButtonSkinRenderer\s+skin=\{drawnSkin\}/);

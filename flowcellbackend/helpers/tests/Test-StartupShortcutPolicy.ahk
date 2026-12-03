@@ -65,6 +65,37 @@ try {
     Assert(!FlowCellStartupShortcutPolicy.IsStartupSource(source, root), "A missing active source record was accepted.")
     FileAppend '{"ownerButtonId":"' owner '","installId":"' owner '","programName":"Windows","panelName":"Utility","sourcePath":"Local Scripts\\' owner '\\source\\Screenshots.vbs"}', active, "UTF-8"
     Assert(!FlowCellStartupShortcutPolicy.IsStartupSource(source, root), "A non-Startup record was accepted.")
+
+    utility := program "\Panels\Utility\" owner ".flowcell-source.json"
+    DirCreate program "\Panels\Utility"
+    FileAppend StrReplace(original, '"Startup"', '"Utility"'), utility, "UTF-8"
+    installPath := package "\flowcell.install.json"
+    utilityInstall := StrReplace(FileRead(installPath, "UTF-8"), '"Startup"', '"Utility"')
+    FileDelete installPath
+    FileAppend utilityInstall, installPath, "UTF-8"
+    Assert(!FlowCellStartupShortcutPolicy.BackgroundSource(source, root), "A Utility script qualified by filename alone.")
+    descriptor := package "\source\flowcell.script.json"
+    FileAppend '{"id":"windows.unrelated","source":"Screenshots.vbs"}', descriptor, "UTF-8"
+    Assert(!FlowCellStartupShortcutPolicy.BackgroundSource(source, root), "An unrelated Utility package qualified as Screenshots.")
+    FileDelete descriptor
+    FileAppend '{"id":"windows.temp-shots","source":"Screenshots.vbs"}', descriptor, "UTF-8"
+    legacy := package "\source\Temp_Shots.vbs"
+    Assert(FlowCellStartupShortcutPolicy.BackgroundSource(source, root).path = source, "Utility Screenshots lost its active launcher.")
+    Assert(FlowCellStartupShortcutPolicy.BackgroundSource(legacy, root).path = source, "Removed legacy launcher did not resolve to this owner's current launcher.")
+    oldAppData := A_Args[1] "\old\FlowCell\local\Programs\Windows\Local Scripts\" owner "\source\Temp_Shots.vbs"
+    Assert(FlowCellStartupShortcutPolicy.BackgroundSource(oldAppData, root).path = source, "The missing launcher under the former AppData path did not rebind to its owner.")
+    FileAppend "obsolete", legacy
+    Assert(FlowCellStartupShortcutPolicy.BackgroundSource(legacy, root).path = source, "Existing legacy launcher displaced the current launcher.")
+    Assert(!FlowCellStartupShortcutPolicy.BackgroundSource(other, root), "An arbitrary sibling qualified for the legacy alias.")
+    Assert(FlowCellStartupShortcutPolicy.NeedsFirstRunSetup(legacy, root, localRoot), "A missing Utility Screenshots destination did not request setup.")
+    FileDelete cache
+    FileAppend '{"configured":true,"values":{"folder":"' StrReplace(A_Args[1], "\", "\\") '"}}', cache, "UTF-8"
+    Assert(!FlowCellStartupShortcutPolicy.NeedsFirstRunSetup(legacy, root, localRoot), "The legacy shortcut ignored its owner's configured folder.")
+    Assert(!FlowCellStartupShortcutPolicy.NeedsFirstRunSetup(source, root, localRoot), "The current shortcut ignored its owner's configured folder.")
+    FileDelete utility
+    FileAppend StrReplace(StrReplace(original, '"Startup"', '"Utility"'), "Screenshots.vbs", "other.vbs"), utility, "UTF-8"
+    Assert(!FlowCellStartupShortcutPolicy.BackgroundSource(legacy, root), "A mismatched active source record granted the legacy alias.")
+
     macros := A_Args[1] "\recorded_actions"
     DirCreate macros
     macro := macros "\test.ini"

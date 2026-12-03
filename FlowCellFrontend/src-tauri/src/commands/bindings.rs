@@ -1946,7 +1946,7 @@ pub(crate) async fn load_binds_workspace() -> Result<BindsWorkspaceResponse, Str
 }
 
 fn load_binds_workspace_sync() -> Result<BindsWorkspaceResponse, String> {
-    let (bindings, _document, _bindings_path) = read_bindings_file_state()?;
+    let (bindings, _document, _bindings_path) = read_editor_bindings()?;
     let button_state_document = crate::button_state::load_button_state_sync()?;
     let button_state = parse_bindable_button_state(button_state_document.as_ref())?;
     let (shortcut_profiles, warnings) = read_shortcut_profile_documents()?;
@@ -2093,6 +2093,9 @@ fn first_run_binding_source(
     owner_button_id: Option<&str>,
 ) -> Result<Option<program_sources::execute::ActiveSourceResolution>, String> {
     if !supports_background_script_setup(program_name, target_kind) { return Ok(None); }
+    if let Some(source) = crate::hotkey_input_recovery::screenshot_binding_source(target) {
+        return Ok(Some(source).filter(|s| crate::hotkey_input_recovery::requires_first_run_setup(s.record.input_setup.as_ref())));
+    }
     let mut matching = None;
     for panel_name in list_panel_folders(program_name.to_string())?
         .into_iter()
@@ -2126,6 +2129,20 @@ fn first_run_binding_source(
     }))
 }
 
+// Resolve only while editing bindings. The generic INI reader is also used by
+// program registration, which owned source validation itself consults.
+fn read_editor_bindings() -> Result<(FrontendBindingsState, IniDocument, PathBuf), String> {
+    let (mut bindings, document, path) = read_bindings_file_state()?;
+    for binding in &mut bindings.script_bindings {
+        if !is_tool_set_binding(binding) {
+            if let Some(source) = crate::hotkey_input_recovery::screenshot_binding_source(&binding.target) {
+                binding.target = binding_script_path(&source.record.source_path);
+            }
+        }
+    }
+    Ok((bindings, document, path))
+}
+
 fn supports_background_script_setup(program: &str, target_kind: &str) -> bool {
     program.trim().eq_ignore_ascii_case("Windows") && !is_tool_set_binding_kind(target_kind)
 }
@@ -2147,10 +2164,7 @@ fn startup_source_matches_target(
 fn is_startup_first_run_source(program: &str, panel: &str, setup: Option<&Value>) -> bool {
     program.trim().eq_ignore_ascii_case("Windows")
         && panel.eq_ignore_ascii_case("Startup")
-        && setup
-            .and_then(|value| value.get("firstRun"))
-            .and_then(Value::as_bool)
-            == Some(true)
+        && crate::hotkey_input_recovery::requires_first_run_setup(setup)
 }
 
 fn ensure_first_run_shortcut_inputs<F>(
@@ -2178,7 +2192,7 @@ fn preflight_startup_shortcut(
     target: &str,
     owner: Option<&str>,
 ) -> Result<(), String> {
-    let (bindings, _, _) = read_bindings_file_state()?;
+    let (bindings, _, _) = read_editor_bindings()?;
     let program_tab_id = if request.program_tab_id > 0 {
         request.program_tab_id
     } else {
@@ -2353,7 +2367,9 @@ fn save_bind_shortcut_sync(
     let target = if is_tool_set_binding_kind(target_kind) {
         request.target.trim().to_string()
     } else {
-        normalize_flowcell_path(&request.target)
+        let target = normalize_flowcell_path(&request.target);
+        crate::hotkey_input_recovery::screenshot_binding_source(&target)
+            .map(|source| binding_script_path(&source.record.source_path)).unwrap_or(target)
     };
     if target.trim().is_empty() {
         return Err("No buttons in this panel.".to_string());
@@ -2431,7 +2447,7 @@ fn save_bind_shortcut_sync(
             ));
         }
     }
-    let (bindings, mut document, bindings_path) = read_bindings_file_state()?;
+    let (bindings, mut document, bindings_path) = read_editor_bindings()?;
     let previous_bindings_bytes = serialize_bindings_file_state(&document);
     let mut script_bindings = bindings.script_bindings.clone();
     let normalized_shortcut = request.shortcut.trim().to_ascii_lowercase();

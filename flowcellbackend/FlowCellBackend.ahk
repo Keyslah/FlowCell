@@ -1258,13 +1258,18 @@ class FlowCellApp {
     }
 
     HandleShortcutInvocation(binding) {
-        global flowCellLastActionStatusPath, flowCellProgramsRoot, flowCellLocalRoot
-        if FlowCellStartupShortcutPolicy.NeedsFirstRunSetup(binding.scriptPath, flowCellProgramsRoot, flowCellLocalRoot) {
+        global flowCellLastActionStatusPath, flowCellProgramsRoot, flowCellLocalRoot, flowCellResourceRoot
+        source := FlowCellStartupShortcutPolicy.BackgroundSource(binding.scriptPath, flowCellProgramsRoot)
+        ; A Button can be removed or moved after the global shortcut was registered.
+        if !source && !FlowCellStartupShortcutPolicy.FrontendOpen(flowCellResourceRoot)
+            return
+        if FlowCellStartupShortcutPolicy.NeedsFirstRunSetup(binding.scriptPath, flowCellProgramsRoot, flowCellLocalRoot, source) {
             this.StartStartupInputRecovery(binding)
             return
         }
-        if this.IsTempShotsScript(binding.scriptPath) {
-            this.HandleTempShotsShortcutInvocation(binding)
+        scriptPath := source ? source.path : binding.scriptPath
+        if this.IsTempShotsScript(scriptPath) {
+            this.HandleTempShotsShortcutInvocation(binding, scriptPath, source)
             return
         }
         if this.IsSnapshotsScript(binding.scriptPath) {
@@ -1294,14 +1299,14 @@ class FlowCellApp {
                 throw Error("Invalid shortcut binding ID.")
             ; This process must not wait: setup dispatches back to this backend.
             Run('"' flowCellResourceRoot '\flowcell_frontend.exe" --flowcell-hotkey-input=' binding.id, , "Hide")
-            message := "Opening first-use setup for the Startup shortcut."
+            message := "Opening first-use setup for the shortcut."
             WriteTextFile(flowCellLastActionStatusPath, message)
             this.logger.Info(message " BindingId=" binding.id)
         } catch as err {
-            message := "Could not start the Startup shortcut setup: " err.Message
+            message := "Could not start the shortcut setup: " err.Message
             WriteTextFile(flowCellLastActionStatusPath, message)
             this.logger.Warn(message)
-            MsgBox(message, "FlowCell - Startup shortcut setup", "Icon!")
+            MsgBox(message, "FlowCell - Shortcut setup", "Icon!")
         }
     }
 
@@ -1335,9 +1340,8 @@ class FlowCellApp {
         this.logger.Info("Snapshots hotkey completed. Shortcut=" binding.shortcut " | Succeeded=" BoolToWord(result.succeeded) " | Details=" result.detail)
     }
 
-    HandleTempShotsShortcutInvocation(binding) {
+    HandleTempShotsShortcutInvocation(binding, scriptPath, backgroundSource) {
         global flowCellLastActionStatusPath
-        scriptPath := NormalizeFlowCellProgramPath(binding.scriptPath)
         this.logger.Info("Screenshots hotkey requested. Shortcut=" binding.shortcut " | Script=" scriptPath)
 
         result := this.RunTempShotsScript(scriptPath)
@@ -1355,7 +1359,7 @@ class FlowCellApp {
         this.logger.Info("Screenshots hotkey completed. Shortcut=" binding.shortcut " | Succeeded=" BoolToWord(result.succeeded) " | Method=" result.method " | Details=" result.detail)
         ; The installed backend normally runs without a window. A missing or
         ; removed destination must never fail silently for an existing binding.
-        if !result.succeeded && InStr(result.detail, "Edit Inputs") && FlowCellTempShotsSettings.IsStartupOwner(scriptPath)
+        if !result.succeeded && InStr(result.detail, "Edit Inputs") && backgroundSource
             MsgBox(result.detail, "FlowCell - Screenshots setup needed", "Icon!")
     }
 
@@ -3965,8 +3969,8 @@ class ScriptShortcutManager {
         global flowCellProgramsRoot
         binding.shortcut := CanonicalizeShortcut(binding.shortcut)
         callback := ObjBindMethod(this, "OnHotkeyPressed", binding.id)
-        startup := FlowCellStartupShortcutPolicy.IsStartupSource(binding.scriptPath, flowCellProgramsRoot)
-        condition := startup ? "" : this.frontendOpenPredicate
+        source := FlowCellStartupShortcutPolicy.BackgroundSource(binding.scriptPath, flowCellProgramsRoot)
+        condition := source ? "" : this.frontendOpenPredicate
         try {
             if IsObject(condition)
                 HotIf condition
@@ -3977,7 +3981,8 @@ class ScriptShortcutManager {
                 callback: callback,
                 condition: condition
             }
-            this.logger.Info("Registered shortcut binding. Shortcut=" binding.shortcut " | Script=" binding.scriptPath)
+            this.logger.Info("Registered shortcut binding. Shortcut=" binding.shortcut " | Script=" (source ? source.path : binding.scriptPath)
+                . " | Scope=" (source ? "background" : "frontend open"))
             return "Active"
         } catch as err {
             try HotIf

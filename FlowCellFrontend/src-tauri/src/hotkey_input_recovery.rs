@@ -1,4 +1,4 @@
-//! First-use recovery for already-bound Startup shortcuts.
+//! First-use recovery for installed background shortcuts.
 //!
 //! The backend queues only a binding ID, never an arbitrary executable path.
 //! The sole frontend instance validates that ID against persisted bindings and
@@ -93,11 +93,55 @@ fn text_field<'a>(value: &'a Value, name: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("Startup shortcut package is missing {name}."))
 }
 
-fn run_request(app: &AppHandle, id: u64) -> Result<(), String> {
-    let binding = read_binding(id)?;
-    let target = PathBuf::from(&binding.target);
-    let canonical_target = fs::canonicalize(&target)
-        .map_err(|e| format!("Cannot find the Startup shortcut's script: {e}"))?;
+fn screenshot_launcher(path: &Path) -> bool {
+    path.file_name().and_then(|s| s.to_str()).is_some_and(|name|
+        name.eq_ignore_ascii_case("Screenshots.vbs") || name.eq_ignore_ascii_case("Temp_Shots.vbs"))
+}
+
+// Earlier installed bindings can retain the pre-redirection AppData path.
+// Only rebase the saved FlowCell Programs suffix; an external file stays external.
+fn rebase_screenshot_target(target: &Path, programs_root: &Path) -> PathBuf {
+    let root = target.ancestors().find(|path|
+        path.to_string_lossy().to_ascii_lowercase().ends_with(r"\flowcell\local\programs"));
+    let relative = root.and_then(|root| target.strip_prefix(root).ok());
+    let candidate = relative.filter(|path| path.components().all(|part| matches!(part, std::path::Component::Normal(_))))
+        .map(|path| programs_root.join(path));
+    candidate.filter(|path| path.parent().is_some_and(Path::is_dir)).unwrap_or_else(|| target.to_path_buf())
+}
+
+fn background_target_matches(target: &Path, current: &Path, package: &Path, program: &str, panel: &str) -> bool {
+    if !program.eq_ignore_ascii_case("Windows") { return false; }
+    let exact = target.canonicalize().ok().as_deref() == Some(current);
+    if exact && is_windows_startup(program, panel) { return true; }
+    let Some(dir) = current.parent() else { return false; };
+    if !screenshot_launcher(current) || package.join("source").canonicalize().ok().as_deref() != Some(dir)
+        || target.parent().and_then(|parent| parent.canonicalize().ok()).as_deref() != Some(dir) {
+        return false;
+    }
+    let current_name = current.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    let legacy = target.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.eq_ignore_ascii_case("Temp_Shots.vbs"))
+        && current_name.eq_ignore_ascii_case("Screenshots.vbs");
+    if !exact && !legacy { return false; }
+    let manifest = fs::read(dir.join("flowcell.script.json")).ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+    manifest.is_some_and(|m| m.get("id").and_then(Value::as_str) == Some("windows.temp-shots")
+        && m.get("source").and_then(Value::as_str).is_some_and(|src| src.eq_ignore_ascii_case(current_name)))
+}
+
+pub(crate) fn screenshot_binding_source(target: &str) -> Option<program_sources::execute::ActiveSourceResolution> {
+    let path = Path::new(target);
+    if !screenshot_launcher(path) { return None; }
+    background_binding_source(path).ok()
+}
+
+pub(crate) fn requires_first_run_setup(setup: Option<&Value>) -> bool {
+    setup.and_then(|v| v.get("firstRun")).and_then(Value::as_bool) == Some(true)
+}
+
+fn background_binding_source(target: &Path) -> Result<program_sources::execute::ActiveSourceResolution, String> {
+    let target = if screenshot_launcher(target) {
+        rebase_screenshot_target(target, &resolve_programs_root()?)
+    } else { target.to_path_buf() };
     let source_dir = target.ancestors().skip(1).find(|path|
         path.file_name().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("source"))
             && path.parent().is_some_and(|parent| parent.join("flowcell.install.json").is_file()))
@@ -109,26 +153,31 @@ fn run_request(app: &AppHandle, id: u64) -> Result<(), String> {
     let owner = program_sources::validate_owner_button_id(text_field(&install, "ownerButtonId")?)?;
     let program = text_field(&install, "programName")?;
     let panel = text_field(&install, "panelName")?;
-    if !is_windows_startup(program, panel) {
-        return Err("This shortcut is not owned by the Windows Startup panel.".into());
-    }
     let file_name = format!("{owner}.flowcell-source.json");
     let resolution = program_sources::execute::resolve_active_source_record(program, panel, &file_name)?
         .ok_or("Startup shortcut source is no longer installed.")?;
     let record_target = fs::canonicalize(&resolution.record.source_path)
         .map_err(|e| format!("Cannot verify Startup shortcut source: {e}"))?;
-    if !record_target.eq(&canonical_target)
-        || !resolution.record.owner_button_id.eq_ignore_ascii_case(&owner)
-        || !resolution.record.input_setup.as_ref().and_then(|v| v.get("firstRun")).and_then(Value::as_bool).unwrap_or(false) {
+    if !resolution.record.owner_button_id.eq_ignore_ascii_case(&owner)
+        || !background_target_matches(&target, &record_target, Path::new(&resolution.record.local_package_path), program, panel) {
         return Err("Startup shortcut source no longer matches its installed Button.".into());
     }
+    Ok(resolution)
+}
+
+fn run_request(app: &AppHandle, id: u64) -> Result<(), String> {
+    let binding = read_binding(id)?;
+    let resolution = background_binding_source(Path::new(&binding.target))?;
+    if !requires_first_run_setup(resolution.record.input_setup.as_ref()) {
+        return Err("This shortcut does not declare first-run input setup.".into());
+    }
+    let owner = &resolution.record.owner_button_id;
     // Prepare through the ordinary transaction, then revalidate after the
     // potentially long-lived native dialogs. A removed/reassigned binding must
     // never run merely because it existed when setup began.
-    let is_screenshot = target.file_name().and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case("screenshots.vbs") || s.eq_ignore_ascii_case("temp_shots.vbs"));
+    let is_screenshot = screenshot_launcher(Path::new(&resolution.record.source_path));
     let state = crate::button_state::load_button_state_sync()?.ok_or("Button state is unavailable.")?;
-    let values = state.get("buttons").and_then(|v| v.get(&owner))
+    let values = state.get("buttons").and_then(|v| v.get(owner))
         .and_then(|v| v.pointer("/metadata/buttonInputs"));
     let invalid_folder = is_screenshot && values.is_some_and(|v|
         v.get("folder").and_then(Value::as_str)
@@ -137,14 +186,13 @@ fn run_request(app: &AppHandle, id: u64) -> Result<(), String> {
         return Ok(());
     }
     let latest_binding = read_binding(id)?;
-    if latest_binding.shortcut != binding.shortcut
-        || fs::canonicalize(&latest_binding.target).ok().as_ref() != Some(&canonical_target) {
+    if latest_binding.shortcut != binding.shortcut {
         return Err("This Startup shortcut changed while its setup was open. Run it again.".into());
     }
-    let current = program_sources::execute::resolve_active_source_record(program, panel, &file_name)?
-        .ok_or("The Startup Button was removed while setup was open.")?;
-    if fs::canonicalize(&current.record.source_path).ok().as_ref() != Some(&canonical_target)
-        || !current.record.owner_button_id.eq_ignore_ascii_case(&owner)
+    let current = background_binding_source(Path::new(&latest_binding.target))?;
+    if current.record.source_path != resolution.record.source_path
+        || !current.record.owner_button_id.eq_ignore_ascii_case(owner)
+        || !current.record.panel_name.eq_ignore_ascii_case(&resolution.record.panel_name)
         || current.record.input_setup != resolution.record.input_setup {
         return Err("The Startup Button changed while setup was open. Run it again.".into());
     }
@@ -232,12 +280,50 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recovery_is_only_for_windows_startup() {
+    fn ordinary_background_sources_require_windows_startup() {
         assert!(is_windows_startup("Windows", "Startup"));
         assert!(is_windows_startup("windows", "startup"));
         assert!(!is_windows_startup("Blender", "Startup"));
         assert!(!is_windows_startup("Windows", "Utility"));
         assert!(!is_windows_startup("Other Windows", "Startup"));
+    }
+
+    #[test]
+    fn screenshot_first_use_matches_only_the_installed_owner_and_declared_launcher() {
+        let root = env::temp_dir().join(format!("flowcell-screenshot-shortcut-{}-{}",
+            std::process::id(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos()));
+        let programs = root.join("Programs");
+        let owner = Path::new(r"Windows\Windows Local Scripts\test-owner");
+        let package = programs.join(owner);
+        let source = package.join("source");
+        let other = programs.join(r"Windows\Windows Local Scripts\other-owner\source");
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        let manifest = source.join("flowcell.script.json");
+        fs::write(&manifest, br#"{"id":"windows.temp-shots","source":"Screenshots.vbs"}"#).unwrap();
+        let current = source.join("Screenshots.vbs");
+        fs::write(&current, []).unwrap();
+        let current = current.canonicalize().unwrap();
+        let legacy = source.join("Temp_Shots.vbs");
+        let redirected = root.join(r"old\FlowCell\local\Programs").join(owner).join(r"source\Temp_Shots.vbs");
+        assert_eq!(rebase_screenshot_target(&redirected, &programs), legacy);
+        for panel in ["Utility", "Startup", "My captures"] {
+            assert!(background_target_matches(&current, &current, &package, "Windows", panel));
+            assert!(background_target_matches(&legacy, &current, &package, "Windows", panel));
+            assert!(!background_target_matches(&other.join("Temp_Shots.vbs"), &current, &package, "Windows", panel));
+            assert!(!background_target_matches(&source.join("other.vbs"), &current, &package, "Windows", panel));
+        }
+        assert!(!background_target_matches(&legacy, &current, &package, "Blender", "Startup"));
+        assert!(requires_first_run_setup(Some(&serde_json::json!({"firstRun":true}))));
+        assert!(!requires_first_run_setup(Some(&serde_json::json!({"firstRun":false}))));
+        assert!(!requires_first_run_setup(None));
+        for descriptor in [r#"{"id":"unrelated","source":"Screenshots.vbs"}"#,
+                           r#"{"id":"windows.temp-shots","source":"different.vbs"}"#] {
+            fs::write(&manifest, descriptor).unwrap();
+            assert!(!background_target_matches(&current, &current, &package, "Windows", "Utility"));
+            assert!(!background_target_matches(&legacy, &current, &package, "Windows", "Startup"));
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

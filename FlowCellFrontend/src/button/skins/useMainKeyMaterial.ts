@@ -19,17 +19,18 @@ import { SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL, shrublandAustralianGravelKeyT
 import { PLASTERED_WALL_03_KEY_MATERIAL, plasteredWall03KeyTwin } from "./plasteredWall03KeyTwin";
 import { renderedKeyGroup } from "./renderedKeyTwin";
 
-// Rendered keys load only while their Main page theme is active.
-let keys: ConcreteMossKeySet | null = null;
-let loading = false;
-let plasterKeys: ConcreteMossKeySet | null = null;
-let plasterLoading = false;
-let nordicKeys: ConcreteMossKeySet | null = null;
-let nordicLoading = false;
-let lavaKeys: ConcreteMossKeySet | null = null;
-let lavaLoading = false;
-let gravelKeys: ConcreteMossKeySet | null = null;
-let gravelLoading = false;
+// Only import the material selected for Main. All hosts share the same request.
+const keyLoaders = new Map<string, () => Promise<ConcreteMossKeySet>>([
+  [CONCRETE_MOSS_KEY_MATERIAL, async () => (await import("./concreteMossKeys")).CONCRETE_MOSS_KEYS],
+  [PLASTERED_WALL_03_KEY_MATERIAL, async () => (await import("./plasteredWall03Keys")).PLASTERED_WALL_03_KEYS],
+  [NORDIC_MOSS_KEY_MATERIAL, async () => (await import("./nordicMossKeys")).NORDIC_MOSS_KEYS],
+  [ICELANDIC_LAVA_SAND_KEY_MATERIAL, async () => (await import("./icelandicLavaSandKeys")).ICELANDIC_LAVA_SAND_KEYS],
+  [SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL, async () => (await import("./shrublandAustralianGravelKeys")).SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS]
+]);
+// A null entry means the import failed and the hosts can display their saved skins.
+const keySets = new Map<string, ConcreteMossKeySet | null>();
+const loading = new Set<string>();
+let previousMaterial: string | null = null;
 let observer: MutationObserver | null = null;
 const listeners = new Set<() => void>();
 const renderers = new WeakMap<ConcreteMossKeySet, (skin: ButtonSkin) => ButtonSkin>();
@@ -44,37 +45,21 @@ function notify(): void {
 
 function ensureKeys(): void {
   const material = rootMaterial();
-  if (material === CONCRETE_MOSS_KEY_MATERIAL && !keys && !loading) {
-    loading = true;
-    void import("./concreteMossKeys")
-      .then((module) => { keys = module.CONCRETE_MOSS_KEYS; notify(); })
-      .catch(() => {})
-      .finally(() => { loading = false; });
-  } else if (material === PLASTERED_WALL_03_KEY_MATERIAL && !plasterKeys && !plasterLoading) {
-    plasterLoading = true;
-    void import("./plasteredWall03Keys")
-      .then((module) => { plasterKeys = module.PLASTERED_WALL_03_KEYS; notify(); })
-      .catch(() => {})
-      .finally(() => { plasterLoading = false; });
-  } else if (material === NORDIC_MOSS_KEY_MATERIAL && !nordicKeys && !nordicLoading) {
-    nordicLoading = true;
-    void import("./nordicMossKeys")
-      .then((module) => { nordicKeys = module.NORDIC_MOSS_KEYS; notify(); })
-      .catch(() => {})
-      .finally(() => { nordicLoading = false; });
-  } else if (material === ICELANDIC_LAVA_SAND_KEY_MATERIAL && !lavaKeys && !lavaLoading) {
-    lavaLoading = true;
-    void import("./icelandicLavaSandKeys")
-      .then((module) => { lavaKeys = module.ICELANDIC_LAVA_SAND_KEYS; notify(); })
-      .catch(() => {})
-      .finally(() => { lavaLoading = false; });
-  } else if (material === SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL && !gravelKeys && !gravelLoading) {
-    gravelLoading = true;
-    void import("./shrublandAustralianGravelKeys")
-      .then((module) => { gravelKeys = module.SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS; notify(); })
-      .catch(() => {})
-      .finally(() => { gravelLoading = false; });
+  if (material !== previousMaterial) {
+    if (previousMaterial && keySets.get(previousMaterial) === null) keySets.delete(previousMaterial);
+    previousMaterial = material;
   }
+  if (!material || keySets.has(material) || loading.has(material)) return;
+  const load = keyLoaders.get(material);
+  if (!load) return;
+  loading.add(material);
+  void load().then((keys) => { keySets.set(material, keys); }).catch((error) => {
+    console.warn(`Could not load Main key material '${material}'.`, error);
+    if (material === rootMaterial()) keySets.set(material, null);
+  }).finally(() => {
+    loading.delete(material);
+    notify();
+  });
 }
 
 function subscribe(listener: () => void): () => void {
@@ -98,11 +83,17 @@ function subscribe(listener: () => void): () => void {
 
 function currentKeys(): ConcreteMossKeySet | null {
   const material = rootMaterial();
-  return material === CONCRETE_MOSS_KEY_MATERIAL ? keys
-    : material === PLASTERED_WALL_03_KEY_MATERIAL ? plasterKeys
-      : material === NORDIC_MOSS_KEY_MATERIAL ? nordicKeys
-        : material === ICELANDIC_LAVA_SAND_KEY_MATERIAL ? lavaKeys
-          : material === SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL ? gravelKeys : null;
+  return material ? keySets.get(material) ?? null : null;
+}
+
+function materialReady(): boolean {
+  const material = rootMaterial();
+  return material !== null && (!keyLoaders.has(material) || keySets.has(material));
+}
+
+/** The saved Main appearance has been applied and its key renderer has settled. */
+export function useMainKeyMaterialReady(): boolean {
+  return useSyncExternalStore(subscribe, materialReady, () => false);
 }
 
 /** The Main key a host draws, so a look with several renders per key width gives it a picture of its own. */
@@ -122,6 +113,9 @@ export function useMainKeyMaterial(identity?: MainKeyIdentity): ((skin: ButtonSk
   const slots = useSyncExternalStore(subscribeMainKeySlots, mainKeySlotsVersion, () => 0);
   const id = identity?.id ?? null;
   const priority = identity?.panel ? 1 : 0;
+  const nordicKeys = keySets.get(NORDIC_MOSS_KEY_MATERIAL);
+  const lavaKeys = keySets.get(ICELANDIC_LAVA_SAND_KEY_MATERIAL);
+  const gravelKeys = keySets.get(SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL);
   const perKey = loaded !== null && (loaded === nordicKeys || loaded === lavaKeys || loaded === gravelKeys);
   // The key's width is known only once ButtonHost draws its final skin, so the claim follows every draw.
   const group = useRef<string | null>(null);
@@ -145,12 +139,12 @@ export function useMainKeyMaterial(identity?: MainKeyIdentity): ((skin: ButtonSk
       return loaded === gravelKeys ? shrublandAustralianGravelKeyTwin(skin, loaded, pick)
         : loaded === lavaKeys ? icelandicLavaSandKeyTwin(skin, loaded, pick) : nordicMossKeyTwin(skin, loaded, pick);
     };
-  }, [perKey, loaded, id, slots]);
+  }, [perKey, loaded, gravelKeys, lavaKeys, id, slots]);
   if (!loaded) return undefined;
   if (drawPerKey) return drawPerKey;
   let render = renderers.get(loaded);
   if (!render) {
-    render = loaded === plasterKeys
+    render = loaded === keySets.get(PLASTERED_WALL_03_KEY_MATERIAL)
       ? (skin: ButtonSkin) => plasteredWall03KeyTwin(skin, loaded)
       : (skin: ButtonSkin) => concreteMossKeyTwin(skin, loaded);
     renderers.set(loaded, render);
