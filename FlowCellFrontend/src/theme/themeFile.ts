@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { packButtonDocumentTransport, unpackButtonDocumentTransport } from "../button/state/buttonDocumentTransport.js";
 import { showOpenFileDialog, showSaveFileDialog } from "../lib/tauri.js";
 import {
   isFlowCellThemeFile,
@@ -83,7 +84,7 @@ export function listThemeLibrary(target: ThemeTarget): Promise<ThemeLibraryEntry
 }
 
 export async function readTheme(path: string, target: ThemeTarget): Promise<ReadThemeResult> {
-  const value = await invoke<unknown>("read_flowcell_theme_archive", { path, programName: themeProgramName(target) });
+  const value = unpackButtonDocumentTransport(await invoke<unknown>("read_flowcell_theme_archive", { path, programName: themeProgramName(target) }));
   if (isPortableTheme(value)) {
     if (!themeTargetsMatch(value.target, target)) throw new Error("This theme belongs to a different target.");
     return { path, portable: value, theme: value.theme, legacy: null };
@@ -100,11 +101,11 @@ export async function chooseThemeFile(target: ThemeTarget): Promise<ReadThemeRes
 }
 
 export async function packageTheme(theme: PortableTheme): Promise<PortableTheme> {
-  return invoke("package_flowcell_theme_archive", { theme, programName: themeProgramName(theme.target) });
+  return unpackButtonDocumentTransport(await invoke("package_flowcell_theme_archive", { theme: packButtonDocumentTransport(theme), programName: themeProgramName(theme.target) })) as PortableTheme;
 }
 
 export async function materializeTheme(theme: PortableTheme): Promise<PortableTheme> {
-  return invoke("materialize_flowcell_theme_archive", { theme, programName: themeProgramName(theme.target) });
+  return unpackButtonDocumentTransport(await invoke("materialize_flowcell_theme_archive", { theme: packButtonDocumentTransport(theme), programName: themeProgramName(theme.target) })) as PortableTheme;
 }
 
 /** Read-only descriptors for verified embedded sources; extraction waits for Apply Theme. */
@@ -142,7 +143,7 @@ export async function choosePortableThemeSavePath(
 
 export function savePortableThemeAtPath(theme: PortableTheme, path: string): Promise<string> {
   // Package and write in one native worker; large encoded archives never return to the WebView.
-  return invoke("save_portable_theme", { path, theme, programName: themeProgramName(theme.target) });
+  return invoke("save_portable_theme", { path, theme: packButtonDocumentTransport(theme), programName: themeProgramName(theme.target) });
 }
 
 export async function savePortableTheme(theme: PortableTheme, existingPath?: string): Promise<string | null> {
@@ -156,5 +157,5 @@ export async function exportPortableTheme(theme: PortableTheme): Promise<string 
     defaultFileName: suggestedThemeName(theme.name),
     initialDirectory: await flowCellThemeDirectory(theme.target) });
   if (!path) return null;
-  return invoke("export_flowcell_theme_archive", { path, theme, programName: themeProgramName(theme.target) });
+  return invoke("export_flowcell_theme_archive", { path, theme: packButtonDocumentTransport(theme), programName: themeProgramName(theme.target) });
 }

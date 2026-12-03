@@ -95,7 +95,8 @@ function Resolve-FlowCellManagedBridgeActionForScriptPath([string]$ProgramName, 
         return ''
     }
 
-    $panelsRoot = Join-Path $script:FlowCellHomeRoot (Join-Path 'Programs' (Join-Path $ProgramName 'Panels'))
+    $programRoot = Join-Path $script:FlowCellHomeRoot (Join-Path 'Programs' $ProgramName)
+    $panelsRoot = Join-Path $programRoot 'Panels'
     if (-not (Test-Path -LiteralPath $panelsRoot -PathType Container)) {
         return ''
     }
@@ -115,11 +116,22 @@ function Resolve-FlowCellManagedBridgeActionForScriptPath([string]$ProgramName, 
 
         $sourcePath = Get-FlowCellJsonStringProperty -Source $record -Name 'sourcePath'
         $bridgeAction = Get-FlowCellJsonStringProperty -Source $record -Name 'bridgeAction'
-        if (
-            [string]::IsNullOrWhiteSpace($sourcePath) -or
-            [string]::IsNullOrWhiteSpace($bridgeAction) -or
-            (Get-FlowCellNormalizedPath $sourcePath) -ne $normalizedScriptPath
-        ) {
+        if ([string]::IsNullOrWhiteSpace($sourcePath) -or [string]::IsNullOrWhiteSpace($bridgeAction)) {
+            continue
+        }
+        try {
+            # Installed records store paths relative to the owning program, not
+            # the command host's working directory. Older records can be absolute.
+            $recordSourcePath = if ([System.IO.Path]::IsPathRooted($sourcePath)) {
+                $sourcePath
+            } else {
+                Join-Path $programRoot $sourcePath
+            }
+        }
+        catch {
+            continue
+        }
+        if ((Get-FlowCellNormalizedPath $recordSourcePath) -ne $normalizedScriptPath) {
             continue
         }
 

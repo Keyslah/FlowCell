@@ -3,6 +3,53 @@ Set-StrictMode -Version Latest
 # Dot-sourced after program-package-safety.ps1 by package-portable.ps1.
 # $RepoRoot, Stop-Package and Assert-NoReparsePathComponents come from that driver.
 
+# Local portable themes may use a v2 string pool; shipped archives stay v1 so
+# earlier FlowCell versions and the release preflight can read them.
+function Expand-PortableThemeForRelease($Theme, [string]$Path) {
+  if ($Theme.kind -ne 'FlowCellPortableTheme' -or $Theme.version -ne 2) { return $Theme }
+  $poolProperty = $Theme.PSObject.Properties['__flowcellThemeStringPool']
+  if (-not $poolProperty -or $poolProperty.Value -isnot [pscustomobject]) { Stop-Package "Theme string pool is missing: $Path" }
+  $pool = $poolProperty.Value
+  if (@($pool.PSObject.Properties).Count -ne 3 -or -not $pool.PSObject.Properties['version'] -or $pool.version -ne 1 -or
+      -not $pool.PSObject.Properties['strings'] -or $pool.strings -isnot [array] -or
+      -not $pool.PSObject.Properties['references'] -or $pool.references -isnot [array]) {
+    Stop-Package "Invalid theme string pool: $Path"
+  }
+  foreach ($value in $pool.strings) { if ($value -isnot [string]) { Stop-Package "Invalid theme string pool value: $Path" } }
+  [long]$expandedBytes = 0
+  foreach ($reference in $pool.references) {
+    if ($reference -isnot [array] -or $reference.Count -ne 2 -or $reference[0] -isnot [array] -or $reference[0].Count -eq 0 -or
+        $reference[1] -isnot [int] -and $reference[1] -isnot [long] -or $reference[1] -lt 0 -or $reference[1] -ge $pool.strings.Count) {
+      Stop-Package "Invalid theme string pool reference: $Path"
+    }
+    $text = $pool.strings[[int]$reference[1]]
+    $expandedBytes += [Text.Encoding]::UTF8.GetByteCount($text)
+    if ($expandedBytes -gt 256MB) { Stop-Package "Theme archive exceeds 256 MiB: $Path" }
+    $current = $Theme
+    for ($i = 0; $i -lt $reference[0].Count; $i++) {
+      $segment = $reference[0][$i]
+      if ($segment -isnot [string]) { Stop-Package "Invalid theme string pool path: $Path" }
+      $last = $i -eq $reference[0].Count - 1
+      if ($current -is [array]) {
+        if ($segment -cnotmatch '^(0|[1-9][0-9]*)$' -or $segment.Length -gt 9 -or [long]$segment -ge $current.Count) {
+          Stop-Package "Invalid theme string pool array path: $Path"
+        }
+        $index = [int]$segment
+        if ($last) { if ($null -ne $current[$index]) { Stop-Package "Theme string pool target is not empty: $Path" }; $current[$index] = $text }
+        else { $current = $current[$index] }
+      } elseif ($current -is [pscustomobject]) {
+        $property = $current.PSObject.Properties[$segment]
+        if (-not $property -or $property.Name -cne $segment) { Stop-Package "Theme string pool path does not exist: $Path" }
+        if ($last) { if ($null -ne $property.Value) { Stop-Package "Theme string pool target is not empty: $Path" }; $property.Value = $text }
+        else { $current = $property.Value }
+      } else { Stop-Package "Invalid theme string pool path: $Path" }
+    }
+  }
+  $Theme.PSObject.Properties.Remove('__flowcellThemeStringPool')
+  $Theme.version = 1
+  return $Theme
+}
+
 function Resolve-BlenderThemePackageLibrary([string]$LibraryPath) {
   $source = $LibraryPath
   if ([string]::IsNullOrWhiteSpace($source)) {
@@ -230,11 +277,22 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
   $flatThemes = New-Object System.Collections.Generic.List[object]
   $appearanceProvenance = @{ Context = $null }
   foreach ($file in @(Get-ChildItem -LiteralPath $sourceRoot -File -Force | Where-Object {
-    -not $_.Name.StartsWith('.') -and ($_.Name.EndsWith('.flowtheme.json') -or $_.Name.EndsWith('.flowcell-theme-pack.json'))
+    -not $_.Name.StartsWith('.') -and $_.Name.EndsWith('.json', [StringComparison]::OrdinalIgnoreCase)
   })) {
     Assert-NoReparsePathComponents $sourceRoot $file.FullName 'Unified Blender theme'
+    $explicitTheme = $file.Name.EndsWith('.flowtheme.json', [StringComparison]::OrdinalIgnoreCase) -or
+      $file.Name.EndsWith('.flowcell-theme-pack.json', [StringComparison]::OrdinalIgnoreCase)
+    if ($file.Length -gt 256MB) {
+      if ($explicitTheme) { Stop-Package "Theme archive exceeds 256 MiB: $($file.FullName)" }
+      continue
+    }
     try { $theme = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json }
-    catch { Stop-Package "Invalid unified Blender theme: $($file.FullName)" }
+    catch { if ($explicitTheme) { Stop-Package "Invalid unified Blender theme: $($file.FullName)" }; continue }
+    if (-not $explicitTheme -and ($null -eq $theme -or $theme -isnot [pscustomobject] -or
+        -not $theme.PSObject.Properties['kind'] -or $theme.kind -notin @('FlowCellPortableTheme', 'FlowCellTheme'))) { continue }
+    $wasCompact = $null -ne $theme -and $theme -is [pscustomobject] -and $theme.PSObject.Properties['kind'] -and
+      $theme.PSObject.Properties['version'] -and $theme.kind -eq 'FlowCellPortableTheme' -and $theme.version -eq 2
+    if ($wasCompact) { $theme = Expand-PortableThemeForRelease $theme $file.FullName }
     if ($null -eq $theme -or $theme -isnot [pscustomobject] -or -not $theme.PSObject.Properties['kind'] -or
         $theme.kind -notin @('FlowCellPortableTheme', 'FlowCellTheme') -or -not $theme.PSObject.Properties['version'] -or
         ($theme.kind -eq 'FlowCellPortableTheme' -and $theme.version -ne 1) -or
@@ -263,12 +321,13 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
         }
       }
       $serialized = $theme | ConvertTo-Json -Depth 100 -Compress
+      if ([Text.Encoding]::UTF8.GetByteCount($serialized) -gt 256MB) { Stop-Package "Theme archive exceeds 256 MiB: $($file.FullName)" }
       foreach ($match in [regex]::Matches($serialized, 'theme-asset:([^"\s]+)')) {
         if (-not $assetPaths.ContainsKey($match.Groups[1].Value)) { Stop-Package "Portable theme is missing embedded asset $($match.Groups[1].Value)" }
       }
       $assetCount += $assetPaths.Count
     }
-    $flatThemes.Add($file) | Out-Null
+    $flatThemes.Add([pscustomobject]@{ File = $file; Expanded = $(if ($wasCompact) { $theme } else { $null }) }) | Out-Null
   }
   $directories = @(Get-ChildItem -LiteralPath $sourceRoot -Directory -Force | Where-Object {
     -not $_.Name.StartsWith('.') -and ($_.Attributes -band [System.IO.FileAttributes]::Hidden) -eq 0
@@ -344,7 +403,12 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
   # Validate the complete library before writing anything to staging.
   if ($flatThemes.Count -gt 0) {
     New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
-    foreach ($file in $flatThemes) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $destinationRoot $file.Name) }
+    foreach ($entry in $flatThemes) {
+      $target = Join-Path $destinationRoot $entry.File.Name
+      if ($entry.Expanded) {
+        [IO.File]::WriteAllText($target, ($entry.Expanded | ConvertTo-Json -Depth 100 -Compress), (New-Object Text.UTF8Encoding($false)))
+      } else { Copy-Item -LiteralPath $entry.File.FullName -Destination $target }
+    }
   }
   foreach ($package in $packages) {
     $packageRoot = Join-Path $destinationRoot $package.Name

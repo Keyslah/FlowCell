@@ -640,6 +640,9 @@ pub(crate) fn save_flowcell_theme_file(path: String, mut theme: Value, program_n
         .map_err(|_| format!("Save Theme uses the selected target library at {}. Use Export Theme to share a theme elsewhere.", root.display()))?;
     let theme_path = super::themes::safe_theme_path(&root, &relative.to_string_lossy(), true)?;
     super::themes::store_page_theme_assets(&mut theme, &theme_path)?;
+    if theme.get("kind").and_then(Value::as_str) == Some("FlowCellPortableTheme") {
+        theme = super::theme_archive::compact_theme_archive(theme)?;
+    }
     let contents = serde_json::to_string_pretty(&theme)
         .map_err(|error| format!("Failed to serialize FlowCell Theme: {error}"))?;
     if theme_path.is_file() {

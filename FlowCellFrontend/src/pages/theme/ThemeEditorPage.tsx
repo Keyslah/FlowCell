@@ -89,6 +89,7 @@ import {
   type ReadThemeResult
 } from "../../theme/themeFile.js";
 import { capturePortableTheme, planPortableThemeImport, type PortableTheme, type ThemeToolDescriptor } from "../../theme/portableTheme.js";
+import { packButtonDocumentTransport } from "../../button/state/buttonDocumentTransport.js";
 import { applyCommonProgramThemeEdit, applyLegacyProgramAppearance } from "../../theme/commonProgramTheme.js";
 import { resolveProgramPopoutThemeOverride } from "../../theme/programPopoutTheme.js";
 import { resolveButtonPlacementPresentation } from "../../button/state/buttonPresentation.js";
@@ -1000,10 +1001,10 @@ export default function ThemeEditorPage({
     if (extensions[0]) await controller!.validate(extensions[0].state);
     const authorizedPage = theme.theme.page ? await authorizeThemePageAssets(theme.theme.page) : null;
     const stagedSources = await invoke<{ token: string | null; descriptors: ThemeToolDescriptor[] }>("prepare_theme_archive_sources", {
-      theme, programName: target.kind === "program" ? target.programName : null
+      theme: packButtonDocumentTransport(theme), programName: target.kind === "program" ? target.programName : null
     });
-    const appliedTheme = structuredClone(theme);
-    if (controls && await controls.preservePoppedAppearance()) delete appliedTheme.programAppearance;
+    const preservePopped = controls && await controls.preservePoppedAppearance();
+    const appliedTheme = preservePopped ? { ...theme, programAppearance: undefined } : theme;
     const prepared = await preparePortableThemeImport({ theme: appliedTheme, target, extraDescriptors: stagedSources.descriptors,
       ...(snapshot ? { document: snapshot.document, descriptors: snapshot.descriptors } : {}) })
       .catch(async (error) => {
@@ -1149,14 +1150,21 @@ export default function ThemeEditorPage({
     const isCurrent = () => mounted.current && saveContext.current.revision === contextRevision;
     try {
       // Only the target directory and suggested filename are needed before the dialog.
-      const chosenPath = await choosePortableThemeSavePath({ target, name: themeName },
-        activeTheme?.id && activeTheme.name === themeName ? activeTheme.path : undefined);
+      const existingPath = activeTheme?.id && activeTheme.name === themeName ? activeTheme.path : undefined;
+      const chosenPath = await choosePortableThemeSavePath({ target, name: themeName }, existingPath);
       if (!chosenPath) return;
       if (!isCurrent()) throw new Error("The selected theme changed while choosing a filename. Save the current theme again.");
       preparingSaveRef.current = true;
       setPreparingSave(true);
       setSaveStatus(`Saving ${themeName}… You can keep working.`);
       const theme = await saveCapture.current!();
+      // Program themes have no separate naming control: the filename the user
+      // chooses is the name they expect to see in the theme library.
+      const reusedPath = existingPath?.replaceAll("\\", "/").toLowerCase() === chosenPath.replaceAll("\\", "/").toLowerCase();
+      if (target.kind === "program" && !reusedPath) {
+        const name = chosenPath.split(/[\\/]/).pop()?.replace(/\.(?:(?:flowtheme|flowcell-theme-pack)\.)?json$/i, "").trim();
+        if (name) theme.name = name;
+      }
       const saved = savePortableThemeAtPath(theme, chosenPath);
       preparingSaveRef.current = false;
       if (mounted.current) setPreparingSave(false);

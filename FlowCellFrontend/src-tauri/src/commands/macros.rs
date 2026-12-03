@@ -211,6 +211,66 @@ fn clean_ini_value(value: &str) -> String {
     value.replace('\r', " ").replace('\n', " ")
 }
 
+// INI parsing trims values, so encode UTF-8 bytes to preserve whitespace.
+fn encode_macro_text(value: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(value.len() * 2);
+    for &byte in value.as_bytes() {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    encoded
+}
+
+fn decode_macro_text(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    if bytes.len() % 2 != 0 {
+        return None;
+    }
+    let decoded = bytes.chunks_exact(2).map(|pair| {
+        let high = (pair[0] as char).to_digit(16)?;
+        let low = (pair[1] as char).to_digit(16)?;
+        Some(((high << 4) | low) as u8)
+    }).collect::<Option<Vec<_>>>()?;
+    String::from_utf8(decoded).ok()
+}
+
+#[cfg(test)]
+mod macro_text_tests {
+    use super::*;
+
+    #[test]
+    fn macro_text_file_round_trips_exact_unicode_and_whitespace() {
+        let path = std::env::temp_dir().join(format!(
+            "flowcell-macro-text-{}-{}.ini",
+            std::process::id(),
+            current_timestamp_token()
+        ));
+        let values = ["  first line\nsecond line  ", "\t\r\n ", " café 🐙 ", ""];
+        let steps = values.iter().map(|text| FrontendMacroStepRecord {
+            step_type: "Text".to_string(),
+            text: Some((*text).to_string()),
+            ..Default::default()
+        }).collect::<Vec<_>>();
+        write_frontend_macro_definition_file(&path, "macro_qa", "QA", "Windows", "Files", None, &steps).unwrap();
+        let loaded = read_frontend_macro_definition_from_path(&path, None).unwrap().unwrap();
+        let actual = loaded.steps.iter().map(|step| step.text.as_deref().unwrap()).collect::<Vec<_>>();
+        assert_eq!(actual, values);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn macro_text_supports_legacy_and_invalid_encoded_fallback() {
+        let ini = "[Action]\nId=macro_qa\nLabel=QA\nOwner=flowcell_frontend\nSchemaVersion=2\nProgramName=Windows\nPanelName=Files\n[Step_001]\nType=Text\nText=legacy text\n[Step_002]\nType=Text\nTextUtf8Hex=invalid\nText=fallback\n";
+        let document = parse_ini_document(ini);
+        let parsed = build_macro_definition_from_document(Path::new("qa.ini"), &document, "macro_qa".into(), "QA".into(), "Windows".into(), "Files".into(), "".into(), "".into());
+        assert_eq!(parsed.steps[0].text.as_deref(), Some("legacy text"));
+        assert_eq!(parsed.steps[1].text.as_deref(), Some("fallback"));
+        assert_eq!(decode_macro_text("ff"), None);
+        assert_eq!(decode_macro_text("1"), None);
+    }
+}
+
 fn is_frontend_macro_document(document: &IniDocument) -> bool {
     let Some(action_section) = document.get("Action") else {
         return false;
@@ -325,11 +385,9 @@ fn build_macro_definition_from_document(
                 .filter(|value| !value.is_empty())
                 .map(ToString::to_string),
             text: section
-                .get("Text")
-                .map(String::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(ToString::to_string),
+                .get("TextUtf8Hex")
+                .and_then(|value| decode_macro_text(value))
+                .or_else(|| section.get("Text").cloned()),
             keys: section
                 .get("Keys")
                 .map(String::as_str)
@@ -617,12 +675,9 @@ fn write_frontend_macro_definition_file(
         if let Some(y) = step.y {
             section.insert(String::from("Y"), y.to_string());
         }
-        if let Some(text) = step
-            .text
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
+        if let Some(text) = step.text.as_deref() {
+            section.insert(String::from("TextUtf8Hex"), encode_macro_text(text));
+            // Older releases can still read the same approximation they used before.
             section.insert(String::from("Text"), clean_ini_value(text));
         }
         if let Some(keys) = step

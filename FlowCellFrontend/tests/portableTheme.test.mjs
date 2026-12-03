@@ -34,6 +34,26 @@ function fixture(owner = "donor", version = "1.0.0") {
   return { document, descriptor };
 }
 
+test("full program scope ignores unrelated archived dependencies and empty arrangements", () => {
+  const donor = fixture();
+  const archive = capturePortableTheme({ document: donor.document, descriptors: [donor.descriptor], target, name: "Scoped" });
+  const unused = { ...archive.dependencies[0], id: "unused-dependency", sourceId: "blender.unused", sourceName: "unused.py" };
+  archive.dependencies.push(unused);
+  archive.references["button-999"] = { kind: "source", dependencyId: unused.id, slot: null };
+  archive.surfaces.push({ ...archive.surfaces[0], id: "surface-999", name: "Unused", placementIds: [], ownerButtonId: null });
+  assert.equal(isPortableTheme(archive), true);
+  const scoped = portableThemeForScope(archive, target);
+  assert.equal(scoped.dependencies.some((entry) => entry.id === unused.id), false);
+  assert.equal(Object.hasOwn(scoped.references, "button-999"), false);
+  assert.equal(scoped.surfaces.some((entry) => entry.id === "surface-999"), false);
+  // Keeping appearance objects avoids duplicating large embedded skin strings.
+  assert.equal(scoped.theme.buttons[0], archive.theme.buttons[0]);
+  const recipient = fixture("recipient");
+  const plan = planPortableThemeImport(recipient.document, archive, target, [recipient.descriptor]);
+  assert.deepEqual(plan.missingDependencies, []);
+  assert.deepEqual(plan.issues, []);
+});
+
 test("portable themes preserve validated package variants and remap label baselines without local metadata", () => {
   const donor = fixture();
   const placement = Object.values(donor.document.placements).find((entry) =>

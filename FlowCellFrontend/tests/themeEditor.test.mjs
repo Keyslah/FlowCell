@@ -207,6 +207,25 @@ test("Save Theme uses the latest snapshot after the dialog and stops if its scop
   assert.equal(changed.calls.some(([call]) => call === "capture" || call === "write"), false);
 });
 
+test("new Blender themes use the chosen filename as their library name", async () => {
+  const fresh = saveThemeHarness({
+    themeName: "Blender Theme",
+    choosePortableThemeSavePath: async () => "C:\\Themes\\My Light.flowtheme.json",
+    saveCapture: { current: async () => ({ id: "one", name: "Blender Theme" }) }
+  });
+  await fresh.save();
+  assert.equal(fresh.calls.find(([call]) => call === "write")[1].name, "My Light");
+  assert.equal(fresh.calls.find(([call]) => call === "remember")[1].name, "My Light");
+
+  const existing = saveThemeHarness({
+    themeName: "My Light", activeTheme: { id: "one", name: "My Light", path: "C:\\Themes\\old.json" },
+    choosePortableThemeSavePath: async () => "C:/Themes/old.json",
+    saveCapture: { current: async () => ({ id: "one", name: "My Light" }) }
+  });
+  await existing.save();
+  assert.equal(existing.calls.find(([call]) => call === "write")[1].name, "My Light");
+});
+
 test("background save errors release its single-flight guard and never report success", async () => {
   const harness = saveThemeHarness({ savePortableThemeAtPath: async () => { throw new Error("disk full"); } });
   await harness.save();
@@ -281,10 +300,10 @@ test("filename selection is lightweight and portable saving sends one native wor
   const compiled = ts.transpileModule(helpers, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const calls = [];
   let chosen = null;
-  const { savePortableTheme, exportPortableTheme, importedThemeFileName } = new Function("flowCellThemeDirectory", "showSaveFileDialog", "invoke", "THEME_FILE_FILTER",
+  const { savePortableTheme, exportPortableTheme, importedThemeFileName } = new Function("flowCellThemeDirectory", "showSaveFileDialog", "invoke", "THEME_FILE_FILTER", "packButtonDocumentTransport",
     `${compiled}\nreturn { savePortableTheme, exportPortableTheme, importedThemeFileName };`)(
     async () => "C:/Themes/Blender", async (options) => { calls.push(options); return chosen; },
-    async (command, payload) => { calls.push({ command, payload }); return payload.path; }, "filter");
+    async (command, payload) => { calls.push({ command, payload }); return payload.path; }, "filter", (value) => value);
   const snapshot = { name: "Green", target: { kind: "program", programName: "Blender" } };
   assert.equal(await savePortableTheme(snapshot), null);
   assert.equal(calls[0].defaultFileName, "Green.json");
@@ -456,6 +475,7 @@ test("unknown and unsent host outcomes roll back local preparation without anoth
         preservePoppedAppearance: async () => false, apply: async () => { if (++applyCount === 1) throw failure; } } },
       poppedColors: { current: null }, stableJson: JSON.stringify,
       target: { kind: "program", programName: "Example" },
+      packButtonDocumentTransport: (value) => value,
       invoke: async () => ({ token: null, descriptors: [] }),
       preparePortableThemeImport: async () => ({ rollback: async () => { rollbackCount++; } }),
       errorMessage: (error) => error.message ?? String(error), ...classifiers
@@ -466,6 +486,23 @@ test("unknown and unsent host outcomes roll back local preparation without anoth
     assert.equal(rollbackCount, 1);
     assert.equal(applyCount, outcome === "reported" ? 2 : 1);
   }
+});
+
+test("preserving popped appearance omits only that field without cloning large theme data", async () => {
+  const appearance = { settings: { marker: "original" } };
+  const buttons = [{ skin: "large saved skin" }];
+  const theme = { contributions: {}, theme: { page: null, buttons }, programAppearance: appearance };
+  let forwarded;
+  const commit = themeCallback("ThemeEditorPage.tsx", "commitCompleteTheme", {
+    contribution: { current: null }, poppedColors: { current: { preservePoppedAppearance: async () => true } },
+    target: { kind: "program", programName: "Blender" }, packButtonDocumentTransport: (value) => value,
+    invoke: async () => ({ token: null, descriptors: [] }),
+    preparePortableThemeImport: async ({ theme: value }) => { forwarded = value; throw new Error("stop after preparation"); },
+  });
+  await assert.rejects(commit(theme), /stop after preparation/);
+  assert.equal(forwarded.programAppearance, undefined);
+  assert.strictEqual(forwarded.theme.buttons, buttons);
+  assert.strictEqual(theme.programAppearance, appearance);
 });
 
 test("theme inspection ignores closed previews and uses a separate Applying status", async () => {

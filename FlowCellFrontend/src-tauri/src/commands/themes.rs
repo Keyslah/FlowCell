@@ -107,7 +107,7 @@ fn saved_target(theme: &Value) -> Result<Option<String>, String> {
         Some("FlowCellTheme") | Some("FlowCellPortableTheme") => {
             let supported = if theme.get("kind").and_then(Value::as_str) == Some("FlowCellTheme") {
                 matches!(theme.get("version").and_then(Value::as_u64), Some(1 | 2))
-            } else { theme.get("version").and_then(Value::as_u64) == Some(1) };
+            } else { matches!(theme.get("version").and_then(Value::as_u64), Some(1 | 2)) };
             if !supported { return Err("The selected theme has an unsupported format version.".into()); }
             let target = theme.get("target").ok_or("Theme is missing its target.")?;
             match target.get("kind").and_then(Value::as_str) {
@@ -481,6 +481,17 @@ fn theme_display_name(name: &str) -> &str {
     name
 }
 
+fn library_theme_name<'a>(theme: &'a Value, path: &'a Path, program: Option<&str>, supplied: bool) -> &'a str {
+    let filename = path.file_name().and_then(|value| value.to_str()).unwrap_or("Theme");
+    let saved_name = theme.get("name").and_then(Value::as_str).filter(|name| !name.trim().is_empty());
+    // Older program-theme saves used the same generic internal name for
+    // every file. Show the chosen filename so those saves stay identifiable.
+    if !supplied && program.is_some_and(|program| saved_name.is_some_and(|name| name.eq_ignore_ascii_case(&format!("{program} Theme")))) {
+        return theme_display_name(filename);
+    }
+    theme_display_name(saved_name.unwrap_or(filename))
+}
+
 #[tauri::command]
 pub(crate) fn list_flowcell_themes(program_name: Option<String>) -> Result<Vec<Value>, String> {
     let selected = program_name.as_deref().filter(|name| !name.trim().is_empty());
@@ -512,8 +523,7 @@ pub(crate) fn list_flowcell_themes(program_name: Option<String>) -> Result<Vec<V
                 if path.is_dir() { pending.push(path); continue; }
                 let Ok(theme) = read_json(&path) else { continue; };
                 if validate_theme_target(&theme, selected).is_err() { continue; }
-                let name = theme_display_name(theme.get("name").and_then(Value::as_str).filter(|name| !name.trim().is_empty())
-                    .unwrap_or_else(|| path.file_name().and_then(|value| value.to_str()).unwrap_or("Theme")));
+                let name = library_theme_name(&theme, &path, selected, supplied);
                 result.push(json!({ "name": name, "path": path.display().to_string(), "supplied": supplied,
                     "format": theme.get("kind").or_else(|| theme.get("format")), "target": theme.get("target"),
                     "preview": theme.get("preview"), "dependencies": theme.get("dependencies") }));
@@ -535,6 +545,17 @@ mod tests {
         assert_eq!(theme_display_name("Concrete.json"), "Concrete");
         assert_eq!(theme_display_name("Concrete.flowtheme collection"), "Concrete.flowtheme collection");
         assert_eq!(theme_display_name(".json"), ".json");
+    }
+
+    #[test]
+    fn local_program_themes_with_generic_old_names_use_their_filenames() {
+        let generic = json!({"name": "Blender Theme"});
+        let named = json!({"name": "My Own Name"});
+        let path = Path::new("Evening.flowtheme.json");
+        assert_eq!(library_theme_name(&generic, path, Some("Blender"), false), "Evening");
+        assert_eq!(library_theme_name(&generic, path, Some("Blender"), true), "Blender Theme");
+        assert_eq!(library_theme_name(&named, path, Some("Blender"), false), "My Own Name");
+        assert_eq!(library_theme_name(&generic, path, None, false), "Blender Theme");
     }
 
     fn fixture(name: &str) -> PathBuf {
