@@ -21,6 +21,7 @@
     "src/button/state/buttonPlacementFile.ts",
     "src/button/state/buttonSettingsFile.ts",
     "src/button/state/ButtonStateRepository.ts",
+    "src/button/state/commitWindowBounds.ts",
     "src/button/editor/toolsetPackageExport.ts",
     "src/button/state/kritaBrushButtons.ts",
     "src/button/state/buttonStateValidation.ts",

@@ -7,6 +7,7 @@ import { packButtonDocumentTransport, unpackButtonDocumentTransport } from "./.c
 import { loadButtonStateDocument, saveButtonStateDocument, saveButtonSettingsFile, loadButtonSettingsFile,
   initializeButtonSettingsDefault, loadButtonSettingsDefault, updateButtonSettingsDefault } from "./.compiled-button-system/button/state/ButtonStateRepository.js";
 import { buildButtonSettingsFile } from "./.compiled-button-system/button/state/buttonSettingsFile.js";
+import { commitWindowBounds } from "./.compiled-button-system/button/state/commitWindowBounds.js";
 import {
   publishButtonCommit, subscribeButtonCommits, publishButtonDraft,
   publishButtonDraftToWindow, subscribeButtonDrafts, registerButtonDraftResponder, requestButtonDraft
@@ -21,6 +22,39 @@ function fixture() {
   }
   return document;
 }
+
+test("window bounds retry preserves a concurrent save and skips a deleted target", async () => {
+  globalThis.window = { crypto: webcrypto };
+  const stale = fixture();
+  let persisted = structuredClone(stale);
+  persisted.revision = 6;
+  persisted.settings.defaultGap = 23;
+  let commits = 0;
+  mockIPC((command, args) => {
+    if (command === "load_button_state") return packButtonDocumentTransport(persisted);
+    assert.equal(command, "commit_button_state");
+    commits += 1;
+    if (args.request.expectedRevision !== persisted.revision) {
+      throw new Error("Button state changed before Save. Expected revision 5, found 6.");
+    }
+    persisted = unpackButtonDocumentTransport(args.request.document);
+  }, { shouldMockEvents: true });
+  try {
+    await commitWindowBounds(stale, current => ({
+      ...current,
+      settings: { ...current.settings, buttonSpacingMm: 4 }
+    }));
+    assert.equal(commits, 2);
+    assert.equal(persisted.revision, 7);
+    assert.equal(persisted.settings.defaultGap, 23);
+    assert.equal(persisted.settings.buttonSpacingMm, 4);
+    await commitWindowBounds(persisted, () => null);
+    assert.equal(commits, 2);
+  } finally {
+    clearMocks();
+    delete globalThis.window;
+  }
+});
 
 test("settings IPC pools repeated complete skins across all save and load paths", async () => {
   globalThis.window = { crypto: webcrypto };

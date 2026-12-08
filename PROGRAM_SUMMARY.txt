@@ -1,3 +1,5 @@
+Popout and fan window position saves retry against the latest button state when another window saves at the same time.
+
 2026-12-07 FlowCell 0.1.21 theme removal and release preparation
 - Removed Chipped Concrete and Plastered Wall 03 from the supplied Main themes, including their page and rail artwork and Plastered Wall key artwork. Shrubland Australian Ground Fine Gravel Dry 02 is the default Main look; saved appearances using either retired mode resolve to Shrubland while retaining their other settings. The shared Chipped Concrete button skin infrastructure remains for existing saved Buttons and the other rendered looks.
 - Moved the development and installed saved Chipped Concrete theme files and the two installed supplied theme files to the Recycle Bin; copies are retained under flowcellbackend/local/diagnostics/theme-removal-release-0.1.21/. Updated application and package version 0.1.20 -> 0.1.21.

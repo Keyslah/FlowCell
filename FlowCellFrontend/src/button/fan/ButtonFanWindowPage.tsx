@@ -22,11 +22,10 @@ import {
   isNativePrimaryMouseButtonDown
 } from "../../lib/nativeKeyState";
 import {
-  publishButtonCommit,
   publishButtonDraft,
   publishButtonRestingWindowBounds
 } from "../state/ButtonDraftBus";
-import { saveButtonStateDocument } from "../state/ButtonStateRepository";
+import { commitWindowBounds } from "../state/commitWindowBounds";
 import type {
   ButtonCoreMeasurement,
   ButtonDesktopBounds,
@@ -1154,8 +1153,17 @@ export function ButtonFanWindowPage({ context }: ButtonFanWindowPageProps) {
       await publishButtonDraft(activeContext.draftSessionId, nextDocument);
       return;
     }
-    const saved = await saveButtonStateDocument(nextDocument, document.revision);
-    await publishButtonCommit(saved);
+    await commitWindowBounds(document, (current) => {
+      const target = current.fanSetups[setup.id];
+      if (!target) return null;
+      return {
+        ...current,
+        fanSetups: {
+          ...current.fanSetups,
+          [setup.id]: { ...target, collapsedPanelOwnerBounds: nextBounds, collapsedBoundsFitMode: setup.windowFitMode ?? "surface", collapsedBoundsEnvelope: collapsedEnvelope.resting }
+        }
+      };
+    });
   }, [activeContext.draftSessionId, collapsedEnvelope.resting, document, setup]);
 
   const handlePointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {

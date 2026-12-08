@@ -24,11 +24,10 @@ import {
   isNativePrimaryMouseButtonDown
 } from "../../lib/nativeKeyState";
 import {
-  publishButtonCommit,
   publishButtonDraft,
   publishButtonRestingWindowBounds
 } from "../state/ButtonDraftBus";
-import { saveButtonStateDocument } from "../state/ButtonStateRepository";
+import { commitWindowBounds } from "../state/commitWindowBounds";
 import { createButtonPopoutOwnerPlacement } from "../state/buttonPopoutInteractionOperations";
 import { resolveToolSetOwnerActivationTarget } from "../runtime/toolSetOwnerHotkeyBridge";
 import type {
@@ -1612,8 +1611,17 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
       await publishButtonDraft(activeContext.draftSessionId, nextDocument);
       return;
     }
-    const saved = await saveButtonStateDocument(nextDocument, document.revision);
-    await publishButtonCommit(saved);
+    await commitWindowBounds(document, (current) => {
+      const target = current.popoutUnits[unit.id];
+      if (!target) return null;
+      return {
+        ...current,
+        popoutUnits: {
+          ...current.popoutUnits,
+          [unit.id]: { ...target, desktopBounds: nextBounds, desktopBoundsFitMode: unit.windowFitMode ?? "surface", desktopBoundsEnvelope: persistedEnvelope }
+        }
+      };
+    });
   }, [
     activeContext.draftSessionId,
     authoredFan,
