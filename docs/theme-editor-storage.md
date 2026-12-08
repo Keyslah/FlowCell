@@ -80,8 +80,9 @@ be overwritten or saved under a new name.
 
 Blender release packaging reads its configured current library, rejects missing
 assets and invalid embedded checksums, and includes portable archives in their
-saved folders. Compact version 2 archives are expanded to version 1 for release;
-previous per-folder packages are still accepted.
+saved folders. Compact version 2 archives are expanded to version 1 where they
+fit the package file limit; larger archives retain their compact version 2 form.
+Previous per-folder packages are still accepted.
 It never substitutes a stale catalog snapshot for the configured library.
 
 Program Theme targets expose **Import Theme** beside Target. It lists supplied

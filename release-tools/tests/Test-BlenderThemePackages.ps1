@@ -168,6 +168,26 @@ try {
     Assert ($stagedPooled.theme.buttons[0].skin.base -ceq 'shared skin' -and $stagedPooled.theme.buttons[1].skin.base -ceq 'shared skin') 'shared skin references are restored'
     Assert ($stagedPooled.assets[0].base64 -ceq $encodedPicture) 'pooled asset data is restored and verified'
     Assert ((Get-FileHash -LiteralPath $pooledSource).Hash -eq $pooledHash) 'local compact theme is not modified'
+    # Green's repeated skin strings expand beyond the package's per-file cap;
+    # validate the expanded content but retain its small, readable v2 source.
+    $largeLibrary = Join-Path $fixtureRoot 'large-compact-library'
+    $largeItems = New-Object System.Collections.Generic.List[object]
+    $largeRefs = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt 33; $i++) {
+        $largeItems.Add(@{ skin = @{ base = $null } })
+        $largeRefs.Add(@(@('theme', 'buttons', [string]$i, 'skin', 'base'), 0))
+    }
+    $largeTheme = @{ kind='FlowCellPortableTheme'; version=2; name='Large'; id='large'
+      target=@{kind='program'; programName='Blender'}
+      theme=@{kind='FlowCellTheme'; version=2; target=@{kind='program'; programName='Blender'}; buttons=$largeItems.ToArray()}
+      assets=@(); __flowcellThemeStringPool=@{version=1; strings=@('x' * 4194304); references=$largeRefs.ToArray()} }
+    $largeSource = Join-Path $largeLibrary 'Large.json'
+    Put-Json $largeSource $largeTheme
+    $largeStage = Join-Path $fixtureRoot 'large-compact-stage'
+    $largeResult = Copy-BlenderThemePackages -SourceLibrary $largeLibrary -Destination $largeStage
+    $largeOutput = Join-Path $largeStage 'Large.json'
+    Assert ($largeResult.PackageCount -eq 1 -and (Get-Item -LiteralPath $largeOutput).Length -lt 128MB) 'large expanded archive uses a compact package file'
+    Assert ((Get-FileHash -LiteralPath $largeSource).Hash -ceq (Get-FileHash -LiteralPath $largeOutput).Hash) 'large archive retains the original validated v2 bytes'
     # Saving over a legacy package preserves its directory but writes a modern
     # portable archive, including embedded images, at the original manifest path.
     $nestedLibrary = Join-Path $fixtureRoot 'nested-portable-themes'

@@ -2,9 +2,9 @@
 - Popout and Fan position saves retry against the latest Button state when another window saves at the same time.
 - Main-page rendered looks recognize imported Chipped Concrete key skins with generated names, while retaining other custom skins and program popout appearances.
 - Theme Open defaults to Local with supplied themes separate; Save Theme offers the selected name and location for overwriting or saving a new copy.
-- Blender release packaging accepts portable saved themes in their existing theme folders and preserves the saved Green archive's settings and embedded assets.
+- Blender release packaging accepts portable saved themes in their existing theme folders and preserves the saved Green archive's settings and embedded assets. It keeps compact version 2 archives when expanding them would exceed the 128 MiB per-file package limit.
 - The installer builder selects the current application version without removing older installer builds. Application version changes from 0.1.21 to 0.1.22.
-- Validation before build: 1,073 frontend Button tests passed; 3 targeted theme-seeding tests passed; 86 Blender theme packaging assertions passed. The installed Blender profile preflight matched 49 dependencies and 203 placements. Illustrator's saved profile still has source mismatches and its release remains catalog-only.
+- Validation before build: 1,073 frontend Button tests passed; 3 targeted theme-seeding tests passed; 88 Blender theme packaging assertions passed. The installed Blender profile preflight matched 49 dependencies and 203 placements. Illustrator's saved profile still has source mismatches and its release remains catalog-only.
 
 2026-12-07 FlowCell 0.1.21 theme removal and release preparation
 - Removed Chipped Concrete and Plastered Wall 03 from the supplied Main themes, including their page and rail artwork and Plastered Wall key artwork. Shrubland Australian Ground Fine Gravel Dry 02 is the default Main look; saved appearances using either retired mode resolve to Shrubland while retaining their other settings. The shared Chipped Concrete button skin infrastructure remains for existing saved Buttons and the other rendered looks.

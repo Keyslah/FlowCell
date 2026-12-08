@@ -3,8 +3,9 @@ Set-StrictMode -Version Latest
 # Dot-sourced after program-package-safety.ps1 by package-portable.ps1.
 # $RepoRoot, Stop-Package and Assert-NoReparsePathComponents come from that driver.
 
-# Local portable themes may use a v2 string pool; shipped archives stay v1 so
-# earlier FlowCell versions and the release preflight can read them.
+# Expand and validate local v2 string pools. Release prefers v1 for older
+# readers, but keeps the original compact v2 when expansion exceeds the program
+# package's 128 MiB per-file limit.
 function Expand-PortableThemeForRelease($Theme, [string]$Path) {
   if ($Theme.kind -ne 'FlowCellPortableTheme' -or $Theme.version -ne 2) { return $Theme }
   $poolProperty = $Theme.PSObject.Properties['__flowcellThemeStringPool']
@@ -364,6 +365,7 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
         Stop-Package "Classic Blender theme uses external image assets; save it as a portable theme before release: $($file.FullName)"
       }
     }
+    $expandedForStaging = $null
     if ($theme.kind -eq 'FlowCellPortableTheme') {
       if (-not $theme.PSObject.Properties['theme'] -or $theme.theme.target.kind -ne 'program' -or $theme.theme.target.programName -ine 'Blender') {
         Stop-Package "Portable theme inner target does not match Blender: $($file.FullName)"
@@ -385,13 +387,18 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
         }
       }
       $serialized = $theme | ConvertTo-Json -Depth 100 -Compress
-      if ([Text.Encoding]::UTF8.GetByteCount($serialized) -gt 256MB) { Stop-Package "Theme archive exceeds 256 MiB: $($file.FullName)" }
+      $expandedSize = [Text.Encoding]::UTF8.GetByteCount($serialized)
+      if ($expandedSize -gt 256MB) { Stop-Package "Theme archive exceeds 256 MiB: $($file.FullName)" }
       foreach ($match in [regex]::Matches($serialized, 'theme-asset:([^"\s]+)')) {
         if (-not $assetPaths.ContainsKey($match.Groups[1].Value)) { Stop-Package "Portable theme is missing embedded asset $($match.Groups[1].Value)" }
       }
       $assetCount += $assetPaths.Count
+      if ($wasCompact -and $expandedSize -le 128MB) { $expandedForStaging = $theme }
     }
-    $flatThemes.Add([pscustomobject]@{ File = $file; Directory = $entry.Directory; Expanded = $(if ($wasCompact) { $theme } else { $null }) }) | Out-Null
+    if (-not $expandedForStaging -and $file.Length -gt 128MB) {
+      Stop-Package "Theme archive exceeds the 128 MiB program package file limit: $($file.FullName)"
+    }
+    $flatThemes.Add([pscustomobject]@{ File = $file; Directory = $entry.Directory; Expanded = $expandedForStaging }) | Out-Null
   }
   foreach ($directory in $directories) {
     if ($directory.Name.EndsWith('.assets', [StringComparison]::OrdinalIgnoreCase)) { continue }
