@@ -337,6 +337,7 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
       if ($explicitTheme) { Stop-Package "Theme archive exceeds 256 MiB: $($file.FullName)" }
       continue
     }
+    $sourceHash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
     try { $theme = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json }
     catch { if ($explicitTheme) { Stop-Package "Invalid unified Blender theme: $($file.FullName)" }; continue }
     if (-not $explicitTheme -and ($null -eq $theme -or $theme -isnot [pscustomobject] -or
@@ -398,7 +399,10 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
     if (-not $expandedForStaging -and $file.Length -gt 128MB) {
       Stop-Package "Theme archive exceeds the 128 MiB program package file limit: $($file.FullName)"
     }
-    $flatThemes.Add([pscustomobject]@{ File = $file; Directory = $entry.Directory; Expanded = $expandedForStaging }) | Out-Null
+    if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -cne $sourceHash) {
+      Stop-Package "Blender theme changed during validation; retry packaging: $($file.FullName)"
+    }
+    $flatThemes.Add([pscustomobject]@{ File = $file; Directory = $entry.Directory; Expanded = $expandedForStaging; SourceHash = $sourceHash }) | Out-Null
   }
   foreach ($directory in $directories) {
     if ($directory.Name.EndsWith('.assets', [StringComparison]::OrdinalIgnoreCase)) { continue }
@@ -413,6 +417,7 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
     }
     $manifestPath = $manifests[0].FullName
     Assert-NoReparsePathComponents $directory.FullName $manifestPath 'Blender theme manifest'
+    $manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
     try {
       $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
@@ -435,6 +440,7 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
       }
     }
     $assets = @{}
+    $assetHashes = @{}
     foreach ($asset in $manifest.assets.PSObject.Properties) {
       if ($asset.Name -notin @('theme_image_path', 'static_background_path')) {
         Stop-Package "Unsupported Blender theme asset field '$($asset.Name)': $manifestPath"
@@ -455,18 +461,25 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
         Stop-Package "Blender theme image asset was not found or names its manifest: $assetPath"
       }
       $assets[$relative] = $assetPath
+      $assetHashes[$relative] = (Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash
       $manifest.values | Add-Member -MemberType NoteProperty -Name $asset.Name -Value $relative -Force
     }
     if ($assets.Count -eq 0) {
       Stop-Package "Blender theme package has no image assets: $manifestPath"
     }
     Add-BlenderThemeAppearanceReferences $manifest $sourceRoot $manifestPath $appearanceProvenance
+    if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash -cne $manifestHash) {
+      Stop-Package "Blender theme changed during validation; retry packaging: $manifestPath"
+    }
     $assetCount += $assets.Count
     $packages.Add([pscustomobject]@{
       Name = $directory.Name
       ManifestName = $manifests[0].Name
+      ManifestPath = $manifestPath
+      ManifestHash = $manifestHash
       Manifest = $manifest
       Assets = $assets
+      AssetHashes = $assetHashes
     }) | Out-Null
   }
   if ($packages.Count -eq 0 -and $flatThemes.Count -eq 0) {
@@ -492,21 +505,41 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
       $targetDirectory = if ($entry.Directory) { Join-Path $destinationRoot $entry.Directory } else { $destinationRoot }
       New-Item -ItemType Directory -Path $targetDirectory -Force | Out-Null
       $target = Join-Path $targetDirectory $entry.File.Name
+      if ((Get-FileHash -LiteralPath $entry.File.FullName -Algorithm SHA256).Hash -cne $entry.SourceHash) {
+        Stop-Package "Blender theme changed before staging; retry packaging: $($entry.File.FullName)"
+      }
       if ($entry.Expanded) {
         [IO.File]::WriteAllText($target, ($entry.Expanded | ConvertTo-Json -Depth 100 -Compress), (New-Object Text.UTF8Encoding($false)))
       } else { Copy-Item -LiteralPath $entry.File.FullName -Destination $target }
+      if ((Get-FileHash -LiteralPath $entry.File.FullName -Algorithm SHA256).Hash -cne $entry.SourceHash -or
+          (-not $entry.Expanded -and (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -cne $entry.SourceHash)) {
+        Stop-Package "Blender theme changed during staging; retry packaging: $($entry.File.FullName)"
+      }
     }
   }
   foreach ($package in $packages) {
+    if ((Get-FileHash -LiteralPath $package.ManifestPath -Algorithm SHA256).Hash -cne $package.ManifestHash) {
+      Stop-Package "Blender theme changed before staging; retry packaging: $($package.ManifestPath)"
+    }
     $packageRoot = Join-Path $destinationRoot $package.Name
     New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
     foreach ($relative in $package.Assets.Keys) {
       $target = Join-Path $packageRoot $relative
       New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+      if ((Get-FileHash -LiteralPath $package.Assets[$relative] -Algorithm SHA256).Hash -cne $package.AssetHashes[$relative]) {
+        Stop-Package "Blender theme image changed before staging; retry packaging: $($package.Assets[$relative])"
+      }
       Copy-Item -LiteralPath $package.Assets[$relative] -Destination $target
+      if ((Get-FileHash -LiteralPath $package.Assets[$relative] -Algorithm SHA256).Hash -cne $package.AssetHashes[$relative] -or
+          (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -cne $package.AssetHashes[$relative]) {
+        Stop-Package "Blender theme image changed during staging; retry packaging: $($package.Assets[$relative])"
+      }
     }
     $json = $package.Manifest | ConvertTo-Json -Depth 100
     [System.IO.File]::WriteAllText((Join-Path $packageRoot $package.ManifestName), $json, (New-Object System.Text.UTF8Encoding($false)))
+    if ((Get-FileHash -LiteralPath $package.ManifestPath -Algorithm SHA256).Hash -cne $package.ManifestHash) {
+      Stop-Package "Blender theme changed during staging; retry packaging: $($package.ManifestPath)"
+    }
   }
   return [pscustomobject]@{ PackageCount = $packages.Count + $flatThemes.Count; AssetCount = $assetCount }
 }

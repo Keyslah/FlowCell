@@ -188,6 +188,31 @@ try {
     $largeOutput = Join-Path $largeStage 'Large.json'
     Assert ($largeResult.PackageCount -eq 1 -and (Get-Item -LiteralPath $largeOutput).Length -lt 128MB) 'large expanded archive uses a compact package file'
     Assert ((Get-FileHash -LiteralPath $largeSource).Hash -ceq (Get-FileHash -LiteralPath $largeOutput).Hash) 'large archive retains the original validated v2 bytes'
+    # Simulate a concurrent save between validation and staging using only
+    # task-created fixtures. Hash checks must reject both theme and image races.
+    $raceLibrary = Join-Path $fixtureRoot 'concurrent-theme-library'
+    $raceSource = Join-Path $raceLibrary 'Race.json'
+    Put $raceSource $pooledJson
+    $script:raceHashPath = $raceSource
+    $script:raceHashCount = 0
+    $script:raceHashTrigger = 4
+    function Get-FileHash {
+        param([string]$LiteralPath, [string]$Algorithm = 'SHA256')
+        if ($LiteralPath -ieq $script:raceHashPath) {
+            $script:raceHashCount++
+            if ($script:raceHashCount -eq $script:raceHashTrigger) { [IO.File]::AppendAllText($LiteralPath, ' ') }
+        }
+        Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm $Algorithm
+    }
+    try {
+        Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $raceLibrary -Destination (Join-Path $fixtureRoot 'race-theme-stage') } 'theme changed during staging is rejected' 'changed during staging'
+        $raceAssetLibrary = Join-Path $fixtureRoot 'concurrent-image-library'
+        [void](New-TestTheme $raceAssetLibrary 'Race image')
+        $script:raceHashPath = Join-Path $raceAssetLibrary 'Race image/palette image.png'
+        $script:raceHashCount = 0
+        $script:raceHashTrigger = 3
+        Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $raceAssetLibrary -Destination (Join-Path $fixtureRoot 'race-image-stage') } 'image changed during staging is rejected' 'image changed during staging'
+    } finally { Remove-Item -LiteralPath Function:\Get-FileHash -Force }
     # Saving over a legacy package preserves its directory but writes a modern
     # portable archive, including embedded images, at the original manifest path.
     $nestedLibrary = Join-Path $fixtureRoot 'nested-portable-themes'
