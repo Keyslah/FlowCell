@@ -39,7 +39,7 @@
   inset: 0;
   /* A page-shaped rendered base clears the fill so the window shows through
      past its edges. */
-  background-color: var(--flowcell-main-background-fill, var(--flowcell-main-background-color, #2E2A09));
+  background-color: var(--flowcell-main-background-fill, var(--flowcell-main-background-color, #8F4C33));
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;

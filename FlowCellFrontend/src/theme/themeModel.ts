@@ -402,8 +402,8 @@ function placementProgramPanel(
 
 export function defaultMainThemeAppearance(): MainThemeAppearance {
   return {
-    backgroundColor: "#2E2A09",
-    backgroundImageMode: "concrete-moss",
+    backgroundColor: "#8F4C33",
+    backgroundImageMode: "shrubland-australian-gravel",
     backgroundImagePath: null,
     rails: Object.fromEntries(
       rails.map((rail) => [

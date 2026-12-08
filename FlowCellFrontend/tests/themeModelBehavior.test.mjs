@@ -1845,17 +1845,17 @@ test("Main presets draw rendered rails and leave Buttons and Default unchanged",
     assert.deepEqual(applyThemeFile(document, theme).document, document);
   }
 
-  // Concrete Moss is the default Main look: the stock appearance is the preset, and "Default" draws it.
+  // Shrubland is the default Main look: the stock appearance is the preset, and "Default" draws it.
   const stock = defaultThemePageAppearance("main");
-  assert.equal(renderedMainTheme(stock)?.label, "Concrete Moss");
+  assert.equal(renderedMainTheme(stock)?.label, "Shrubland Australian Ground Fine Gravel Dry 02");
   for (const preset of MAIN_THEME_PRESETS.filter((entry) => entry.renderKind === "rendered")) {
     assert.equal(renderedMainTheme(mainThemePresetAppearance(preset.id))?.id, preset.id);
   }
   const defaultAsset = structuredClone(stock);
   defaultAsset.assets["background-image"] = { mode: "default", path: null };
-  assert.equal(renderedMainTheme(defaultAsset)?.label, "Concrete Moss");
+  assert.equal(renderedMainTheme(defaultAsset)?.label, "Shrubland Australian Ground Fine Gravel Dry 02");
   defaultAsset.tokens["background-color"] = "#9db678";
-  assert.equal(renderedMainTheme(defaultAsset)?.label, "Concrete Moss");
+  assert.equal(renderedMainTheme(defaultAsset)?.label, "Shrubland Australian Ground Fine Gravel Dry 02");
   assert.equal(renderedMainTheme(mainThemePresetAppearance("concrete-moss"))?.label, "Concrete Moss");
   const custom = structuredClone(stock);
   custom.assets["background-image"] = { mode: "custom", path: "C:/image.png" };
@@ -1863,12 +1863,12 @@ test("Main presets draw rendered rails and leave Buttons and Default unchanged",
   custom.assets["background-image"] = { mode: "none", path: null };
   assert.equal(renderedMainTheme(custom), null);
   assert.equal(renderedMainTheme(defaultThemePageAppearance("macro-lab")), null);
-  assert.equal(stock.tokens["background-color"], "#2E2A09");
-  assert.deepEqual(stock.assets["background-image"], { mode: "concrete-moss", path: null });
+  assert.equal(stock.tokens["background-color"], "#8F4C33");
+  assert.deepEqual(stock.assets["background-image"], { mode: "shrubland-australian-gravel", path: null });
   assert.equal(stock.tokens["rail-program-rail-background"], "transparent");
-  assert.deepEqual(stock, mainThemePresetAppearance("concrete-moss"));
+  assert.deepEqual(stock, mainThemePresetAppearance("shrubland-australian-gravel"));
   const mainBackground = FLOWCELL_THEME_PAGE_REGISTRY.find((page) => page.id === "main").assets[0];
-  assert.equal(effectiveThemePageAssetMode(mainBackground, { mode: "default", path: null }), "concrete-moss");
+  assert.equal(effectiveThemePageAssetMode(mainBackground, { mode: "default", path: null }), "shrubland-australian-gravel");
   assert.equal(effectiveThemePageAssetMode(mainBackground, { mode: "none", path: null }), "none");
   for (const pageId of FLOWCELL_THEME_PAGE_IDS.filter((id) => id !== "main")) {
     for (const asset of FLOWCELL_THEME_PAGE_REGISTRY.find((page) => page.id === pageId).assets) {
@@ -1888,16 +1888,16 @@ test("Main presets draw rendered rails and leave Buttons and Default unchanged",
     saved.tokens["chrome-background"] = "#123456";
     const before = structuredClone(saved);
     assert.equal(isThemePageAppearance(saved), true);
-    assert.equal(renderedMainTheme(saved)?.id, "concrete-moss");
+    assert.equal(renderedMainTheme(saved)?.id, "shrubland-australian-gravel");
     assert.deepEqual(saved, before, "resolving a retired look preserves the saved appearance");
     saved.assets["background-image"].path = "C:\\Themes\\image.jpg";
     assert.equal(isThemePageAppearance(saved), false);
     assert.equal(mainThemePresetAppearance(mode), null);
   }
-  // Concrete Moss is the default and, like every preset, moves no Button.
+  // Concrete Moss remains available and, like every preset, moves no Button.
   const moss = mainThemePresetAppearance("concrete-moss");
   assert.deepEqual(moss.assets["background-image"], { mode: "concrete-moss", path: null });
-  assert.deepEqual(stock, moss);
+  assert.notDeepEqual(stock, moss);
   const mossWithPath = structuredClone(moss);
   mossWithPath.assets["background-image"].path = "C:\\Themes\\moss.jpg";
   assert.equal(isThemePageAppearance(mossWithPath), false);

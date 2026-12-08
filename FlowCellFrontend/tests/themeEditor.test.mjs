@@ -936,11 +936,11 @@ test("Concrete Moss stacks a page-sized base slab, rendered rail slabs and the B
   assert.match(runtime, /\["--flowcell-main-background-fill", "transparent"\]/);
   assert.match(runtime, /\["--flowcell-main-base-mask", `url\("\$\{base\}"\)`\]/);
   assert.match(runtime, /"concrete-moss": railSlabEntries\(concreteMossBase, CONCRETE_MOSS_RAIL_SLABS\)/);
-  assert.match(css, /background-color: var\(--flowcell-main-background-fill, var\(--flowcell-main-background-color, #2E2A09\)\);/);
-  // Concrete Moss is the default Main look: "Default" resolves to it, and the Main page gets it with nothing saved.
+  assert.match(css, /background-color: var\(--flowcell-main-background-fill, var\(--flowcell-main-background-color, #8F4C33\)\);/);
+  // Shrubland is the default Main look: "Default" resolves to it, and the Main page gets it with nothing saved.
   assert.match(runtime, /const mode = renderedMainTheme\(appearance\)\?\.backgroundImageMode/);
   assert.match(runtime, /stored\.pages\[pageId\] \?\? \(pageId === "main" \? defaultThemePageAppearance\("main"\) : null\)/);
-  assert.match(read("src", "pages", "main", "MainPage.tsx"), /import mainBackground from "\.\.\/\.\.\/assets\/backgrounds\/concrete-moss-base\.webp";/);
+  assert.match(read("src", "pages", "main", "MainPage.tsx"), /import mainBackground from "\.\.\/\.\.\/assets\/backgrounds\/shrubland-australian-gravel-base-faint-shadow\.webp";/);
   // Rail and header Button shadows stop at the base's edge, and the main window drops its frame shadow.
   assert.match(css, /\.main-page__button-group--placement-layer \{[^}]*mask-image: var\(--flowcell-main-base-mask, none\);/);
   assert.match(railSurface, /maskImage: "var\(--flowcell-main-base-mask, none\)"/);

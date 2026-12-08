@@ -157,7 +157,7 @@ import {
 } from "../../lib/motionSettings";
 import { showOpenFileDialog } from "../../lib/tauri";
 // The default Main look; the theme runtime normally sets the background before the first paint matters.
-import mainBackground from "../../assets/backgrounds/concrete-moss-base.webp";
+import mainBackground from "../../assets/backgrounds/shrubland-australian-gravel-base-faint-shadow.webp";
 import type { FlowCellBounds, LayoutSnapshot, LayoutSnapshotWindow } from "../../types";
 import {
   buttonSpacingPixelsFromMillimeters,

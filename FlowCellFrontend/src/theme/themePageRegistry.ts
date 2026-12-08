@@ -83,7 +83,7 @@ const MAIN_TOKENS: readonly ThemePageTokenDefinition[] = [
     label: "Background",
     group: "Workspace",
     cssProperty: "--flowcell-main-background-color",
-    defaultValue: "#2E2A09"
+    defaultValue: "#8F4C33"
   },
   {
     id: "chrome-background",
@@ -339,8 +339,8 @@ export const FLOWCELL_THEME_PAGE_REGISTRY: readonly ThemePageDefinition[] = [
       group: "Workspace",
       cssProperty: "--flowcell-main-background-image",
       kind: "image",
-      // Default and retired rendered looks resolve to the bundled Concrete Moss look.
-      defaultMode: "concrete-moss"
+      // Default and retired rendered looks resolve to the bundled Shrubland look.
+      defaultMode: "shrubland-australian-gravel"
     }],
     buttonSurfaceKinds: ["panel"],
     buttonSurfaceIds: MAIN_PAGE_BUTTON_SURFACE_IDS,
