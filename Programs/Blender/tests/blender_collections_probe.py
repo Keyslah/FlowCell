@@ -72,6 +72,8 @@ for home_kind in ("external", "nested-live", "scene-root", "multi-linked"):
             homes.append(collection("Second home"))
     original = obj("Subject", *homes)
     snap = snapshot(original, roots)
+    bucket = actions.find_named_bucket(roots["Snapshots"], "Subject")
+    snapshot_name = snap.name
     assert set(original.users_collection) == set(homes)
     assert set(actions.stored_origin_collections(snap)) == set(homes)
     assert snap.data != original.data
@@ -84,15 +86,43 @@ for home_kind in ("external", "nested-live", "scene-root", "multi-linked"):
     select(snap)
     actions.perform_restore(ctx)
     restored = bpy.data.objects["Subject"]
-    assert set(restored.users_collection) == set(homes) and restored.location.x == 0
-    assert original.name.startswith("(t1)") and original.hide_get()
+    assert restored == snap and set(restored.users_collection) == set(homes) and restored.location.x == 0
+    assert original.name == snapshot_name and tuple(original.users_collection) == (bucket,)
+    assert original.hide_get() and original.hide_render and not restored.hide_get()
+    assert not roots["Trash"].all_objects
     assert ctx.active_object == restored and set(ctx.selected_objects) == {restored}
-    assert not snap.select_get() and not original.select_get()
+    assert not original.select_get()
+    select(original)
+    actions.perform_restore(ctx)
+    assert bpy.data.objects["Subject"] == original and original.location.x == 12
+    assert snap.name == snapshot_name and tuple(snap.users_collection) == (bucket,)
+    assert snap.hide_get() and snap.hide_render and not original.hide_get()
+    assert ctx.active_object == original and set(ctx.selected_objects) == {original}
+    assert not roots["Trash"].all_objects
+    restored = original
     select(restored)
     actions.perform_back(ctx)
     assert set(bpy.data.objects["Subject"].users_collection) == set(homes)
     assert actions.find_named_bucket(roots["Snapshots"], "Subject") is None
     passed.append(home_kind + " snapshot/cycle/restore/back")
+
+roots = reset()
+home = collection("Version home")
+original = obj("Versioned", home)
+older = snapshot(original, roots)
+original.location.x = 3
+newer = snapshot(original, roots)
+original.location.x = 8
+bucket = actions.find_named_bucket(roots["Snapshots"], "Versioned")
+select(older)
+actions.perform_restore(ctx)
+assert bpy.data.objects["Versioned"] == older and older.location.x == 0
+assert original.name == "(s1)Versioned" and original.location.x == 8
+assert newer.name == "(s2)Versioned" and newer.location.x == 3
+assert set(bucket.objects) == {original, newer}
+assert original.hide_get() and original.hide_render and newer.hide_get()
+assert not roots["Trash"].all_objects
+passed.append("restore exchanges the selected snapshot slot, preserving other versions")
 
 roots = reset()
 home = collection("Rename me")
@@ -148,7 +178,8 @@ assert actions.perform_restore(ctx) == "Restored 3 object(s) to their original c
 restored_outputs = {bpy.data.objects[name] for name in restore_homes}
 assert set(ctx.selected_objects) == restored_outputs
 assert ctx.active_object in restored_outputs
-assert all(not source.select_get() for source in restore_sources)
+assert restore_sources[0] in restored_outputs  # The selected snapshot moved into its original home.
+assert all(not source.select_get() for source in restore_sources[1:])
 for name, home in restore_homes.items():
     restored = bpy.data.objects[name]
     assert tuple(restored.users_collection) == (home,) and not restored.hide_get()

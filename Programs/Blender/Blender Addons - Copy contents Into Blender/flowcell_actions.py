@@ -38,7 +38,7 @@ Snapshot: Copy the selected objects into Snapshots as versioned s# duplicates, c
 
 Back: Move the current original to Trash and restore the newest matching snapshot to its source collections.
 
-Restore: Copy selected stored versions to their source collections and move the current original to Trash first.
+Restore: Swap selected snapshots with their current originals; restore Trash and Archive copies to their source collections.
 
 Baseline Visibility: Record the objects currently visible in the active view layer.
 
@@ -2042,6 +2042,53 @@ def restore_object_to_origin(
     return duplicate
 
 
+def swap_snapshot_with_original(
+    source_obj: bpy.types.Object,
+    current_obj: bpy.types.Object,
+    target_name: str,
+    context: bpy.types.Context,
+    roots: dict[str, bpy.types.Collection],
+    parent_map: dict[int, bpy.types.Collection],
+) -> bpy.types.Object:
+    scene_root = context.scene.collection
+    available = {scene_root.as_pointer(), *(c.as_pointer() for c in scene_root.children_recursive)}
+    destinations = [c for c in stored_origin_collections(source_obj) if c.as_pointer() in available]
+    if not destinations:
+        destinations = working_collections(current_obj, scene_root) or [roots["Live"]]
+    snapshot_collections = [
+        c for c in source_obj.users_collection
+        if collection_is_under_root(c, roots["Snapshots"], parent_map)
+    ]
+    snapshot_name = source_obj.name
+    remember_object_origin(current_obj, scene_root)
+    current_obj.name = target_name + "__flowcell_swap"
+    source_obj.name = target_name
+    current_obj.name = snapshot_name
+    current_obj[TARGET_NAME_PROP] = target_name
+    source_obj[TARGET_NAME_PROP] = target_name
+
+    for collection in snapshot_collections:
+        if collection not in current_obj.users_collection:
+            collection.objects.link(current_obj)
+    for collection in list(current_obj.users_collection):
+        if collection not in snapshot_collections and not collection_is_under_root(collection, roots["Archive"], parent_map):
+            collection.objects.unlink(current_obj)
+
+    for collection in destinations:
+        if collection not in source_obj.users_collection:
+            collection.objects.link(source_obj)
+    for collection in list(source_obj.users_collection):
+        if collection not in destinations and not collection_is_under_root(collection, roots["Archive"], parent_map):
+            collection.objects.unlink(source_obj)
+    remember_object_origin(source_obj, scene_root)
+    reveal_object_collection_paths(context, source_obj)
+    set_object_live_state(source_obj, context, hidden=False, render_hidden=False)
+    for collection in snapshot_collections:
+        reorder_versioned_objects(collection, "s", descending=True)
+    set_object_live_state(current_obj, context, hidden=True, render_hidden=True)
+    return source_obj
+
+
 def find_named_bucket(
     root_collection: bpy.types.Collection,
     target_name: str,
@@ -2491,11 +2538,22 @@ def perform_restore(context: bpy.types.Context) -> str:
     trash_collection = root_collections["Trash"]
     restored_objects = []
 
-    for target_name, source_obj in dedupe_selected_targets(targets, root_collections, parent_map):
-        current_live = find_original_object(context, target_name)
-        restored_live = restore_object_to_origin(
-            source_obj, current_live, target_name, context, root_collections, parent_map
-        )
+    restore_items = [
+        (target_name, source_obj, find_original_object(context, target_name))
+        for target_name, source_obj in dedupe_selected_targets(targets, root_collections, parent_map)
+    ]
+    if any(source_obj == current_live for _, source_obj, current_live in restore_items):
+        return "Restore cancelled: a selected stored object is also its current original."
+
+    for target_name, source_obj, current_live in restore_items:
+        if current_live is not None and object_is_in_root(source_obj, root_collections["Snapshots"], parent_map):
+            restored_live = swap_snapshot_with_original(
+                source_obj, current_live, target_name, context, root_collections, parent_map
+            )
+        else:
+            restored_live = restore_object_to_origin(
+                source_obj, current_live, target_name, context, root_collections, parent_map
+            )
         restored_objects.append(restored_live)
 
     prune_empty_collections(trash_collection)

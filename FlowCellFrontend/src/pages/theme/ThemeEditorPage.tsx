@@ -1151,8 +1151,10 @@ export default function ThemeEditorPage({
     try {
       // Only the target directory and suggested filename are needed before the dialog.
       const existingPath = activeTheme?.id && activeTheme.name === themeName ? activeTheme.path : undefined;
-      const chosenPath = await choosePortableThemeSavePath({ target, name: themeName }, existingPath);
-      if (!chosenPath) return;
+      const selection = await choosePortableThemeSavePath({ target, name: themeName }, existingPath,
+        !activeTheme?.id && activeTheme?.name === themeName ? activeTheme.path : undefined);
+      if (!selection) return;
+      const chosenPath = selection.path;
       if (!isCurrent()) throw new Error("The selected theme changed while choosing a filename. Save the current theme again.");
       preparingSaveRef.current = true;
       setPreparingSave(true);
@@ -1165,7 +1167,7 @@ export default function ThemeEditorPage({
         const name = chosenPath.split(/[\\/]/).pop()?.replace(/\.(?:(?:flowtheme|flowcell-theme-pack)\.)?json$/i, "").trim();
         if (name) theme.name = name;
       }
-      const saved = savePortableThemeAtPath(theme, chosenPath);
+      const saved = savePortableThemeAtPath(theme, chosenPath, selection.replaceExisting);
       preparingSaveRef.current = false;
       if (mounted.current) setPreparingSave(false);
       const path = await saved;
@@ -1450,9 +1452,7 @@ export default function ThemeEditorPage({
                           }}>
                             <option value="default">Default</option>
                             {current.mode === "concrete" && <option value="concrete">Concrete</option>}
-                            <option value="chipped-concrete">Chipped Concrete</option>
                             <option value="concrete-moss">Concrete Moss</option>
-                            <option value="plastered-wall-03">Plastered Wall 03</option>
                             <option value="nordic-moss">Nordic Moss</option>
                             <option value="icelandic-lava-sand">Icelandic lava sand</option>
                             <option value="shrubland-australian-gravel">Shrubland Australian Ground Fine Gravel Dry 02</option>

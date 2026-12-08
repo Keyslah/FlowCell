@@ -132,24 +132,31 @@ export function importedThemeFileName(theme: Pick<PortableTheme, "name" | "id">)
 }
 
 export async function choosePortableThemeSavePath(
-  theme: Pick<PortableTheme, "target" | "name">, existingPath?: string
-): Promise<string | null> {
+  theme: Pick<PortableTheme, "target" | "name">, existingPath?: string, suggestedPath?: string
+): Promise<{ path: string; replaceExisting: boolean } | null> {
   const root = await flowCellThemeDirectory(theme.target);
   const canonical = (value: string) => value.replaceAll("\\", "/").toLowerCase();
   const remembered = existingPath && canonical(existingPath).startsWith(`${canonical(root)}/`) ? existingPath : null;
-  return remembered || await showSaveFileDialog({ title: "Save Theme", filter: THEME_FILE_FILTER,
-    defaultFileName: suggestedThemeName(theme.name), initialDirectory: root });
+  if (remembered) return { path: remembered, replaceExisting: false };
+  const suggestion = suggestedPath && canonical(suggestedPath).startsWith(`${canonical(root)}/`) ? suggestedPath : null;
+  const separator = suggestion ? Math.max(suggestion.lastIndexOf("/"), suggestion.lastIndexOf("\\")) : -1;
+  const path = await showSaveFileDialog({ title: "Save Theme", filter: THEME_FILE_FILTER,
+    defaultFileName: suggestion ? suggestion.slice(separator + 1) : suggestedThemeName(theme.name),
+    initialDirectory: suggestion ? suggestion.slice(0, separator) : root });
+  // Only the native dialog can confirm replacing a different theme. Require an
+  // explicit extension so backend normalization cannot change the confirmed path.
+  return path ? { path, replaceExisting: path.toLowerCase().endsWith(".json") } : null;
 }
 
-export function savePortableThemeAtPath(theme: PortableTheme, path: string): Promise<string> {
+export function savePortableThemeAtPath(theme: PortableTheme, path: string, replaceExisting = false): Promise<string> {
   // Package and write in one native worker; large encoded archives never return to the WebView.
-  return invoke("save_portable_theme", { path, theme: packButtonDocumentTransport(theme), programName: themeProgramName(theme.target) });
+  return invoke("save_portable_theme", { path, theme: packButtonDocumentTransport(theme), programName: themeProgramName(theme.target), replaceExisting });
 }
 
 export async function savePortableTheme(theme: PortableTheme, existingPath?: string): Promise<string | null> {
-  const path = await choosePortableThemeSavePath(theme, existingPath);
-  if (!path) return null;
-  return savePortableThemeAtPath(theme, path);
+  const selection = await choosePortableThemeSavePath(theme, existingPath);
+  if (!selection) return null;
+  return savePortableThemeAtPath(theme, selection.path, selection.replaceExisting);
 }
 
 export async function exportPortableTheme(theme: PortableTheme): Promise<string | null> {

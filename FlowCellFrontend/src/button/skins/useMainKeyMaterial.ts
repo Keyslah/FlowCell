@@ -16,13 +16,11 @@ import {
 import { ICELANDIC_LAVA_SAND_KEY_MATERIAL, icelandicLavaSandKeyTwin } from "./icelandicLavaSandKeyTwin";
 import { NORDIC_MOSS_KEY_MATERIAL, nordicMossKeyTwin } from "./nordicMossKeyTwin";
 import { SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL, shrublandAustralianGravelKeyTwin } from "./shrublandAustralianGravelKeyTwin";
-import { PLASTERED_WALL_03_KEY_MATERIAL, plasteredWall03KeyTwin } from "./plasteredWall03KeyTwin";
 import { renderedKeyGroup } from "./renderedKeyTwin";
 
 // Only import the material selected for Main. All hosts share the same request.
 const keyLoaders = new Map<string, () => Promise<ConcreteMossKeySet>>([
   [CONCRETE_MOSS_KEY_MATERIAL, async () => (await import("./concreteMossKeys")).CONCRETE_MOSS_KEYS],
-  [PLASTERED_WALL_03_KEY_MATERIAL, async () => (await import("./plasteredWall03Keys")).PLASTERED_WALL_03_KEYS],
   [NORDIC_MOSS_KEY_MATERIAL, async () => (await import("./nordicMossKeys")).NORDIC_MOSS_KEYS],
   [ICELANDIC_LAVA_SAND_KEY_MATERIAL, async () => (await import("./icelandicLavaSandKeys")).ICELANDIC_LAVA_SAND_KEYS],
   [SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL, async () => (await import("./shrublandAustralianGravelKeys")).SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS]
@@ -144,9 +142,7 @@ export function useMainKeyMaterial(identity?: MainKeyIdentity): ((skin: ButtonSk
   if (drawPerKey) return drawPerKey;
   let render = renderers.get(loaded);
   if (!render) {
-    render = loaded === keySets.get(PLASTERED_WALL_03_KEY_MATERIAL)
-      ? (skin: ButtonSkin) => plasteredWall03KeyTwin(skin, loaded)
-      : (skin: ButtonSkin) => concreteMossKeyTwin(skin, loaded);
+    render = (skin: ButtonSkin) => concreteMossKeyTwin(skin, loaded);
     renderers.set(loaded, render);
   }
   return render;

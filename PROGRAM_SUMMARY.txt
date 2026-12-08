@@ -1,3 +1,20 @@
+2026-12-07 FlowCell 0.1.21 theme removal and release preparation
+- Removed Chipped Concrete and Plastered Wall 03 from the supplied Main themes, including their page and rail artwork and Plastered Wall key artwork. Concrete Moss is the default Main look; saved appearances using either retired mode resolve to Concrete Moss while retaining their other settings. The shared Chipped Concrete button skin infrastructure remains for existing saved Buttons and the other rendered looks.
+- Moved the development and installed saved Chipped Concrete theme files and the two installed supplied theme files to the Recycle Bin; copies are retained under flowcellbackend/local/diagnostics/theme-removal-release-0.1.21/. Updated application and package version 0.1.20 -> 0.1.21.
+- The frontend suite passed 1,070 of 1,070 tests after aligning the checked-in Blender Boolean appearance dependency 1.1.6 -> 1.1.7 with the existing catalog. Installed profile preflight passed Krita and found mismatches in Blender, Fresco, Fusion 360, Illustrator and Windows.
+
+2026-12-07 Blender Boolean cutter Trash
+- With Hide Cutter enabled, a successful Boolean hides each cutter in the viewport and render and moves it into its versioned Trash bucket, recording its original collections. With Hide Cutter disabled, cutters remain in their existing collections. The Boolean toolset version changes from 1.1.6 to 1.1.7.
+- Source changes only; tests and rebuild/restart were not run at the user's request. Sync the Boolean toolset and reload Blender before using the change.
+
+2026-12-07 Blender Collections Restore swap
+- Restoring a snapshot with a current original swaps the two objects: the selected snapshot becomes the working object in its recorded collections, and the former original takes the same snapshot slot, hidden in the viewport and render. Other stored versions remain in place. Restores without a current original and restores from Trash or Archive keep their existing copy behavior.
+- Source changes only; tests and the release rebuild/restart were not run at the user's request. Blender must receive the updated add-on and reload it before the change takes effect.
+
+2026-12-07 Blender theme overwrite fix
+- Saving an older local theme suggests its existing file and passes the native save dialog's overwrite confirmation to the archive writer. Automatic saves of an identified theme retain the identity check.
+- Source changes only: tests and the release rebuild/restart were not run after the user requested that work stop. The installed application has not been updated.
+
 2026-12-03 Screenshots shortcuts after Windows sign-in
 - After a user chooses a capture folder and binds their Screenshots Button, the installed background backend can run it with the FlowCell window closed from Utility, Startup or a custom Windows panel. Each Button uses its own folder and shortcut.
 - Older bindings to Temp_Shots.vbs resolve to the same Button's current Screenshots.vbs. The backend and Binds editor check the active Windows Button and its installed entry point. Other Windows scripts retain their existing panel scope. The backend log now records the scope when it registers a binding.

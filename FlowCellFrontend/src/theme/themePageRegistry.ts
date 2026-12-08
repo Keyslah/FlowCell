@@ -83,8 +83,7 @@ const MAIN_TOKENS: readonly ThemePageTokenDefinition[] = [
     label: "Background",
     group: "Workspace",
     cssProperty: "--flowcell-main-background-color",
-    // Chipped Concrete is the default Main look (it replaced the original green page).
-    defaultValue: "#887F73"
+    defaultValue: "#2E2A09"
   },
   {
     id: "chrome-background",
@@ -340,9 +339,8 @@ export const FLOWCELL_THEME_PAGE_REGISTRY: readonly ThemePageDefinition[] = [
       group: "Workspace",
       cssProperty: "--flowcell-main-background-image",
       kind: "image",
-      // The Main page's default is the Chipped Concrete base slab (rails as rendered slabs);
-      // "Default" in the Theme Editor means the same thing.
-      defaultMode: "chipped-concrete"
+      // Default and retired rendered looks resolve to the bundled Concrete Moss look.
+      defaultMode: "concrete-moss"
     }],
     buttonSurfaceKinds: ["panel"],
     buttonSurfaceIds: MAIN_PAGE_BUTTON_SURFACE_IDS,
@@ -418,6 +416,8 @@ export function effectiveThemePageAssetMode(
   value: ThemePageAssetValue | undefined
 ): ThemePageAssetValue["mode"] {
   const mode = value?.mode ?? "default";
+  // Keep old saved themes readable without restoring removed artwork.
+  if (mode === "chipped-concrete" || mode === "plastered-wall-03") return definition.defaultMode ?? "default";
   return mode === "default" && definition.defaultMode ? definition.defaultMode : mode;
 }
 
@@ -435,18 +435,6 @@ export interface MainThemePreset {
 
 export const MAIN_THEME_PRESETS: readonly MainThemePreset[] = [
   {
-    // The Poly Haven Chipped Concrete scan (CC0) at its own resolution; the rails become
-    // rendered raised slabs of the same concrete (see themeRuntime), so their fill and edge
-    // stay clear.
-    id: "chipped-concrete",
-    label: "Chipped Concrete",
-    renderKind: "rendered",
-    backgroundColor: "#887F73",
-    backgroundImageMode: "chipped-concrete",
-    railBackground: "transparent",
-    railBorder: "transparent"
-  },
-  {
     // The same base, rails and keys rendered in Key Studio's Concrete Moss (BlenderKit, Poly Haven), worn
     // in long gradual stretches instead of chips; key text is lit from inside the cut.
     id: "concrete-moss",
@@ -454,15 +442,6 @@ export const MAIN_THEME_PRESETS: readonly MainThemePreset[] = [
     renderKind: "rendered",
     backgroundColor: "#2E2A09",
     backgroundImageMode: "concrete-moss",
-    railBackground: "transparent",
-    railBorder: "transparent"
-  },
-  {
-    id: "plastered-wall-03",
-    label: "Plastered Wall 03",
-    renderKind: "rendered",
-    backgroundColor: "#887F73",
-    backgroundImageMode: "plastered-wall-03",
     railBackground: "transparent",
     railBorder: "transparent"
   },

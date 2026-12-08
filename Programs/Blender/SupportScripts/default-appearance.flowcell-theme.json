@@ -9009,7 +9009,7 @@
         "programId": "blender",
         "panelName": "toolset",
         "sourceId": "blender.boolean",
-        "sourceVersion": "1.1.6",
+        "sourceVersion": "1.1.7",
         "sourceName": "boolean",
         "importKind": "tool-set",
         "slots": [
@@ -9253,7 +9253,7 @@
       "placement-3": {
         "button": {
           "label": "restore",
-          "tooltip": "Restore selected snapshot, trash, or archive objects to their source collections and move the current original to Trash first.",
+          "tooltip": "Restore selected stored objects to their source collections; snapshots swap places with the current original and hide it.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -10874,7 +10874,7 @@
       "placement-58": {
         "button": {
           "label": "restore",
-          "tooltip": "Restore selected snapshot, trash, or archive objects to their source collections and move the current original to Trash first.",
+          "tooltip": "Restore selected stored objects to their source collections; snapshots swap places with the current original and hide it.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -12684,7 +12684,7 @@
       "placement-119": {
         "button": {
           "label": "HC",
-          "tooltip": "Hide Cutter ",
+          "tooltip": "Hide cutters and move them to Trash after a successful Boolean.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null

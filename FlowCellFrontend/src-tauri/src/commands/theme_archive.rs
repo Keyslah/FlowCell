@@ -566,13 +566,13 @@ fn expand_theme_archive(mut theme: Value) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn save_portable_theme(path: String, theme: Value, program_name: Option<String>) -> Result<String, String> {
+pub(crate) async fn save_portable_theme(path: String, theme: Value, program_name: Option<String>, replace_existing: Option<bool>) -> Result<String, String> {
     // Keep file reads, hashing, encoding, validation and the atomic write off the UI thread.
     // The native task owns the snapshot once submitted, even if its editor window closes.
     tauri::async_runtime::spawn_blocking(move || {
         let theme = crate::button_document_transport::unpack_button_document(theme)?;
         let archive = package_theme_archive(theme, program_name.clone())?;
-        super::layouts::save_flowcell_theme_file(path, archive, program_name, None)
+        super::layouts::save_flowcell_theme_file(path, archive, program_name, replace_existing)
     }).await.map_err(|error| format!("Theme save worker failed: {error}"))?
 }
 
@@ -732,7 +732,7 @@ mod tests {
         let theme = json!({"kind":"FlowCellPortableTheme", "version":1,
             "target":{"kind":"flowcell","page":"main"}, "dependencies":[], "contributions":{},
             "theme":{"page":{"assets":{"background":{"path":root.join("missing.png").display().to_string()}}}}});
-        let result = tauri::async_runtime::block_on(save_portable_theme(target.display().to_string(), theme, None));
+        let result = tauri::async_runtime::block_on(save_portable_theme(target.display().to_string(), theme, None, None));
         assert!(result.unwrap_err().contains("Required theme asset"));
         assert_eq!(fs::read(&target).unwrap(), b"existing saved theme");
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "blender.boolean",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "label": "boolean",
   "tooltip": "Select the cutter meshes, then select the mesh you want to change last. Choose Difference to cut, Union to combine, or Intersect to keep the overlap. Click Run.",
   "kind": "toolset",
@@ -73,7 +73,7 @@
     {
       "slot": "toggle_hide_cutter",
       "label": "HC",
-      "tooltip": "Hide Cutter ",
+      "tooltip": "Hide cutters and move them to Trash after a successful Boolean.",
       "payload": {
         "command": "toggle_hide_cutter",
         "action": "toggle_hide_cutter"

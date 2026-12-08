@@ -11,6 +11,10 @@ arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 target = Path(arguments[0]) if arguments else (
     Path(__file__).resolve().parents[1] / "Blender Git Scripts/Toolsets/boolean/boolean.py"
 )
+addon = Path(__file__).resolve().parents[1] / "Blender Addons - Copy contents Into Blender"
+sys.path.insert(0, str(addon))
+import flowcell_actions as actions
+
 spec = importlib.util.spec_from_file_location("boolean_selection_probe_target", target)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -39,7 +43,9 @@ for native in (False, True):
         for hide in (False, True):
             for remesh in (False, True):
                 active, cutters = scene_setup(2 if remesh else 1)
-                cutter_meshes = {obj.name: tuple(tuple(v.co) for v in obj.data.vertices) for obj in cutters}
+                cutter_meshes = {obj: tuple(tuple(v.co) for v in obj.data.vertices) for obj in cutters}
+                cutter_names = {obj: obj.name for obj in cutters}
+                cutter_homes = {obj: tuple(obj.users_collection) for obj in cutters}
                 scene = bpy.context.scene
                 scene.qb_operation = operation
                 scene.qb_solver = "EXACT"
@@ -61,7 +67,17 @@ for native in (False, True):
                     assert not cutter.select_get(), "Hidden cutters must also be deselected"
                     assert cutter.hide_get() == hide
                     assert cutter.hide_render == hide
-                    assert tuple(tuple(v.co) for v in cutter.data.vertices) == cutter_meshes[cutter.name]
+                    assert tuple(tuple(v.co) for v in cutter.data.vertices) == cutter_meshes[cutter]
+                    if hide:
+                        trash = scene.collection.children.get("Trash")
+                        assert trash is not None
+                        bucket = actions.find_named_bucket(trash, cutter_names[cutter])
+                        assert bucket is not None and cutter in bucket.objects[:]
+                        assert cutter.name == f"(t1){cutter_names[cutter]}"
+                        assert set(actions.stored_origin_collections(cutter)) == set(cutter_homes[cutter])
+                    else:
+                        assert cutter.name == cutter_names[cutter]
+                        assert tuple(cutter.users_collection) == cutter_homes[cutter]
                     cutter.hide_set(False)
                 assert list(bpy.context.selected_objects) == [active]
                 assert not any(obj.name.startswith("FlowCell_Boolean_Cutters") for obj in bpy.data.objects)

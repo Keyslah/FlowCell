@@ -38,7 +38,7 @@ export function RailSurface({
   const blurPx = isHovered && motion.clearOnHover ? 0 : REST_BLUR_PX;
 
   const cssRailId = rail.id.replace(/[^a-z0-9-]/gi, "-").toLowerCase();
-  // A rendered page look (Chipped Concrete) draws each rail as a raised slab picture in its own
+  // A rendered page look draws each rail as a raised slab picture in its own
   // layer under the rail, because the slab's front edge, broken chunks and shadow reach past the
   // rail, which clips. That look also turns the blur off and the preset clears the rail fill.
   // Without a slab picture the layer stays empty and the rail is exactly as before.

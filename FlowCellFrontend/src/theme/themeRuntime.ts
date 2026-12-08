@@ -3,21 +3,11 @@ import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { makeSafeTauriUnlisten } from "../lib/safeTauriUnlisten.js";
 import concreteBackground from "../assets/backgrounds/concrete.jpg";
-import chippedConcreteBase from "../assets/backgrounds/chipped-concrete-base.webp";
-import chippedConcreteRailButtons from "../assets/backgrounds/chipped-concrete-rail-buttons.webp";
-import chippedConcreteRailInfo from "../assets/backgrounds/chipped-concrete-rail-info.webp";
-import chippedConcreteRailPanel from "../assets/backgrounds/chipped-concrete-rail-panel.webp";
-import chippedConcreteRailProgram from "../assets/backgrounds/chipped-concrete-rail-program.webp";
 import concreteMossBase from "../assets/backgrounds/concrete-moss-base.webp";
 import concreteMossRailButtons from "../assets/backgrounds/concrete-moss-rail-buttons.webp";
 import concreteMossRailInfo from "../assets/backgrounds/concrete-moss-rail-info.webp";
 import concreteMossRailPanel from "../assets/backgrounds/concrete-moss-rail-panel.webp";
 import concreteMossRailProgram from "../assets/backgrounds/concrete-moss-rail-program.webp";
-import plasteredWall03Base from "../assets/backgrounds/plastered-wall-03-base.webp";
-import plasteredWall03RailButtons from "../assets/backgrounds/plastered-wall-03-rail-buttons.webp";
-import plasteredWall03RailInfo from "../assets/backgrounds/plastered-wall-03-rail-info.webp";
-import plasteredWall03RailPanel from "../assets/backgrounds/plastered-wall-03-rail-panel.webp";
-import plasteredWall03RailProgram from "../assets/backgrounds/plastered-wall-03-rail-program.webp";
 import nordicMossBase from "../assets/backgrounds/nordic-moss-base.webp";
 import nordicMossRailButtons from "../assets/backgrounds/nordic-moss-rail-buttons.webp";
 import nordicMossRailInfo from "../assets/backgrounds/nordic-moss-rail-info.webp";
@@ -38,7 +28,6 @@ import { CONCRETE_MOSS_KEY_MATERIAL, MAIN_KEY_MATERIAL_ATTRIBUTE } from "../butt
 import { NORDIC_MOSS_KEY_MATERIAL } from "../button/skins/nordicMossKeyTwin.js";
 import { ICELANDIC_LAVA_SAND_KEY_MATERIAL } from "../button/skins/icelandicLavaSandKeyTwin.js";
 import { SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL } from "../button/skins/shrublandAustralianGravelKeyTwin.js";
-import { PLASTERED_WALL_03_KEY_MATERIAL } from "../button/skins/plasteredWall03KeyTwin.js";
 import { MAIN_PAGE_BASE_OFFSET, RAIL_SLAB_BLEED_PX, rails } from "../pages/main/mainLayout.js";
 import {
   defaultMainThemeAppearance,
@@ -265,14 +254,14 @@ interface ThemePageCssUpdate {
   mainKeyMaterial?: string | null;
 }
 
-// Chipped Concrete is three stacked levels of the same rendered concrete. The window's frame is the
+// Rendered looks use three stacked levels. The window's frame is the
 // base: one frame-sized slab picture (10 px tall, long worn stretches along its edges, a broken
 // corner and a worn round one, its own shadow), transparent past its edges so the window takes the
 // slab's shape. The page sits at MAIN_PAGE_BASE_OFFSET on it, so the base reaches just past the
 // rails' shadows. Its fill turns clear, and the base picture also masks the rail slabs and header
 // Buttons so their shadows stop at the slab's edge instead of darkening what is behind the window.
 //
-// The rails are raised slabs rendered in Blender (Key Studio's Chipped Concrete, 20 px
+// The rails are raised slabs rendered in Blender (20 px
 // tall, sharp corners, broken chunks, lit like the keys), one unique picture per rail. Each record
 // keeps the picture's size and where the slab's top face landed in it (left, top, right, bottom in
 // picture px); that face is laid exactly over the rail, so the front edge, chunks and shadow reach
@@ -283,13 +272,6 @@ type RailSlabSet = Readonly<Record<string, {
   face: readonly [number, number, number, number];
 }>>;
 
-const CHIPPED_CONCRETE_RAIL_SLABS: RailSlabSet = {
-  "program-rail": { url: chippedConcreteRailProgram, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
-  "panel-rail": { url: chippedConcreteRailPanel, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
-  "buttons-rail": { url: chippedConcreteRailButtons, size: [1382, 1316], face: [30.994, 32.013, 1294.733, 1205.483] },
-  "info-rail": { url: chippedConcreteRailInfo, size: [517, 1316], face: [31.074, 32.001, 429.647, 1208.476] }
-};
-
 // Concrete Moss is the same three levels and the same slab sizes rendered in Key Studio's Concrete Moss, with the
 // chunk pieces and round bites replaced by long, gradual worn stretches along every edge.
 const CONCRETE_MOSS_RAIL_SLABS: RailSlabSet = {
@@ -297,14 +279,6 @@ const CONCRETE_MOSS_RAIL_SLABS: RailSlabSet = {
   "panel-rail": { url: concreteMossRailPanel, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
   "buttons-rail": { url: concreteMossRailButtons, size: [1382, 1316], face: [30.994, 32.013, 1294.733, 1205.483] },
   "info-rail": { url: concreteMossRailInfo, size: [517, 1316], face: [31.074, 32.001, 429.647, 1208.476] }
-};
-
-// Same rail geometry and framing as the other rendered slab looks.
-const PLASTERED_WALL_03_RAIL_SLABS: RailSlabSet = {
-  "program-rail": { url: plasteredWall03RailProgram, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
-  "panel-rail": { url: plasteredWall03RailPanel, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
-  "buttons-rail": { url: plasteredWall03RailButtons, size: [1382, 1316], face: [30.994, 32.013, 1294.733, 1205.483] },
-  "info-rail": { url: plasteredWall03RailInfo, size: [517, 1316], face: [31.074, 32.001, 429.647, 1208.476] }
 };
 
 // Nordic Moss rails are Mossy Ground, with the same rail geometry and framing as the other rendered slab looks.
@@ -357,9 +331,7 @@ function railSlabEntries(base: string, slabs: RailSlabSet): Array<readonly [stri
 }
 
 const MAIN_SLAB_LOOKS = {
-  "chipped-concrete": railSlabEntries(chippedConcreteBase, CHIPPED_CONCRETE_RAIL_SLABS),
   "concrete-moss": railSlabEntries(concreteMossBase, CONCRETE_MOSS_RAIL_SLABS),
-  "plastered-wall-03": railSlabEntries(plasteredWall03Base, PLASTERED_WALL_03_RAIL_SLABS),
   "nordic-moss": railSlabEntries(nordicMossBase, NORDIC_MOSS_RAIL_SLABS),
   "icelandic-lava-sand": railSlabEntries(icelandicLavaSandBase, ICELANDIC_LAVA_SAND_RAIL_SLABS),
   "shrubland-australian-gravel": railSlabEntries(shrublandAustralianGravelBase, SHRUBLAND_AUSTRALIAN_GRAVEL_RAIL_SLABS)
@@ -377,8 +349,8 @@ function mainRailSlabCssEntries(
   if (appearance.pageId !== "main") return [];
   const look = mainSlabLook(appearance);
   const values = look ? new Map(MAIN_SLAB_LOOKS[look]) : null;
-  // All looks set the same properties, so Chipped Concrete's list clears them when no look applies.
-  return MAIN_SLAB_LOOKS["chipped-concrete"].map(([property]) => [property, values?.get(property) ?? null] as const);
+  // All looks set the same properties, so this list clears them when no look applies.
+  return MAIN_SLAB_LOOKS["concrete-moss"].map(([property]) => [property, values?.get(property) ?? null] as const);
 }
 
 function buildThemePageCssUpdate(appearance: ThemePageAppearance): ThemePageCssUpdate {
@@ -393,12 +365,8 @@ function buildThemePageCssUpdate(appearance: ThemePageAppearance): ThemePageCssU
           ? "none"
           : mode === "concrete"
             ? `url("${concreteBackground}")`
-            : mode === "chipped-concrete"
-              ? `url("${chippedConcreteBase}")`
-              : mode === "concrete-moss"
+            : mode === "concrete-moss"
                 ? `url("${concreteMossBase}")`
-                : mode === "plastered-wall-03"
-                  ? `url("${plasteredWall03Base}")`
                 : mode === "nordic-moss"
                   ? `url("${nordicMossBase}")`
                 : mode === "icelandic-lava-sand"
@@ -415,8 +383,7 @@ function buildThemePageCssUpdate(appearance: ThemePageAppearance): ThemePageCssU
     mainWindowShadow: appearance.pageId === "main" ? mainSlabLook(appearance) === null : undefined,
     mainKeyMaterial: appearance.pageId === "main"
       ? mainSlabLook(appearance) === "concrete-moss" ? CONCRETE_MOSS_KEY_MATERIAL
-        : mainSlabLook(appearance) === "plastered-wall-03" ? PLASTERED_WALL_03_KEY_MATERIAL
-          : mainSlabLook(appearance) === "nordic-moss" ? NORDIC_MOSS_KEY_MATERIAL
+        : mainSlabLook(appearance) === "nordic-moss" ? NORDIC_MOSS_KEY_MATERIAL
             : mainSlabLook(appearance) === "icelandic-lava-sand" ? ICELANDIC_LAVA_SAND_KEY_MATERIAL
               : mainSlabLook(appearance) === "shrubland-australian-gravel" ? SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL : null
       : undefined
@@ -425,7 +392,7 @@ function buildThemePageCssUpdate(appearance: ThemePageAppearance): ThemePageCssU
 
 // The main window starts with its system frame shadow (tauri.conf.json leaves it on). Around a
 // see-through window that shadow and its 1 px frame would outline the whole rectangle, so it is
-// off while the Chipped Concrete base gives the window its own outline, and back on otherwise.
+// off while a rendered base gives the window its own outline, and back on otherwise.
 let mainWindowShadow = true;
 
 function syncMainWindowShadow(shadow: boolean | undefined): void {
@@ -507,7 +474,7 @@ export function installThemeRuntime(): () => void {
   const applyStored = () => {
     const stored = readStoredDocument();
     for (const pageId of FLOWCELL_THEME_PAGE_IDS) {
-      // With nothing saved, the Main page still gets its default look (Chipped Concrete), which needs
+      // With nothing saved, the Main page still gets its default rendered look, which needs
       // its runtime variables; the other pages' defaults are their stylesheets' own fallbacks.
       const appearance = stored.pages[pageId] ?? (pageId === "main" ? defaultThemePageAppearance("main") : null);
       if (appearance) void applyThemePageAppearance(appearance).catch((error) => {

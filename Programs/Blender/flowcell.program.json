@@ -542,7 +542,7 @@
     },
     {
       "id": "blender.boolean",
-      "version": "1.1.6",
+      "version": "1.1.7",
       "panelName": "toolset",
       "sourcePath": "Blender Git Scripts/Toolsets/boolean/flowcell.toolset.json",
       "importKind": "tool-set",

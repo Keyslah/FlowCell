@@ -119,6 +119,29 @@ def _snapshot_active_object_before_boolean(context, active):
     return {"status": "ok", "message": message}
 
 
+def _load_cutter_trash_actions():
+    actions = getattr(_load_flowcell_bridge(), "actions", None)
+    required = ("ensure_root_structure", "build_collection_parent_map", "get_target_name_for_object", "move_object_to_version_bucket")
+    if actions is None or any(not callable(getattr(actions, name, None)) for name in required):
+        raise RuntimeError("FlowCell Blender collection actions are unavailable. Reload the FlowCell add-on or restart Blender.")
+    return actions
+
+
+def _hide_cutters_in_trash(context, cutters, actions):
+    scene_root = context.scene.collection
+    roots = actions.ensure_root_structure(scene_root)
+    parent_map = actions.build_collection_parent_map(scene_root)
+    for cutter in cutters:
+        target_name = actions.get_target_name_for_object(cutter, roots, parent_map)
+        cutter.hide_set(True)
+        cutter.hide_render = True
+        actions.move_object_to_version_bucket(cutter, roots["Trash"], "t", target_name, roots["Archive"], parent_map)
+    context.view_layer.update()
+    for cutter in cutters:
+        if context.view_layer.objects.get(cutter.name) == cutter:
+            cutter.hide_set(True, view_layer=context.view_layer)
+
+
 def _set_modifier_property(modifier, name, value):
     if not hasattr(modifier, name):
         return
@@ -342,6 +365,14 @@ class OBJECT_OT_qb_run_auto(bpy.types.Operator):
             self.report({'ERROR'}, target_error)
             return {'CANCELLED'}
 
+        trash_actions = None
+        if s.qb_hide_cutter:
+            try:
+                trash_actions = _load_cutter_trash_actions()
+            except Exception as exc:
+                self.report({'ERROR'}, str(exc))
+                return {'CANCELLED'}
+
         snapshot_message = ""
         if s.qb_backup_active:
             snapshot_result = _snapshot_active_object_before_boolean(context, active)
@@ -360,9 +391,11 @@ class OBJECT_OT_qb_run_auto(bpy.types.Operator):
             return {'CANCELLED'}
 
         if s.qb_hide_cutter:
-            for cutter in cutters:
-                cutter.hide_set(True)
-                cutter.hide_render = True
+            try:
+                _hide_cutters_in_trash(context, cutters, trash_actions)
+            except Exception as exc:
+                self.report({'WARNING'}, f"Boolean was applied, but moving cutters to Trash failed: {exc}")
+                return {'FINISHED'}
 
         if s.qb_use_remesh:
             _apply_boolean_remesh(context, active, s)
@@ -446,6 +479,13 @@ def _run_boolean_operator(context):
     if target_error:
         return {"status": "error", "message": target_error}
 
+    trash_actions = None
+    if s.qb_hide_cutter:
+        try:
+            trash_actions = _load_cutter_trash_actions()
+        except Exception as exc:
+            return {"status": "error", "message": str(exc)}
+
     snapshot_message = ""
     if s.qb_backup_active:
         snapshot_result = _snapshot_active_object_before_boolean(context, active)
@@ -462,9 +502,10 @@ def _run_boolean_operator(context):
         return apply_result
 
     if s.qb_hide_cutter:
-        for cutter in cutters:
-            cutter.hide_set(True)
-            cutter.hide_render = True
+        try:
+            _hide_cutters_in_trash(context, cutters, trash_actions)
+        except Exception as exc:
+            return {"status": "error", "message": f"Boolean was applied, but moving cutters to Trash failed: {exc}"}
 
     if s.qb_use_remesh:
         _apply_boolean_remesh(context, active, s)

@@ -51,7 +51,7 @@ export const page: PageRecord = {
 };
 
 /** The main window's frame: the page plus a little room around it, so a page-shaped base slab
- * (Chipped Concrete) reaches just past the rails' shadows and still has room for its own shadow. Every rail and Button keeps the page's
+ * reaches just past the rails' shadows and still has room for its own shadow. Every rail and Button keeps the page's
  * own coordinates: the page sits centered in the frame, or at MAIN_PAGE_BASE_OFFSET under a base
  * slab (its shadows fall right and down, so the room goes there). */
 export const pageFrame: PageRecord = {

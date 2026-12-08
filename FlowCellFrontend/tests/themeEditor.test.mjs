@@ -19,12 +19,11 @@ test("switching Main looks during key loading uses the current material", async 
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS
   } }).outputText;
   const mossKeys = { material: "moss" };
-  const plasterKeys = { material: "plaster" };
   const nordicKeys = { material: "nordic-moss" };
   const lavaKeys = { material: "icelandic-lava-sand" };
   const gravelKeys = { material: "shrubland-australian-gravel" };
   let material = null;
-  let failPlaster = true;
+  let failGravel = true;
   let changed;
   let subscribed = false;
   const document = { documentElement: { getAttribute: () => material } };
@@ -48,9 +47,6 @@ test("switching Main looks during key loading uses the current material", async 
       CONCRETE_MOSS_KEY_MATERIAL: "concrete-moss", MAIN_KEY_MATERIAL_ATTRIBUTE: "data-flowcell-main-key-material",
       concreteMossKeyTwin: () => "moss"
     },
-    "./plasteredWall03KeyTwin": {
-      PLASTERED_WALL_03_KEY_MATERIAL: "plastered-wall-03", plasteredWall03KeyTwin: () => "plaster"
-    },
     "./nordicMossKeyTwin": {
       NORDIC_MOSS_KEY_MATERIAL: "nordic-moss", nordicMossKeyTwin: () => "nordic-moss"
     },
@@ -61,7 +57,6 @@ test("switching Main looks during key loading uses the current material", async 
       SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL: "shrubland-australian-gravel", shrublandAustralianGravelKeyTwin: () => "shrubland-australian-gravel"
     },
     "./concreteMossKeys": { CONCRETE_MOSS_KEYS: mossKeys },
-    "./plasteredWall03Keys": { PLASTERED_WALL_03_KEYS: plasterKeys },
     "./nordicMossKeys": { NORDIC_MOSS_KEYS: nordicKeys },
     "./icelandicLavaSandKeys": { ICELANDIC_LAVA_SAND_KEYS: lavaKeys },
     "./shrublandAustralianGravelKeys": { SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS: gravelKeys }
@@ -70,7 +65,7 @@ test("switching Main looks during key loading uses the current material", async 
   const warnings = [];
   new Function("exports", "require", "document", "MutationObserver", "console", compiled)(exports, (name) => {
     assert.ok(name in modules, `unexpected import: ${name}`);
-    if (failPlaster && name === "./plasteredWall03Keys") throw new Error("unavailable");
+    if (failGravel && name === "./shrublandAustralianGravelKeys") throw new Error("unavailable");
     return modules[name];
   }, document, Observer, { warn: (...args) => warnings.push(args) });
   assert.equal(exports.useMainKeyMaterialReady(), false, "Main is still waiting for its saved appearance");
@@ -90,22 +85,18 @@ test("switching Main looks during key loading uses the current material", async 
   material = "shrubland-australian-gravel";
   changed();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(exports.useMainKeyMaterial({ id: "button-1" })({}), "shrubland-australian-gravel");
-  material = "plastered-wall-03";
-  changed();
-  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(exports.useMainKeyMaterialReady(), true, "a failed material reveals the canonical skins");
   assert.equal(exports.useMainKeyMaterial(), undefined);
   assert.equal(warnings.length, 1);
   material = "";
   changed();
   assert.equal(exports.useMainKeyMaterialReady(), true, "Main's saved appearance uses the canonical skins");
-  failPlaster = false;
-  material = "plastered-wall-03";
+  failGravel = false;
+  material = "shrubland-australian-gravel";
   changed();
   assert.equal(exports.useMainKeyMaterialReady(), false);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(exports.useMainKeyMaterial()({}), "plaster");
+  assert.equal(exports.useMainKeyMaterial({ id: "button-1" })({}), "shrubland-australian-gravel");
   material = "concrete-moss";
   changed();
   assert.equal(exports.useMainKeyMaterial()({}), "moss");
@@ -160,9 +151,9 @@ function saveThemeHarness(overrides = {}) {
     setPreparingSave: (value) => calls.push(["preparing", value]),
     setSaveStatus: (value) => calls.push(["status", value]),
     setPending: () => assert.fail("Background saving must not lock the editor"),
-    choosePortableThemeSavePath: async () => { calls.push(["dialog"]); return "Green.json"; },
+    choosePortableThemeSavePath: async () => { calls.push(["dialog"]); return { path: "Green.json", replaceExisting: true }; },
     saveCapture: { current: async () => { calls.push(["capture"]); return { id: "green", name: "Green" }; } },
-    savePortableThemeAtPath: async (theme, path) => { calls.push(["write", theme, path]); return path; },
+    savePortableThemeAtPath: async (theme, path, replaceExisting) => { calls.push(["write", theme, path, replaceExisting]); return path; },
     updateContributionSelection: async () => calls.push(["selection"]),
     rememberTheme: (theme) => calls.push(["remember", theme]),
     warningSuffix: (warnings) => warnings.join("; "), errorMessage: String,
@@ -212,7 +203,7 @@ test("Save Theme uses the latest snapshot after the dialog and stops if its scop
   const harness = saveThemeHarness({ choosePortableThemeSavePath: () => dialog.promise });
   const saving = harness.save();
   harness.context.saveCapture.current = async () => ({ id: "updated", name: "Green" });
-  dialog.resolve("Green.json");
+  dialog.resolve({ path: "Green.json", replaceExisting: true });
   await saving;
   assert.equal(harness.calls.find(([call]) => call === "write")[1].id, "updated");
   assert.equal(harness.calls.find(([call]) => call === "remember")[1].id, "updated");
@@ -221,7 +212,7 @@ test("Save Theme uses the latest snapshot after the dialog and stops if its scop
   const changed = saveThemeHarness({ choosePortableThemeSavePath: () => changedDialog.promise });
   const cancelled = changed.save();
   changed.context.saveContext.current.revision++;
-  changedDialog.resolve("Green.json");
+  changedDialog.resolve({ path: "Green.json", replaceExisting: true });
   await cancelled;
   assert.equal(changed.calls.some(([call]) => call === "capture" || call === "write"), false);
 });
@@ -229,7 +220,7 @@ test("Save Theme uses the latest snapshot after the dialog and stops if its scop
 test("new Blender themes use the chosen filename as their library name", async () => {
   const fresh = saveThemeHarness({
     themeName: "Blender Theme",
-    choosePortableThemeSavePath: async () => "C:\\Themes\\My Light.flowtheme.json",
+    choosePortableThemeSavePath: async () => ({ path: "C:\\Themes\\My Light.flowtheme.json", replaceExisting: true }),
     saveCapture: { current: async () => ({ id: "one", name: "Blender Theme" }) }
   });
   await fresh.save();
@@ -238,7 +229,7 @@ test("new Blender themes use the chosen filename as their library name", async (
 
   const existing = saveThemeHarness({
     themeName: "My Light", activeTheme: { id: "one", name: "My Light", path: "C:\\Themes\\old.json" },
-    choosePortableThemeSavePath: async () => "C:/Themes/old.json",
+    choosePortableThemeSavePath: async () => ({ path: "C:/Themes/old.json", replaceExisting: false }),
     saveCapture: { current: async () => ({ id: "one", name: "My Light" }) }
   });
   await existing.save();
@@ -331,10 +322,11 @@ test("filename selection is lightweight and portable saving sends one native wor
   chosen = "C:/Themes/Blender/Green.json";
   assert.equal(await savePortableTheme(snapshot), chosen);
   assert.equal(calls[0].defaultFileName, "Green.json");
-  assert.deepEqual(calls[1], { command: "save_portable_theme", payload: { path: chosen, theme: snapshot, programName: "Blender" } });
+  assert.deepEqual(calls[1], { command: "save_portable_theme", payload: { path: chosen, theme: snapshot, programName: "Blender", replaceExisting: true } });
   calls.length = 0;
   assert.equal(await savePortableTheme(snapshot, chosen), chosen);
   assert.equal(calls.length, 1, "Remembered library paths keep their existing save behavior");
+  assert.equal(calls[0].payload.replaceExisting, false, "An automatic save must not authorize replacing a different identity");
   calls.length = 0;
   await exportPortableTheme(snapshot);
   assert.equal(calls[0].defaultFileName, "Green.json");
@@ -932,23 +924,23 @@ test("legacy Concrete backgrounds remain visible only when already selected", ()
   assert.deepEqual([...concrete.subarray(0, 3)], [0xff, 0xd8, 0xff]);
 });
 
-test("Chipped Concrete stacks a page-sized base slab, rendered rail slabs and the Buttons", () => {
+test("Concrete Moss stacks a page-sized base slab, rendered rail slabs and the Buttons", () => {
   const editor = read("src", "pages", "theme", "ThemeEditorPage.tsx");
   const runtime = read("src", "theme", "themeRuntime.ts");
   const railSurface = read("src", "components", "RailSurface.tsx");
   const css = read("src", "pages", "main", "mainPage.css");
-  assert.match(editor, /<option value="chipped-concrete">Chipped Concrete<\/option>/);
+  assert.doesNotMatch(editor, /<option value="(?:chipped-concrete|plastered-wall-03)">/);
   // The page itself is the base level: one page-sized slab picture, see-through past its edges.
-  assert.match(runtime, /import chippedConcreteBase from "\.\.\/assets\/backgrounds\/chipped-concrete-base\.webp";/);
-  assert.match(runtime, /\bmode === "chipped-concrete"\s*\?\s*`url\("\$\{chippedConcreteBase\}"\)`/);
+  assert.match(runtime, /import concreteMossBase from "\.\.\/assets\/backgrounds\/concrete-moss-base\.webp";/);
+  assert.match(runtime, /\bmode === "concrete-moss"\s*\?\s*`url\("\$\{concreteMossBase\}"\)`/);
   assert.match(runtime, /\["--flowcell-main-background-fill", "transparent"\]/);
   assert.match(runtime, /\["--flowcell-main-base-mask", `url\("\$\{base\}"\)`\]/);
-  assert.match(runtime, /"chipped-concrete": railSlabEntries\(chippedConcreteBase, CHIPPED_CONCRETE_RAIL_SLABS\)/);
-  assert.match(css, /background-color: var\(--flowcell-main-background-fill, var\(--flowcell-main-background-color, #887F73\)\);/);
-  // Chipped Concrete is the default Main look: "Default" resolves to it, and the Main page gets it with nothing saved.
+  assert.match(runtime, /"concrete-moss": railSlabEntries\(concreteMossBase, CONCRETE_MOSS_RAIL_SLABS\)/);
+  assert.match(css, /background-color: var\(--flowcell-main-background-fill, var\(--flowcell-main-background-color, #2E2A09\)\);/);
+  // Concrete Moss is the default Main look: "Default" resolves to it, and the Main page gets it with nothing saved.
   assert.match(runtime, /const mode = renderedMainTheme\(appearance\)\?\.backgroundImageMode/);
   assert.match(runtime, /stored\.pages\[pageId\] \?\? \(pageId === "main" \? defaultThemePageAppearance\("main"\) : null\)/);
-  assert.match(read("src", "pages", "main", "MainPage.tsx"), /import mainBackground from "\.\.\/\.\.\/assets\/backgrounds\/chipped-concrete-base\.webp";/);
+  assert.match(read("src", "pages", "main", "MainPage.tsx"), /import mainBackground from "\.\.\/\.\.\/assets\/backgrounds\/concrete-moss-base\.webp";/);
   // Rail and header Button shadows stop at the base's edge, and the main window drops its frame shadow.
   assert.match(css, /\.main-page__button-group--placement-layer \{[^}]*mask-image: var\(--flowcell-main-base-mask, none\);/);
   assert.match(railSurface, /maskImage: "var\(--flowcell-main-base-mask, none\)"/);
@@ -956,7 +948,7 @@ test("Chipped Concrete stacks a page-sized base slab, rendered rail slabs and th
   assert.match(railSurface, /maskPosition: `\$\{-\(MAIN_PAGE_BASE_OFFSET\.left \+ slabLeft\)\}px \$\{-\(MAIN_PAGE_BASE_OFFSET\.top \+ slabTop\)\}px`/);
   assert.match(runtime, /mainWindowShadow: appearance\.pageId === "main" \? mainSlabLook\(appearance\) === null : undefined/);
   assert.match(runtime, /if \(current\.label !== "main"\) return;/);
-  const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "chipped-concrete-base.webp"));
+  const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "concrete-moss-base.webp"));
   assert.equal(base.subarray(0, 4).toString("latin1"), "RIFF");
   assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
   assert.equal(existsSync(path.join(root, "src", "assets", "backgrounds", "chipped-concrete.jpg")), false);
@@ -984,8 +976,8 @@ test("Chipped Concrete stacks a page-sized base slab, rendered rail slabs and th
   assert.match(runtime, /\["--flowcell-main-rail-backdrop-filter", "none"\]/);
   assert.match(runtime, /`--flowcell-main-rail-\$\{cssRailId\}-slab`/);
   for (const railId of ["program", "panel", "buttons", "info"]) {
-    assert.match(runtime, new RegExp(`"${railId}-rail": \\{ url: chippedConcreteRail`));
-    const slab = readFileSync(path.join(root, "src", "assets", "backgrounds", `chipped-concrete-rail-${railId}.webp`));
+    assert.match(runtime, new RegExp(`"${railId}-rail": \\{ url: concreteMossRail`));
+    const slab = readFileSync(path.join(root, "src", "assets", "backgrounds", `concrete-moss-rail-${railId}.webp`));
     assert.equal(slab.subarray(0, 4).toString("latin1"), "RIFF");
     assert.equal(slab.subarray(8, 12).toString("latin1"), "WEBP");
   }
@@ -1010,7 +1002,6 @@ test("Concrete Moss is its own Main look: moss slabs, and Main alone draws its k
   assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
   // Only the Main look sets the key material, and it is cleared for every other look.
   assert.match(runtime, /mainKeyMaterial: appearance\.pageId === "main"\s*\? mainSlabLook\(appearance\) === "concrete-moss" \? CONCRETE_MOSS_KEY_MATERIAL/);
-  assert.match(runtime, /mainSlabLook\(appearance\) === "plastered-wall-03" \? PLASTERED_WALL_03_KEY_MATERIAL\s*:/);
   assert.match(runtime, /mainSlabLook\(appearance\) === "nordic-moss" \? NORDIC_MOSS_KEY_MATERIAL\s*:/);
   assert.match(runtime, /mainSlabLook\(appearance\) === "icelandic-lava-sand" \? ICELANDIC_LAVA_SAND_KEY_MATERIAL\s*:/);
   assert.match(runtime, /mainSlabLook\(appearance\) === "shrubland-australian-gravel" \? SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL : null/);

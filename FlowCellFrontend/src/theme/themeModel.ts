@@ -401,10 +401,9 @@ function placementProgramPanel(
 }
 
 export function defaultMainThemeAppearance(): MainThemeAppearance {
-  // Chipped Concrete is the default Main look (it replaced the original green page).
   return {
-    backgroundColor: "#887F73",
-    backgroundImageMode: "chipped-concrete",
+    backgroundColor: "#2E2A09",
+    backgroundImageMode: "concrete-moss",
     backgroundImagePath: null,
     rails: Object.fromEntries(
       rails.map((rail) => [
