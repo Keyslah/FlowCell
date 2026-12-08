@@ -1160,10 +1160,11 @@ export default function ThemeEditorPage({
       setPreparingSave(true);
       setSaveStatus(`Saving ${themeName}… You can keep working.`);
       const theme = await saveCapture.current!();
-      // Program themes have no separate naming control: the filename the user
-      // chooses is the name they expect to see in the theme library.
+      // A new filename is also the name shown in the theme library.
       const reusedPath = existingPath?.replaceAll("\\", "/").toLowerCase() === chosenPath.replaceAll("\\", "/").toLowerCase();
-      if (target.kind === "program" && !reusedPath) {
+      // Saving under a different name creates a distinct theme identity.
+      if (existingPath && !reusedPath) theme.id = `theme-${globalThis.crypto.randomUUID()}`;
+      if (!reusedPath) {
         const name = chosenPath.split(/[\\/]/).pop()?.replace(/\.(?:(?:flowtheme|flowcell-theme-pack)\.)?json$/i, "").trim();
         if (name) theme.name = name;
       }

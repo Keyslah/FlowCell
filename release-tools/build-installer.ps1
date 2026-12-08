@@ -38,8 +38,10 @@ foreach ($programDir in $programDirs) {
 & (Join-Path $PSScriptRoot 'prepare-installer.ps1') -AutoHotkeyExe $AutoHotkeyExe -AutoHotkeyLicenseFile $AutoHotkeyLicenseFile
 Push-Location (Join-Path $repo 'FlowCellFrontend')
 try { & npm.cmd run tauri build -- --config src-tauri/tauri.installer.conf.json; if($LASTEXITCODE -ne 0){throw "Tauri installer build failed: $LASTEXITCODE"} } finally {Pop-Location}
-$installers=@(Get-ChildItem -LiteralPath (Join-Path $repo 'FlowCellFrontend/src-tauri/target/release/bundle/nsis') -Filter '*-setup.exe' -File)
-if($installers.Count -ne 1){throw "Expected exactly one installer; found $($installers.Count)"}
+$version=(Get-Content -LiteralPath (Join-Path $repo 'FlowCellFrontend/src-tauri/tauri.conf.json') -Raw | ConvertFrom-Json).version
+if ($version -notmatch '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$') { throw 'Invalid installer version in tauri.conf.json.' }
+$installers=@(Get-ChildItem -LiteralPath (Join-Path $repo 'FlowCellFrontend/src-tauri/target/release/bundle/nsis') -Filter "FlowCell_${version}_*-setup.exe" -File)
+if($installers.Count -ne 1){throw "Expected exactly one FlowCell $version installer; found $($installers.Count)"}
 [IO.Directory]::CreateDirectory($output)|Out-Null
 $zip=Join-Path $output 'Windows FlowCell installer.zip'
 if(Test-Path -LiteralPath $zip){Add-Type -AssemblyName Microsoft.VisualBasic;[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($zip,'OnlyErrorDialogs','SendToRecycleBin')}

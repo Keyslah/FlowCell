@@ -168,6 +168,49 @@ try {
     Assert ($stagedPooled.theme.buttons[0].skin.base -ceq 'shared skin' -and $stagedPooled.theme.buttons[1].skin.base -ceq 'shared skin') 'shared skin references are restored'
     Assert ($stagedPooled.assets[0].base64 -ceq $encodedPicture) 'pooled asset data is restored and verified'
     Assert ((Get-FileHash -LiteralPath $pooledSource).Hash -eq $pooledHash) 'local compact theme is not modified'
+    # Saving over a legacy package preserves its directory but writes a modern
+    # portable archive, including embedded images, at the original manifest path.
+    $nestedLibrary = Join-Path $fixtureRoot 'nested-portable-themes'
+    $nestedSource = Join-Path $nestedLibrary 'Green/Green.flowcell-theme-pack.json'
+    Put $nestedSource $pooledJson
+    Put (Join-Path $nestedLibrary 'Green/old-image.png') 'obsolete legacy image'
+    Put (Join-Path $nestedLibrary 'assets/materialized.png') 'locally materialized image'
+    $nestedHash = (Get-FileHash -LiteralPath $nestedSource).Hash
+    $nestedStage = Join-Path $fixtureRoot 'nested-portable-stage'
+    $nestedResult = Copy-BlenderThemePackages -SourceLibrary $nestedLibrary -Destination $nestedStage
+    $nestedOutput = Join-Path $nestedStage 'Green/Green.flowcell-theme-pack.json'
+    $nestedTheme = Get-Content -LiteralPath $nestedOutput -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert ($nestedResult.PackageCount -eq 1 -and $nestedResult.AssetCount -eq 1) 'a portable archive inside a legacy theme folder is packaged'
+    Assert ($nestedTheme.version -eq 1 -and $nestedTheme.theme.buttons[0].skin.base -ceq 'shared skin' -and
+      $nestedTheme.assets[0].base64 -ceq $encodedPicture) 'nested compact archive retains appearance and embedded image after expansion'
+    Assert ((Get-FileHash -LiteralPath $nestedSource).Hash -eq $nestedHash) 'nested source archive remains unchanged'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $nestedStage 'Green/old-image.png'))) 'unused legacy images are not substituted for embedded assets'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $nestedStage 'assets/materialized.png'))) 'shared materialized assets are not mistaken for a theme package'
+    Put (Join-Path $nestedLibrary 'Collection/Subfolder/Other.json') $pooledJson
+    $mixedLegacy = New-TestTheme $nestedLibrary 'Mixed'
+    Put (Join-Path $nestedLibrary 'Mixed/Subfolder/Portable.flowtheme.json') $pooledJson
+    $deepStage = Join-Path $fixtureRoot 'deep-portable-stage'
+    $deepResult = Copy-BlenderThemePackages -SourceLibrary $nestedLibrary -Destination $deepStage
+    Assert ($deepResult.PackageCount -eq 4 -and $deepResult.AssetCount -eq 5) 'deep portable archives and a legacy package in the same library are all included'
+    Assert (Test-Path -LiteralPath (Join-Path $deepStage 'Collection/Subfolder/Other.json')) 'portable archive with an ordinary json name keeps its nested path'
+    Assert (Test-Path -LiteralPath (Join-Path $deepStage 'Mixed/Mixed.flowcell-theme-pack.json')) 'legacy theme is not omitted when another portable theme is nested in its folder'
+    Assert (Test-Path -LiteralPath (Join-Path $deepStage 'Mixed/Subfolder/Portable.flowtheme.json')) 'portable archive retains its nested flowtheme path'
+    $mixedData = Get-Content -LiteralPath $mixedLegacy -Raw -Encoding UTF8 | ConvertFrom-Json
+    $mixedData.assets.theme_image_path = 'Subfolder/Portable.flowtheme.json'
+    Put-Json $mixedLegacy $mixedData
+    $collisionStage = Join-Path $fixtureRoot 'collision-stage'
+    Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $nestedLibrary -Destination $collisionStage } 'legacy asset cannot overwrite a nested portable archive' 'collide in staging'
+    Assert (-not (Test-Path -LiteralPath $collisionStage)) 'a destination collision is rejected before staging'
+    $classicLibrary = Join-Path $fixtureRoot 'classic-sidecar-themes'
+    Put-Json (Join-Path $classicLibrary 'Group/Classic.flowtheme.json') @{ kind='FlowCellTheme'; version=2; target=@{kind='program'; programName='Blender'}; buttons=@() }
+    Put (Join-Path $classicLibrary 'Group/Classic.flowtheme.assets/image.png') 'not portable'
+    $classicStage = Join-Path $fixtureRoot 'classic-sidecar-stage'
+    Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $classicLibrary -Destination $classicStage } 'classic theme with external images fails rather than shipping broken paths' 'save it as a portable theme'
+    Assert (-not (Test-Path -LiteralPath $classicStage)) 'classic sidecar error occurs before staging'
+    Put $nestedSource ($pooledJson.Replace($portableHash, ('0' * 64)))
+    $badNestedStage = Join-Path $fixtureRoot 'invalid-nested-portable-stage'
+    Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $nestedLibrary -Destination $badNestedStage } 'corrupt nested portable image fails validation' 'checksum differs'
+    Assert (-not (Test-Path -LiteralPath $badNestedStage)) 'invalid nested archive is rejected before staging'
     Put $pooledSource ($pooledJson.Replace('["theme","buttons","1","skin","base"]', '["theme","buttons","0","skin","base"]'))
     Assert-Rejected { Copy-BlenderThemePackages -SourceLibrary $pooledLibrary -Destination (Join-Path $fixtureRoot 'pooled-invalid-stage') } 'duplicate pool references are rejected before staging'
     Put $pooledSource ($pooledJson.Replace('["theme","buttons","1","skin","base"]', '["theme","buttons","9","skin","base"]'))

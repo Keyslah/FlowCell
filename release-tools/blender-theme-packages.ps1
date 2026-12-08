@@ -276,9 +276,59 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
   $assetCount = 0
   $flatThemes = New-Object System.Collections.Generic.List[object]
   $appearanceProvenance = @{ Context = $null }
+  $directories = @(Get-ChildItem -LiteralPath $sourceRoot -Directory -Force | Where-Object {
+    -not $_.Name.StartsWith('.') -and ($_.Attributes -band [System.IO.FileAttributes]::Hidden) -eq 0
+  } | Sort-Object Name)
+  $unifiedFiles = New-Object System.Collections.Generic.List[object]
   foreach ($file in @(Get-ChildItem -LiteralPath $sourceRoot -File -Force | Where-Object {
     -not $_.Name.StartsWith('.') -and $_.Name.EndsWith('.json', [StringComparison]::OrdinalIgnoreCase)
   })) {
+    $unifiedFiles.Add([pscustomobject]@{ File = $file; Directory = '' }) | Out-Null
+  }
+  # Save Theme accepts subfolders and any .json name. Find modern archives at
+  # their actual saved paths and apply the same validation as root archives.
+  $unifiedFolders = @{}
+  $legacyFolders = @{}
+  foreach ($directory in $directories) {
+    if ($directory.Name -ieq 'assets' -or $directory.Name.EndsWith('.assets', [StringComparison]::OrdinalIgnoreCase)) { continue }
+    $pending = New-Object System.Collections.Generic.Stack[object]
+    $pending.Push($directory)
+    while ($pending.Count -gt 0) {
+      $folder = $pending.Pop()
+      Assert-NoReparsePathComponents $sourceRoot $folder.FullName 'Blender theme package'
+      foreach ($item in @(Get-ChildItem -LiteralPath $folder.FullName -Force)) {
+        if ($item.Name.StartsWith('.') -or ($item.Attributes -band [System.IO.FileAttributes]::Hidden) -ne 0) { continue }
+        Assert-NoReparsePathComponents $sourceRoot $item.FullName 'Blender theme package entry'
+        if ($item.PSIsContainer) {
+          if ($item.Name -ine 'assets' -and -not $item.Name.EndsWith('.assets', [StringComparison]::OrdinalIgnoreCase)) { $pending.Push($item) }
+          continue
+        }
+        if (-not $item.Name.EndsWith('.json', [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $explicit = $item.Name.EndsWith('.flowtheme.json', [StringComparison]::OrdinalIgnoreCase) -or
+          $item.Name.EndsWith('.flowcell-theme-pack.json', [StringComparison]::OrdinalIgnoreCase)
+        if ($item.Length -gt 256MB) {
+          if ($explicit) { Stop-Package "Theme archive exceeds 256 MiB: $($item.FullName)" }
+          continue
+        }
+        try { $candidate = Get-Content -LiteralPath $item.FullName -Raw -Encoding UTF8 | ConvertFrom-Json }
+        catch {
+          if ($explicit) { Stop-Package "Invalid Blender theme manifest: $($item.FullName)" }
+          continue
+        }
+        if ($candidate -isnot [pscustomobject]) { continue }
+        if ($candidate.PSObject.Properties['kind'] -and $candidate.kind -in @('FlowCellPortableTheme', 'FlowCellTheme')) {
+          $relativeDirectory = $folder.FullName.Substring($sourceRoot.Length).TrimStart('\', '/')
+          $unifiedFiles.Add([pscustomobject]@{ File = $item; Directory = $relativeDirectory }) | Out-Null
+          $unifiedFolders[$directory.Name] = $true
+        } elseif ($candidate.PSObject.Properties['format'] -and $candidate.format -eq 'flowcell-tool-package/blender-theme/v1') {
+          if ($folder.FullName -ine $directory.FullName) { Stop-Package "Nested legacy Blender theme is unsupported: $($item.FullName)" }
+          $legacyFolders[$directory.Name] = $true
+        }
+      }
+    }
+  }
+  foreach ($entry in $unifiedFiles) {
+    $file = $entry.File
     Assert-NoReparsePathComponents $sourceRoot $file.FullName 'Unified Blender theme'
     $explicitTheme = $file.Name.EndsWith('.flowtheme.json', [StringComparison]::OrdinalIgnoreCase) -or
       $file.Name.EndsWith('.flowcell-theme-pack.json', [StringComparison]::OrdinalIgnoreCase)
@@ -299,6 +349,20 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
         ($theme.kind -eq 'FlowCellTheme' -and $theme.version -notin @(1, 2)) -or
         -not $theme.PSObject.Properties['target'] -or $theme.target.kind -ne 'program' -or $theme.target.programName -ine 'Blender') {
       Stop-Package "Unsupported format or wrong target in unified Blender theme: $($file.FullName)"
+    }
+    if ($theme.kind -eq 'FlowCellTheme') {
+      $sidecar = Join-Path $file.DirectoryName ([IO.Path]::GetFileNameWithoutExtension($file.Name) + '.assets')
+      $pageAssets = Get-BlenderThemeProperty (Get-BlenderThemeProperty $theme 'page') 'assets'
+      $customAsset = $false
+      if ($pageAssets -is [pscustomobject]) {
+        foreach ($asset in $pageAssets.PSObject.Properties) {
+          if ((Get-BlenderThemeProperty $asset.Value 'mode') -eq 'custom' -and
+              -not [string]::IsNullOrWhiteSpace([string](Get-BlenderThemeProperty $asset.Value 'path'))) { $customAsset = $true }
+        }
+      }
+      if ((Test-Path -LiteralPath $sidecar) -or $customAsset) {
+        Stop-Package "Classic Blender theme uses external image assets; save it as a portable theme before release: $($file.FullName)"
+      }
     }
     if ($theme.kind -eq 'FlowCellPortableTheme') {
       if (-not $theme.PSObject.Properties['theme'] -or $theme.theme.target.kind -ne 'program' -or $theme.theme.target.programName -ine 'Blender') {
@@ -327,14 +391,16 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
       }
       $assetCount += $assetPaths.Count
     }
-    $flatThemes.Add([pscustomobject]@{ File = $file; Expanded = $(if ($wasCompact) { $theme } else { $null }) }) | Out-Null
+    $flatThemes.Add([pscustomobject]@{ File = $file; Directory = $entry.Directory; Expanded = $(if ($wasCompact) { $theme } else { $null }) }) | Out-Null
   }
-  $directories = @(Get-ChildItem -LiteralPath $sourceRoot -Directory -Force | Where-Object {
-    -not $_.Name.StartsWith('.') -and ($_.Attributes -band [System.IO.FileAttributes]::Hidden) -eq 0
-  } | Sort-Object Name)
   foreach ($directory in $directories) {
+    if ($directory.Name.EndsWith('.assets', [StringComparison]::OrdinalIgnoreCase)) { continue }
+    if ($unifiedFolders.ContainsKey($directory.Name) -and -not $legacyFolders.ContainsKey($directory.Name)) { continue }
     Assert-NoReparsePathComponents $sourceRoot $directory.FullName 'Blender theme package'
     $manifests = @(Get-ChildItem -LiteralPath $directory.FullName -File -Force -Filter '*.flowcell-theme-pack.json')
+    # Materializing portable images also creates a shared assets directory at
+    # the library root. It is not a legacy theme package.
+    if ($directory.Name -ieq 'assets' -and $manifests.Count -eq 0) { continue }
     if ($manifests.Count -ne 1) {
       Stop-Package "Blender theme package must contain exactly one theme manifest: $($directory.FullName)"
     }
@@ -401,10 +467,24 @@ function Copy-BlenderThemePackages([string]$SourceLibrary, [string]$Destination)
   }
 
   # Validate the complete library before writing anything to staging.
+  $destinations = @{}
+  foreach ($entry in $flatThemes) {
+    $relative = if ($entry.Directory) { Join-Path $entry.Directory $entry.File.Name } else { $entry.File.Name }
+    $destinations[$relative.Replace('\', '/')] = $true
+  }
+  foreach ($package in $packages) {
+    foreach ($relative in @($package.ManifestName) + @($package.Assets.Keys)) {
+      $path = (Join-Path $package.Name $relative).Replace('\', '/')
+      if ($destinations.ContainsKey($path)) { Stop-Package "Blender theme files collide in staging: $path" }
+      $destinations[$path] = $true
+    }
+  }
   if ($flatThemes.Count -gt 0) {
     New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
     foreach ($entry in $flatThemes) {
-      $target = Join-Path $destinationRoot $entry.File.Name
+      $targetDirectory = if ($entry.Directory) { Join-Path $destinationRoot $entry.Directory } else { $destinationRoot }
+      New-Item -ItemType Directory -Path $targetDirectory -Force | Out-Null
+      $target = Join-Path $targetDirectory $entry.File.Name
       if ($entry.Expanded) {
         [IO.File]::WriteAllText($target, ($entry.Expanded | ConvertTo-Json -Depth 100 -Compress), (New-Object Text.UTF8Encoding($false)))
       } else { Copy-Item -LiteralPath $entry.File.FullName -Destination $target }

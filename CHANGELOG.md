@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.22
+
+- Keep Main-page rendered themes consistent for imported program Buttons, including packed Chipped Concrete key variants.
+- Open the local theme library by default, keep supplied themes separate, and let Save Theme choose a name and destination.
+- Include portable Blender themes saved inside existing theme folders in program ZIPs.
+- Retry Pop and Fan window position saves after concurrent Button-state changes.
+
 ## 0.1.13
 
 - Open the Main Page Add picker directly in the selected Program's Git Scripts folder.

@@ -492,10 +492,163 @@ fn library_theme_name<'a>(theme: &'a Value, path: &'a Path, program: Option<&str
     theme_display_name(saved_name.unwrap_or(filename))
 }
 
+fn collect_library_themes(root: &Path, selected: Option<&str>, supplied: bool) -> Result<Vec<Value>, String> {
+    let mut result = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        reject_link(&folder)?;
+        for entry in fs::read_dir(&folder).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            if entry.file_name().to_string_lossy().starts_with('.') { continue; }
+            let path = entry.path(); reject_link(&path)?;
+            if path.is_dir() { pending.push(path); continue; }
+            let Ok(theme) = read_json(&path) else { continue; };
+            if validate_theme_target(&theme, selected).is_err() { continue; }
+            let name = library_theme_name(&theme, &path, selected, supplied);
+            result.push(json!({ "name": name, "path": path.display().to_string(), "supplied": supplied,
+                "format": theme.get("kind").or_else(|| theme.get("format")), "target": theme.get("target"),
+                "preview": theme.get("preview"), "dependencies": theme.get("dependencies") }));
+        }
+    }
+    Ok(result)
+}
+
+// Publish only into an absent path. A local save can race with theme seeding,
+// so a check followed by an ordinary replacing rename is not sufficient.
+#[cfg(windows)]
+fn publish_seed_without_overwrite(source: &Path, destination: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+    let source_wide: Vec<_> = source.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let destination_wide: Vec<_> = destination.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    if unsafe { MoveFileExW(source_wide.as_ptr(), destination_wide.as_ptr(), 0) } == 0 {
+        return Err(io_error("Cannot publish local theme", destination, std::io::Error::last_os_error()));
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn publish_seed_without_overwrite(_source: &Path, _destination: &Path) -> Result<(), String> {
+    Err("Seeding supplied themes requires Windows atomic file operations.".into())
+}
+
+fn seed_package_files(folder: &Path, theme_path: &Path, selected: Option<&str>) -> Result<Vec<PathBuf>, String> {
+    let mut all = Vec::new();
+    walk_files(folder, &mut all)?;
+    Ok(all.into_iter().filter(|file| {
+        // A shared folder may contain multiple themes. Copy just this theme's
+        // manifest, while retaining the sibling files needed for its assets.
+        file == theme_path || !read_json(file).ok().is_some_and(|value| validate_theme_target(&value, selected).is_ok())
+    }).collect())
+}
+
+// Seed each supplied theme only once. Local edits and deliberate deletions stay
+// local; supplied packages (including sibling images) are never modified.
+fn seed_supplied_themes(local: &Path, supplied: &Path, selected: Option<&str>) -> Result<(), String> {
+    let _guard = MIGRATION_LOCK.get_or_init(|| Mutex::new(())).lock().map_err(|_| "Theme library lock is poisoned.")?;
+    let supplied_entries = collect_library_themes(supplied, selected, true)?;
+    if supplied_entries.is_empty() { return Ok(()); }
+    let mut names: std::collections::HashSet<String> = collect_library_themes(local, selected, false)?.iter()
+        .filter_map(|entry| entry.get("name").and_then(Value::as_str).map(str::to_lowercase)).collect();
+    let journal = safe_theme_path(local, ".supplied-seed-v1", false)?;
+    fs::create_dir_all(&journal).map_err(|error| io_error("Cannot create theme seed journal", &journal, error))?;
+    reject_link(&journal)?;
+    let staging_root = safe_theme_path(local, ".supplied-seed-staging", false)?;
+    fs::create_dir_all(&staging_root).map_err(|error| io_error("Cannot create theme staging root", &staging_root, error))?;
+    reject_link(&staging_root)?;
+    for entry in supplied_entries {
+        let name = entry["name"].as_str().ok_or("Supplied theme has no name.")?.to_lowercase();
+        let source = PathBuf::from(entry["path"].as_str().ok_or("Supplied theme has no path.")?);
+        let relative = source.strip_prefix(supplied).map_err(|error| error.to_string())?;
+        let identity = format!("{:x}", Sha256::digest(relative.to_string_lossy().replace('\\', "/").to_lowercase().as_bytes()));
+        let marker = journal.join(format!("{identity}.json"));
+        if marker.exists() { reject_link(&marker)?; continue; }
+        if !names.contains(&name) {
+            let parts: Vec<_> = relative.components().collect();
+            let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+            let staging = staging_root.join(format!("{}-{timestamp}-{}", std::process::id(), &identity[..12]));
+            fs::create_dir(&staging).map_err(|error| io_error("Cannot create theme staging folder", &staging, error))?;
+            let staged = staging.join("theme");
+            let result = (|| {
+                let source_folder = source.parent().ok_or("Supplied theme has no folder.")?;
+                let asset_name = source.file_stem().map(|stem| format!("{}.assets", stem.to_string_lossy()));
+                let adjacent_assets = asset_name.as_ref().map(|name| source_folder.join(name)).filter(|path| path.is_dir());
+                let packaged = parts.len() > 1 || adjacent_assets.is_some();
+                let relative_name = relative.to_string_lossy().into_owned();
+                let destination_name = if parts.len() > 1 {
+                    source_folder.file_name().ok_or("Supplied theme folder has no name.")?.to_string_lossy().into_owned()
+                } else if packaged {
+                    format!("{}-theme", relative_name.strip_suffix(".json").unwrap_or(&relative_name))
+                } else { relative_name };
+                if parts.len() > 1 {
+                    fs::create_dir(&staged).map_err(|error| io_error("Cannot stage theme", &staged, error))?;
+                    for file in seed_package_files(source_folder, &source, selected)? {
+                        let target = staged.join(file.strip_prefix(source_folder).map_err(|error| error.to_string())?);
+                        if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+                        fs::copy(&file, &target).map_err(|error| io_error("Cannot stage supplied theme", &file, error))?;
+                        if fs::read(&file).map_err(|error| error.to_string())? != fs::read(&target).map_err(|error| error.to_string())? {
+                            return Err(format!("Supplied theme copy does not match {}", file.display()));
+                        }
+                    }
+                } else if let Some(assets) = &adjacent_assets {
+                    fs::create_dir(&staged).map_err(|error| io_error("Cannot stage theme", &staged, error))?;
+                    let staged_assets = staged.join(asset_name.as_ref().unwrap());
+                    copy_tree(assets, &staged_assets)?;
+                    verify_copy(assets, &staged_assets, &[])?;
+                } else {
+                    fs::copy(&source, &staged).map_err(|error| io_error("Cannot stage supplied theme", &source, error))?;
+                    verify_copy(&source, &staged, &[])?;
+                }
+                let primary = safe_theme_path(local, &destination_name, false)?;
+                let alternate_name = if packaged { format!("{destination_name}-{}", &identity[..12]) }
+                    else { format!("{}-{}.json", destination_name.strip_suffix(".json").unwrap_or(&destination_name), &identity[..12]) };
+                let alternate = safe_theme_path(local, &alternate_name, false)?;
+                for destination in [&primary, &alternate] {
+                    if let Some(assets) = adjacent_assets.as_ref().filter(|_| parts.len() == 1) {
+                        let mut theme = read_json(&source)?;
+                        let asset_destination = destination.join(asset_name.as_ref().unwrap()).display().to_string();
+                        remap_value(&mut theme, &[
+                            ThemePathMapping { from: assets.display().to_string(), to: asset_destination.clone() },
+                            ThemePathMapping { from: asset_name.as_ref().unwrap().clone(), to: asset_destination },
+                        ]);
+                        fs::write(staged.join(source.file_name().ok_or("Supplied theme has no filename.")?),
+                            serde_json::to_vec_pretty(&theme).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
+                    }
+                    if publish_seed_without_overwrite(&staged, destination).is_ok() { return Ok(()); }
+                    // A concurrent save may have published this theme while we
+                    // staged it. Preserve it and do not create a duplicate.
+                    let now = collect_library_themes(local, selected, false)?;
+                    if now.iter().any(|entry| entry.get("name").and_then(Value::as_str).is_some_and(|value| value.eq_ignore_ascii_case(&name))) {
+                        return Ok(());
+                    }
+                    if !destination.exists() { return Err(format!("Could not publish local theme: {}", destination.display())); }
+                }
+                Err(format!("Local theme destinations already exist for {}", source.display()))
+            })();
+            // This directory was created exclusively for this attempt. Any
+            // interrupted previous attempts remain hidden for recovery.
+            let cleanup = fs::remove_dir_all(&staging).map_err(|error| io_error("Cannot remove temporary theme staging folder", &staging, error));
+            result?;
+            cleanup?;
+            names.insert(name);
+        }
+        match fs::OpenOptions::new().write(true).create_new(true).open(&marker) {
+            Ok(mut marker_file) => {
+                use std::io::Write;
+                marker_file.write_all(b"{}\n").map_err(|error| io_error("Cannot record supplied theme", &marker, error))?;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => reject_link(&marker)?,
+            Err(error) => return Err(io_error("Cannot record supplied theme", &marker, error)),
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn list_flowcell_themes(program_name: Option<String>) -> Result<Vec<Value>, String> {
     let selected = program_name.as_deref().filter(|name| !name.trim().is_empty());
-    let mut roots = vec![(resolve_theme_directory(selected)?, false)];
+    let local = resolve_theme_directory(selected)?;
+    let mut roots = Vec::new();
     if let Some(program) = selected {
         let program = require_registered_program_name(program)?;
         let root = resolve_program_directory(&program)?;
@@ -511,25 +664,9 @@ pub(crate) fn list_flowcell_themes(program_name: Option<String>) -> Result<Vec<V
         let supplied = repo.join("FlowCellFrontend").join("public").join("themes").join("main");
         if supplied.is_dir() { roots.push((supplied, true)); }
     }
-    let mut result = Vec::new();
-    for (root, supplied) in roots {
-        let mut pending = vec![root];
-        while let Some(folder) = pending.pop() {
-            reject_link(&folder)?;
-            for entry in fs::read_dir(&folder).map_err(|error| error.to_string())? {
-                let entry = entry.map_err(|error| error.to_string())?;
-                if entry.file_name().to_string_lossy().starts_with('.') { continue; }
-                let path = entry.path(); reject_link(&path)?;
-                if path.is_dir() { pending.push(path); continue; }
-                let Ok(theme) = read_json(&path) else { continue; };
-                if validate_theme_target(&theme, selected).is_err() { continue; }
-                let name = library_theme_name(&theme, &path, selected, supplied);
-                result.push(json!({ "name": name, "path": path.display().to_string(), "supplied": supplied,
-                    "format": theme.get("kind").or_else(|| theme.get("format")), "target": theme.get("target"),
-                    "preview": theme.get("preview"), "dependencies": theme.get("dependencies") }));
-            }
-        }
-    }
+    for (root, _) in &roots { seed_supplied_themes(&local, root, selected)?; }
+    let mut result = collect_library_themes(&local, selected, false)?;
+    for (root, supplied) in roots { result.extend(collect_library_themes(&root, selected, supplied)?); }
     result.sort_by_key(|entry| entry.get("name").and_then(Value::as_str).unwrap_or_default().to_ascii_lowercase());
     Ok(result)
 }
@@ -567,6 +704,83 @@ mod tests {
     fn put(path: &Path, value: &Value) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn supplied_themes_seed_local_once_without_overwriting_personal_themes() {
+        let root = fixture("supplied-seed");
+        let local = root.join("local"); let supplied = root.join("supplied");
+        fs::create_dir_all(&local).unwrap(); fs::create_dir_all(&supplied).unwrap();
+        let green = |value| json!({"format":"flowcell-tool-package/blender-theme/v1","name":"Green","values":{"tabs_hex":value}});
+        put(&local.join("Green/Green.flowcell-theme-pack.json"), &green("#123456"));
+        put(&supplied.join("Green/Green.flowcell-theme-pack.json"), &green("#999999"));
+        put(&supplied.join("Jaguar/Jaguar.flowcell-theme-pack.json"),
+            &json!({"format":"flowcell-tool-package/blender-theme/v1","name":"Jaguar"}));
+        fs::write(supplied.join("Jaguar/picture.png"), b"image").unwrap();
+        seed_supplied_themes(&local, &supplied, Some("Blender")).unwrap();
+        assert_eq!(read_json(&local.join("Green/Green.flowcell-theme-pack.json")).unwrap(), green("#123456"));
+        assert_eq!(fs::read(local.join("Jaguar/picture.png")).unwrap(), b"image");
+        fs::remove_dir_all(local.join("Jaguar")).unwrap(); // disposable test fixture
+        seed_supplied_themes(&local, &supplied, Some("Blender")).unwrap();
+        assert!(!local.join("Jaguar").exists(), "opening the library must not restore a deleted personal theme");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn interrupted_and_competing_seed_copies_preserve_existing_data() {
+        let root = fixture("supplied-seed-interrupted");
+        let local = root.join("local"); let supplied = root.join("supplied");
+        fs::create_dir_all(&local).unwrap(); fs::create_dir_all(&supplied).unwrap();
+        let first = json!({"format":"flowcell-tool-package/blender-theme/v1","name":"First"});
+        let second = json!({"format":"flowcell-tool-package/blender-theme/v1","name":"Second"});
+        put(&supplied.join("Shared/First.flowcell-theme-pack.json"), &first);
+        put(&supplied.join("Shared/Second.flowcell-theme-pack.json"), &second);
+        fs::write(supplied.join("Shared/picture.png"), b"asset").unwrap();
+        // A previous interruption leaves hidden staging behind, never a live theme.
+        put(&local.join(".supplied-seed-staging/interrupted/theme/First.flowcell-theme-pack.json"), &first);
+        seed_supplied_themes(&local, &supplied, Some("Blender")).unwrap();
+        let entries = collect_library_themes(&local, Some("Blender"), false).unwrap();
+        assert_eq!(entries.len(), 2, "a shared source folder must not duplicate its themes");
+        for entry in entries {
+            let path = PathBuf::from(entry["path"].as_str().unwrap());
+            assert_eq!(fs::read(path.parent().unwrap().join("picture.png")).unwrap(), b"asset");
+        }
+        let staged = root.join("private-staged"); let existing = root.join("existing");
+        fs::write(&staged, b"staged").unwrap(); fs::write(&existing, b"local save").unwrap();
+        assert!(publish_seed_without_overwrite(&staged, &existing).is_err());
+        assert_eq!(fs::read(&existing).unwrap(), b"local save");
+        assert_eq!(fs::read(&staged).unwrap(), b"staged");
+        let staged_dir = root.join("private-staged-dir"); let existing_dir = root.join("existing-dir");
+        fs::create_dir(&staged_dir).unwrap(); fs::create_dir(&existing_dir).unwrap();
+        fs::write(staged_dir.join("theme.json"), b"staged").unwrap();
+        fs::write(existing_dir.join("theme.json"), b"local save").unwrap();
+        assert!(publish_seed_without_overwrite(&staged_dir, &existing_dir).is_err());
+        assert_eq!(fs::read(existing_dir.join("theme.json")).unwrap(), b"local save");
+        assert_eq!(fs::read(staged_dir.join("theme.json")).unwrap(), b"staged");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn supplied_flat_theme_keeps_adjacent_assets_in_local_copy() {
+        let root = fixture("supplied-seed-assets");
+        let local = root.join("local"); let supplied = root.join("supplied");
+        fs::create_dir_all(&local).unwrap(); fs::create_dir_all(&supplied).unwrap();
+        let asset = supplied.join("Flat.flowtheme.assets/picture.png");
+        fs::create_dir_all(asset.parent().unwrap()).unwrap(); fs::write(&asset, b"image").unwrap();
+        put(&supplied.join("Flat.flowtheme.json"), &json!({"kind":"FlowCellTheme","version":2,
+            "name":"Flat","target":{"kind":"flowcell","page":"main"},
+            "page":{"assets":{"background-image":{"mode":"custom","path":asset.display().to_string()}}}}));
+        seed_supplied_themes(&local, &supplied, None).unwrap();
+        let entries = collect_library_themes(&local, None, false).unwrap();
+        assert_eq!(entries.len(), 1);
+        let copy = read_json(Path::new(entries[0]["path"].as_str().unwrap())).unwrap();
+        let copied_asset = PathBuf::from(copy["page"]["assets"]["background-image"]["path"].as_str().unwrap());
+        assert!(copied_asset.starts_with(&local));
+        assert_eq!(fs::read(copied_asset).unwrap(), b"image");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

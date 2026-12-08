@@ -33,7 +33,7 @@ export default function ThemeLibraryDialog({ target, mode, onClose, onApply, onR
   onReview?(theme: ReadThemeResult): Promise<string[]>;
 }) {
   const libraryId = useId();
-  const [library, setLibrary] = useState<ThemeLibrarySource>("supplied");
+  const [library, setLibrary] = useState<ThemeLibrarySource>("local");
   const [entries, setEntries] = useState<ThemeLibraryEntry[]>([]);
   const [selected, setSelected] = useState<ReadThemeResult | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
@@ -45,7 +45,7 @@ export default function ThemeLibraryDialog({ target, mode, onClose, onApply, onR
   useEffect(() => {
     let disposed = false;
     inspection.current += 1;
-    setLibrary("supplied"); setEntries([]);
+    setLibrary("local"); setEntries([]);
     setSelected(null); setIssues([]); setRequirements([]); setError(""); setOperation(null);
     if (mode === "open") {
       void listThemeLibrary(target).then((items) => { if (!disposed) setEntries(items); })
@@ -98,16 +98,16 @@ export default function ThemeLibraryDialog({ target, mode, onClose, onApply, onR
       }} disabled={operation === "applying"}>Close</button></header>
       <p>{target.kind === "program" ? target.programName : "Main"} themes</p>
       {mode === "open" && <div className="theme-library-tabs" role="tablist" aria-label="Theme library">
-        {(["supplied", "local"] as const).map((source) => <button key={source} type="button" role="tab"
+        {(["local", "supplied"] as const).map((source) => <button key={source} type="button" role="tab"
           id={`${libraryId}-${source}`} aria-controls={`${libraryId}-panel`} aria-selected={library === source}
           tabIndex={library === source ? 0 : -1} disabled={operation === "applying"}
           onClick={() => selectLibrary(source)} onKeyDown={(event) => {
-            const next = event.key === "Home" ? "supplied" : event.key === "End" ? "local"
+            const next = event.key === "Home" ? "local" : event.key === "End" ? "supplied"
               : event.key === "ArrowLeft" || event.key === "ArrowRight" ? (source === "supplied" ? "local" : "supplied") : null;
             if (!next) return;
             event.preventDefault();
             selectLibrary(next);
-            event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next === "supplied" ? 0 : 1]?.focus();
+            event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next === "local" ? 0 : 1]?.focus();
           }}>{source === "supplied" ? "Supplied" : "Local"}</button>)}
       </div>}
       <div className="theme-library-columns" role={mode === "open" ? "tabpanel" : undefined} id={`${libraryId}-panel`} aria-labelledby={mode === "open" ? `${libraryId}-${library}` : undefined}>

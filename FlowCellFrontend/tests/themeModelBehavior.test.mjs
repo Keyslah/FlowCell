@@ -2435,6 +2435,38 @@ test("Shrubland gravel keys retain the saved skin while using the approved lit l
   assert.equal(compileButtonSkin(twin).ok, true);
 });
 
+test("Main rendered looks recognize packed program keys without changing custom skins", async () => {
+  const { chippedConcreteKeyName } = await import("./.compiled-button-system/button/skins/concreteMossKeyTwin.js");
+  const { renderedKeyGroup } = await import("./.compiled-button-system/button/skins/renderedKeyTwin.js");
+  const { shrublandAustralianGravelKeyTwin } = await import("./.compiled-button-system/button/skins/shrublandAustralianGravelKeyTwin.js");
+  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { createButtonSkinFromFile } = await import("./.compiled-button-system/button/editor/buttonSkinFiles.js");
+  const { BUTTON_SKIN_FILE_EXTENSION, serializeButtonSkinSections } = await import("./.compiled-button-system/button/skins/buttonSkinFormat.js");
+  const key = getChippedConcreteButtonSkin("Refresh", 100);
+  const packed = { ...key, id: "flowcell-theme-embedded-0197acea-variant-5", name: "skin-5" };
+  const profile = `10 16 ${Array.from({ length: 20 }, (_, index) => `${index},${index / 4}`).join(" ")}`;
+  const keys = { k100: { sprite: "UklGRg==", picture: [-12.5, -13, 143, 83], frames: 20, profile } };
+  const before = structuredClone(packed);
+  assert.equal(chippedConcreteKeyName(packed), "k100");
+  assert.equal(renderedKeyGroup(packed), "k100");
+  assert.match(shrublandAustralianGravelKeyTwin(packed, keys).structure, /base64,UklGRg==/);
+  assert.deepEqual(packed, before, "the saved program skin stays unchanged");
+  // Family selection parses an embedded source into a new skin with this name and ID.
+  const variant = createButtonSkinFromFile(serializeButtonSkinSections(key), `skin-5${BUTTON_SKIN_FILE_EXTENSION}`,
+    "flowcell-theme-embedded-0197acea-variant-5");
+  assert.equal(variant.name, "skin-5");
+  assert.equal(chippedConcreteKeyName(variant), "k100");
+  assert.match(shrublandAustralianGravelKeyTwin(variant, keys).structure, /base64,UklGRg==/);
+  for (const custom of [
+    { ...packed, id: "my-custom-skin" },
+    { ...packed, name: "My Custom Skin" },
+    { ...packed, structure: packed.structure.replace("background-size:1200% 100%", "background-size:800% 100%") }
+  ]) {
+    assert.equal(chippedConcreteKeyName(custom), null);
+    assert.equal(shrublandAustralianGravelKeyTwin(custom, keys), custom);
+  }
+});
+
 test("Main keys claim distinct render slots, and panel content never moves the keys that always show", async () => {
   const { claimMainKeySlot, releaseMainKeySlot, mainKeySlot, mainKeySlotsVersion } =
     await import("./.compiled-button-system/button/skins/mainKeyVariants.js");

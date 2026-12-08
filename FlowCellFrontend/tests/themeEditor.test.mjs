@@ -234,6 +234,16 @@ test("new Blender themes use the chosen filename as their library name", async (
   });
   await existing.save();
   assert.equal(existing.calls.find(([call]) => call === "write")[1].name, "My Light");
+
+  const renamed = saveThemeHarness({
+    themeName: "Green", activeTheme: { id: "old", name: "Green", path: "C:/Themes/Green.json" },
+    choosePortableThemeSavePath: async () => ({ path: "C:/Themes/New Green.json", replaceExisting: true }),
+    saveCapture: { current: async () => ({ id: "old", name: "Green" }) }
+  });
+  await renamed.save();
+  const written = renamed.calls.find(([call]) => call === "write")[1];
+  assert.equal(written.name, "New Green");
+  assert.notEqual(written.id, "old", "a different filename creates a distinct theme identity");
 });
 
 test("background save errors release its single-flight guard and never report success", async () => {
@@ -325,8 +335,10 @@ test("filename selection is lightweight and portable saving sends one native wor
   assert.deepEqual(calls[1], { command: "save_portable_theme", payload: { path: chosen, theme: snapshot, programName: "Blender", replaceExisting: true } });
   calls.length = 0;
   assert.equal(await savePortableTheme(snapshot, chosen), chosen);
-  assert.equal(calls.length, 1, "Remembered library paths keep their existing save behavior");
-  assert.equal(calls[0].payload.replaceExisting, false, "An automatic save must not authorize replacing a different identity");
+  assert.equal(calls.length, 2, "Remembered library paths still open the save dialog");
+  assert.equal(calls[0].defaultFileName, "Green.json");
+  assert.equal(calls[0].initialDirectory, "C:/Themes/Blender");
+  assert.equal(calls[1].payload.replaceExisting, true, "The native dialog authorizes a confirmed replacement");
   calls.length = 0;
   await exportPortableTheme(snapshot);
   assert.equal(calls[0].defaultFileName, "Green.json");
@@ -464,6 +476,14 @@ test("Import Theme opens a file picker and offers a retry", () => {
   const source = read("src", "pages", "theme", "ThemeLibraryDialog.tsx");
   assert.match(source, /mode !== "import"[\s\S]*?inspect\(\(\) => chooseThemeFile\(target\)\)/);
   assert.match(source, /Choose Theme File…/);
+});
+
+test("Open Theme defaults to Local and keeps supplied themes in their own tab", () => {
+  const source = read("src", "pages", "theme", "ThemeLibraryDialog.tsx");
+  assert.match(source, /useState<ThemeLibrarySource>\("local"\)/);
+  assert.match(source, /setLibrary\("local"\)/);
+  assert.match(source, /\["local", "supplied"\] as const/);
+  assert.match(source, /entry\.supplied === \(library === "supplied"\)/);
 });
 
 test("unknown and unsent host outcomes roll back local preparation without another host apply", async () => {

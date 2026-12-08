@@ -70,12 +70,18 @@ Main presets are shipped from `FlowCellFrontend/public/themes/main/` and include
 as installer resources at `themes/main/`. A program declares a safe relative
 `themeLibrary` in `flowcell.program.json`. Blender declares `themes/Blender`,
 which the Blender release ZIP places under `Programs/Blender/themes/Blender/`.
-These files are discovered separately from personal themes and enter personal
-storage through the same import operation.
+These files are discovered separately from personal themes.
+
+Open Theme starts on Local and shows supplied themes in a separate tab. Missing
+supplied themes are copied into Local once without replacing existing themes;
+the seeding journal prevents later deletions from being silently restored. Save
+Theme opens a file dialog in the local library, allowing the current theme to
+be overwritten or saved under a new name.
 
 Blender release packaging reads its configured current library, rejects missing
-assets and invalid embedded checksums, and copies complete portable archives
-without changing their bytes. Previous per-folder packages are still accepted.
+assets and invalid embedded checksums, and includes portable archives in their
+saved folders. Compact version 2 archives are expanded to version 1 for release;
+previous per-folder packages are still accepted.
 It never substitutes a stale catalog snapshot for the configured library.
 
 Program Theme targets expose **Import Theme** beside Target. It lists supplied

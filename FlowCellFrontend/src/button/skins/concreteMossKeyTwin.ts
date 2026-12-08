@@ -39,6 +39,8 @@ const PICTURE_BOX = /(<span data-anim="cc" style="[^"]*?)left:-?[0-9.]+px;top:-?
 const FRAME_SIZE = /background-size:\d+% 100%/;
 const LABEL_STYLE = /(<span data-anim="cl" style=")([^"]*)(")/;
 const PROFILE = /--cc-travel-profile:[^;]*;/;
+const EMBEDDED_SKIN_ID = /^flowcell-theme-embedded-[0-9a-f]{8}(?:-\d+)?(?:-variant-\d+)?$/;
+const PACKED_SKIN_NAME = /^skin-\d+$/;
 
 /**
  * The rendered key a Chipped Concrete key skin draws ("k100", "k100b"), or null for every other
@@ -51,7 +53,15 @@ export function chippedConcreteKeyName(skin: ButtonSkin): string | null {
   const name = skin.name.trim();
   const named = KEY_NAME.exec(name);
   if (named) return `k${named[1]}${named[2]?.toLowerCase() ?? ""}`;
-  if (!FAMILY_NAME.test(name)) return null;
+  // Program appearance imports can lose the original key name and retain only
+  // a packed skin-N label. Match the generated embedded identity and the full
+  // Key Studio structure so unrelated custom skins are never rethemed.
+  const embeddedKey = EMBEDDED_SKIN_ID.test(skin.id) && PACKED_SKIN_NAME.test(name) &&
+    SPRITE.test(skin.structure) && PICTURE_BOX.test(skin.structure) &&
+    skin.structure.includes("background-size:1200% 100%") &&
+    skin.structure.includes("var(--cc-motion-frame,0%)") &&
+    skin.structure.includes("var(--cc-motion-label-y,0px)");
+  if (!FAMILY_NAME.test(name) && !embeddedKey) return null;
   const width = Number(CORE_WIDTH.exec(skin.structure)?.[1]);
   return Number.isFinite(width) && width > 0 ? `k${String(Math.round(width)).padStart(3, "0")}` : null;
 }

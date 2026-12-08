@@ -137,8 +137,7 @@ export async function choosePortableThemeSavePath(
   const root = await flowCellThemeDirectory(theme.target);
   const canonical = (value: string) => value.replaceAll("\\", "/").toLowerCase();
   const remembered = existingPath && canonical(existingPath).startsWith(`${canonical(root)}/`) ? existingPath : null;
-  if (remembered) return { path: remembered, replaceExisting: false };
-  const suggestion = suggestedPath && canonical(suggestedPath).startsWith(`${canonical(root)}/`) ? suggestedPath : null;
+  const suggestion = remembered ?? (suggestedPath && canonical(suggestedPath).startsWith(`${canonical(root)}/`) ? suggestedPath : null);
   const separator = suggestion ? Math.max(suggestion.lastIndexOf("/"), suggestion.lastIndexOf("\\")) : -1;
   const path = await showSaveFileDialog({ title: "Save Theme", filter: THEME_FILE_FILTER,
     defaultFileName: suggestion ? suggestion.slice(separator + 1) : suggestedThemeName(theme.name),
