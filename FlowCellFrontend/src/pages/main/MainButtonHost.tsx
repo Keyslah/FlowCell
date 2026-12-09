@@ -91,7 +91,7 @@ export function MainButtonHost({
     (button.scriptFileName
       ? `Run ${placement.presentationOverride?.label || canonicalPresentationButton.label}.`
       : canonicalPresentationButton.label);
-  const effectiveCanonical = { ...canonicalPresentationButton, tooltip };
+  const effectiveCanonical = { ...canonicalPresentationButton, tooltip, disabled: canonicalPresentationButton.disabled || Boolean(button.disabled) };
   const sizedPlacement = targetHeightOverride === undefined
     ? placement
     : { ...placement, height: targetHeightOverride };

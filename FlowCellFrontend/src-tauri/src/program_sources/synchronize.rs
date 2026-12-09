@@ -530,6 +530,17 @@ fn initialize_enabled_state_from_active(
     })
 }
 
+fn has_legacy_input_setup_candidate(
+    records: &[ActiveRecordEntry],
+    claimed_owners: &BTreeMap<String, String>,
+) -> bool {
+    records.iter().any(|entry| {
+        entry.record.bundled_source_id.is_none()
+            && entry.record.input_setup.is_none()
+            && !claimed_owners.contains_key(&entry.record.owner_button_id.to_ascii_lowercase())
+    })
+}
+
 fn plan_registered_program_sources(
     registered_programs: &[String],
     _include_starters: bool,
@@ -651,6 +662,11 @@ fn plan_registered_program_sources(
         // Old Add Script/migrated copies remain independently owned. Adopt only
         // the missing saved-input hook, without turning them into singleton
         // managed catalog contributions or changing their actual panel.
+        // Do not resolve and inspect every bundled package when no active
+        // record is eligible for this legacy adoption in the first place.
+        if !has_legacy_input_setup_candidate(&records, &claimed_owners) {
+            continue;
+        }
         for source in &manifest.bundled_sources {
             let Ok(source_path) = resolve_bundled_source_path(&program_root, source) else { continue; };
             let Ok(Some(identity)) = input_setup_package_identity(&source_path, &source.import_kind) else { continue; };
@@ -942,6 +958,28 @@ mod tests {
             assert_eq!(managed.bundled_source_id.as_deref(),Some(source.id.as_str()));
             assert_eq!(managed.bundled_source_version.as_deref(),Some(source.version.as_str()));
         }
+    }
+
+    #[test]
+    fn legacy_adoption_scan_runs_only_for_unclaimed_sources_missing_input_setup() {
+        let entry = |owner: &str, bundled: Option<&str>, input_setup: Option<serde_json::Value>| {
+            let mut record: ActiveSourceRecord = serde_json::from_value(serde_json::json!({
+                "schemaVersion":1,"ownerButtonId":owner,"installId":owner,"programId":"example",
+                "programName":"Example","panelName":"Tools","label":"Example","kind":"script",
+                "localPackagePath":"owned","sourcePath":"owned/source/entry.ps1","runner":"windows-script"
+            })).unwrap();
+            record.bundled_source_id = bundled.map(str::to_string);
+            record.input_setup = input_setup;
+            ActiveRecordEntry { file_name: format!("{owner}.flowcell-source.json"), record }
+        };
+        let managed = entry("managed", Some("example.page"), None);
+        let already_adopted = entry("adopted", None, Some(serde_json::json!({})));
+        let legacy = entry("Legacy-Owner", None, None);
+        let mut claimed = std::collections::BTreeMap::new();
+        assert!(!super::has_legacy_input_setup_candidate(&[managed.clone(), already_adopted.clone()], &claimed));
+        assert!(super::has_legacy_input_setup_candidate(&[managed.clone(), already_adopted.clone(), legacy.clone()], &claimed));
+        claimed.insert("legacy-owner".to_string(), "another source".to_string());
+        assert!(!super::has_legacy_input_setup_candidate(&[managed, already_adopted, legacy], &claimed));
     }
 
     #[test]

@@ -6,6 +6,7 @@ import {
   type ButtonSkinStateSectionName
 } from "./buttonSkinFormat.js";
 import { parseCssDeclarations, parseCssKeyframes } from "./cssSyntax.js";
+import { isBundledKeySprite } from "./trustedKeySprites.js";
 
 export interface ButtonSkinDiagnostic {
   section: ButtonSkinSectionName;
@@ -273,7 +274,7 @@ function unsafeCssMessage(property: string, value: string, inline: boolean): str
   }
   if (/url\s*\(/i.test(value)) {
     const urls = [...value.matchAll(/url\s*\(\s*(['"]?)(.*?)\1\s*\)/gi)];
-    if (urls.length === 0 || urls.some((match) => !/^#[a-z_][a-z0-9_.:-]*$/i.test(match[2]) && !EMBEDDED_IMAGE_URL.test(match[2]))) {
+    if (urls.length === 0 || urls.some((match) => !/^#[a-z_][a-z0-9_.:-]*$/i.test(match[2]) && !EMBEDDED_IMAGE_URL.test(match[2]) && !isBundledKeySprite(match[2]))) {
       return "Only fragment-local url(#id) references and embedded base64 PNG, JPEG, WebP, or AVIF images are allowed.";
     }
   }

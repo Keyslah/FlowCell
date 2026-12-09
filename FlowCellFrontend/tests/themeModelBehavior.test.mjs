@@ -2435,6 +2435,25 @@ test("Shrubland gravel keys retain the saved skin while using the approved lit l
   assert.equal(compileButtonSkin(twin).ok, true);
 });
 
+test("bundled gravel sprites render from trusted assets without allowing external skin URLs", async () => {
+  const { shrublandAustralianGravelKeyTwin } = await import("./.compiled-button-system/button/skins/shrublandAustralianGravelKeyTwin.js");
+  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
+  const { registerBundledKeySprite } = await import("./.compiled-button-system/button/skins/trustedKeySprites.js");
+  const saved = getChippedConcreteButtonSkin("Refresh", 100);
+  const before = structuredClone(saved);
+  const profile = `10 16 ${Array.from({ length: 20 }, (_, index) => `${index},${index / 4}`).join(" ")}`;
+  const url = "/assets/gravel-test.webp";
+  registerBundledKeySprite(url);
+  const twin = shrublandAustralianGravelKeyTwin(saved, { k100: { sprite: "", spriteUrl: url, picture: [-12.5, -13, 143, 83], frames: 20, profile } });
+  const compiled = compileButtonSkin(twin);
+  assert.equal(compiled.ok, true);
+  assert.ok(compiled.compiled.sanitizedMarkupTemplate.includes(url));
+  assert.deepEqual(saved, before);
+  const external = { ...twin, structure: twin.structure.replace(url, "https://example.com/untrusted.webp") };
+  assert.equal(compileButtonSkin(external).ok, false);
+});
+
 test("Main rendered looks recognize packed program keys without changing custom skins", async () => {
   const { chippedConcreteKeyName } = await import("./.compiled-button-system/button/skins/concreteMossKeyTwin.js");
   const { renderedKeyGroup } = await import("./.compiled-button-system/button/skins/renderedKeyTwin.js");

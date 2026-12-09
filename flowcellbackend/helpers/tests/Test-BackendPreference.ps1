@@ -13,6 +13,10 @@ foreach ($path in @($fixtureHelpers, (Join-Path $fixtureRoot 'flowcellbackend\ru
 foreach ($file in @('FlowCellPaths.ps1','Start-FlowCellBackend.ps1')) {
     Copy-Item -LiteralPath (Join-Path $helpers $file) -Destination (Join-Path $fixtureHelpers $file)
 }
+@'
+$global:BackendPreferenceFixture.PreflightCalls++
+if ($global:BackendPreferenceFixture.PreflightFails) { throw 'fixture preflight failed' }
+'@ | Set-Content -LiteralPath (Join-Path $fixtureHelpers 'Start-FlowCellPreflight.ps1')
 $realStateHelper = (Join-Path $helpers 'AutoHotkeyState.ps1').Replace("'", "''")
 @"
 . '$realStateHelper'
@@ -33,7 +37,8 @@ public static class FlowCellBackendReady {
 '@
 $global:BackendPreferenceFixture = @{
     StateRoot = $fixtureState; SessionId = 'first-signin'; Starts = 0; Stops = 0;
-    Existing = $false; Locked = $false; HasExited = $false; LoadErrors = 0; WaitedAfterStop = $false
+    Existing = $false; Locked = $false; HasExited = $false; LoadErrors = 0; WaitedAfterStop = $false;
+    PreflightCalls = 0; PreflightFails = $false; ExpectedPreflightCalls = 0
 }
 function Assert-True([bool]$Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Get-FixtureProcess {
@@ -56,6 +61,7 @@ function Stop-Process { param([int]$Id, [switch]$Force, $ErrorAction) $global:Ba
 function Start-Process {
     param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle, [switch]$PassThru)
     Assert-True $global:BackendPreferenceFixture.Locked 'Process creation must hold the common preference lock.'
+    Assert-True ($global:BackendPreferenceFixture.PreflightCalls -ge $global:BackendPreferenceFixture.ExpectedPreflightCalls) 'Startup preflight must finish before the backend is started.'
     if ($global:BackendPreferenceFixture.Stops -gt 0) {
         Assert-True $global:BackendPreferenceFixture.WaitedAfterStop 'Restart must wait for the previous backend to exit before launching its replacement.'
     }
@@ -73,11 +79,19 @@ try {
     . (Join-Path $fixtureHelpers 'AutoHotkeyState.ps1')
     $launcher = Join-Path $fixtureHelpers 'Start-FlowCellBackend.ps1'
     Set-FlowCellAutoHotkeyEnabled -Enabled $false
+    & $launcher -Role installed -StartupPreflight
+    Assert-True ($global:BackendPreferenceFixture.PreflightCalls -eq 1 -and $global:BackendPreferenceFixture.Starts -eq 0) 'Startup preflight must run even when the same-session preference is OFF.'
+    $global:BackendPreferenceFixture.PreflightFails = $true
+    $failure = ''
+    try { & $launcher -Role installed -StartupPreflight } catch { $failure = $_.Exception.Message }
+    Assert-True ($failure -match 'fixture preflight failed' -and $global:BackendPreferenceFixture.Starts -eq 0) 'Preflight failure must prevent backend startup.'
+    $global:BackendPreferenceFixture.PreflightFails = $false
     & $launcher -Role installed -Logon -Restart
     Assert-True ($global:BackendPreferenceFixture.Starts -eq 0 -and $global:BackendPreferenceFixture.Stops -eq 0) 'Repeated startup and restart must respect same-session OFF.'
     Assert-True (-not (Get-FlowCellAutoHotkeyState).Enabled) 'Startup must not flip current-session OFF.'
     $global:BackendPreferenceFixture.SessionId = 'second-signin'
-    & $launcher -Role installed -Logon
+    $global:BackendPreferenceFixture.ExpectedPreflightCalls = 3
+    & $launcher -Role installed -Logon -StartupPreflight
     Assert-True ($global:BackendPreferenceFixture.Starts -eq 1 -and (Get-FlowCellAutoHotkeyState).Enabled) 'A new Windows sign-in must explicitly initialize ON and launch once.'
     & $launcher -Role installed -Logon
     Assert-True ($global:BackendPreferenceFixture.Starts -eq 1 -and $global:BackendPreferenceFixture.Stops -eq 0) 'Repeated ensure startup must reuse the existing backend.'

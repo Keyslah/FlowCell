@@ -1908,16 +1908,25 @@ pub(crate) fn record_frontend_macro_to_path(
     ))
 }
 
-fn flowcell_backend_helper_arguments(helper: &Path, role: &str, restart: bool) -> Vec<String> {
+fn flowcell_backend_helper_arguments(helper: &Path, role: &str, restart: bool, preflight: bool) -> Vec<String> {
     let mut arguments = vec!["-File".into(), helper.to_string_lossy().into_owned(),
         "-Role".into(), role.into()];
     if restart { arguments.push("-Restart".into()); }
+    if preflight { arguments.push("-StartupPreflight".into()); }
     arguments
 }
 
 pub(crate) fn run_flowcell_backend_helper(restart: bool) -> Result<(), String> {
+    run_flowcell_backend_helper_with_preflight(restart, false)
+}
+
+pub(crate) fn run_flowcell_backend_startup_helper(preflight: bool) -> Result<(), String> {
+    run_flowcell_backend_helper_with_preflight(false, preflight)
+}
+
+fn run_flowcell_backend_helper_with_preflight(restart: bool, preflight: bool) -> Result<(), String> {
     let helper = resolve_flowcell_backend_start_helper_path()?;
-    let arguments = flowcell_backend_helper_arguments(&helper, flowcell_backend_role(), restart);
+    let arguments = flowcell_backend_helper_arguments(&helper, flowcell_backend_role(), restart, preflight);
     let output = spawn_powershell_output(&arguments)?;
     if output.status.success() {
         Ok(())
@@ -2895,12 +2904,14 @@ mod tests {
     fn backend_restart_targets_the_explicit_frontend_role() {
         let helper = Path::new("C:/FlowCell Source/flowcellbackend/helpers/Start-FlowCellBackend.ps1");
         for role in ["installed", "development"] {
-            let start = flowcell_backend_helper_arguments(helper, role, false);
+            let start = flowcell_backend_helper_arguments(helper, role, false, false);
             assert_eq!(&start[2..], ["-Role", role]);
-            let restart = flowcell_backend_helper_arguments(helper, role, true);
+            let restart = flowcell_backend_helper_arguments(helper, role, true, false);
             assert_eq!(&restart[2..], ["-Role", role, "-Restart"]);
             assert_eq!(restart[1], helper.to_string_lossy());
         }
+        let startup = flowcell_backend_helper_arguments(helper, "installed", false, true);
+        assert_eq!(&startup[2..], ["-Role", "installed", "-StartupPreflight"]);
     }
 
     #[test]

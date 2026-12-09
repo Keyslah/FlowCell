@@ -2,6 +2,10 @@
 - Space-drag tracks the initial press and final release position, keeps the last valid pointer position when a read fails, and restores interaction when movement or position-saving work stalls. Popouts and Fans share the same movement handling.
 - Draft position updates are ordered and no longer publish an out-of-date document over newer editor changes. Added background regression coverage for quick releases, pointer read failures, scaled displays, stalled operations, and save ordering.
 
+2026-12-09 Functional startup improvements
+- Existing controls and navigation prepare while Windows setup runs, with saved Button migration and source synchronization completed before controls become active. Only the selected host connects on startup; other hosts connect when needed, and their affected actions wait for readiness. Layout restoration still prepares its hosts and waits for Windows setup.
+- Installed startup performs manifest preflight and backend readiness in one PowerShell process. Bundled-source synchronization skips legacy input-setup discovery when no active source can require it. Default gravel Button artwork is stored as individual bundled images instead of a 119 MB JavaScript module.
+
 2026-12-08 FlowCell 0.1.23 release preparation
 - Application and package version changes from 0.1.22 to 0.1.23, incorporating the Button Editor, saved Tool Set, and Theme Editor updates listed below.
 

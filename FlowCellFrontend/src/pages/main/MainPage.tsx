@@ -708,6 +708,13 @@ function isPanelScriptButtonAction(actionId: string): boolean {
   return actionId === "run-panel-script" || actionId === "run-panel-macro";
 }
 
+function needsSelectedProgramConnection(actionId: string): boolean {
+  return isPanelScriptButtonAction(actionId) || [
+    "pop-panel-script", "open-panel-pop-file", "open-fan-setup-menu", "edit-fan-setups",
+    "edit-button-layout", "toggle-all-panel-scripts", "delete-selected-panel-scripts"
+  ].includes(actionId);
+}
+
 function resolveFolderSelection(
   names: readonly string[],
   preferredName: string | null | undefined
@@ -818,6 +825,7 @@ export default function MainPage() {
   } | null>(null);
   const panelFolderLoadRequestRef = useRef(0);
   const panelScriptLoadRequestRef = useRef(0);
+  const startupProgramLoadRequestRef = useRef(0);
   const [contextMenu, setContextMenu] = useState<ButtonContextMenuState | null>(null);
   const [panelPopMenu, setPanelPopMenu] = useState<FanSetupMenuState | null>(null);
   const [programNames, setProgramNames] = useState<string[]>([]);
@@ -845,17 +853,33 @@ export default function MainPage() {
   const [buttonBootstrapReady, setButtonBootstrapReady] = useState(false);
   const [windowsSetupComplete, setWindowsSetupComplete] = useState(false);
   const [mainWindowActive, setMainWindowActive] = useState(false);
+  const [startupProgramsReady, setStartupProgramsReady] = useState(false);
+  const [readyProgram, setReadyProgram] = useState<string | null>(null);
+  const [programConnectionError, setProgramConnectionError] = useState<string | null>(null);
+  const [programConnectionRetry, setProgramConnectionRetry] = useState(0);
   const [windowsSetupPending, setWindowsSetupPending] = useState(true);
   const [loadedNavigationScope, setLoadedNavigationScope] = useState<string | null>(null);
   const [mainRevealed, setMainRevealed] = useState(false);
   const mainKeyMaterialReady = useMainKeyMaterialReady();
   const navigationScope = canonicalProgramPanelKey(selectedProgramName ?? "", selectedPanelName ?? "");
-  // Keep Main visible on subsequent navigation once its first complete setup has been shown.
+  // Existing controls can be used while Windows tools are being prepared.
   useEffect(() => {
-    if (buttonBootstrapReady && windowsSetupComplete && mainKeyMaterialReady && loadedNavigationScope === navigationScope) {
+    if (buttonBootstrapReady && startupProgramsReady && mainKeyMaterialReady && loadedNavigationScope === navigationScope) {
       setMainRevealed(true);
     }
-  }, [buttonBootstrapReady, windowsSetupComplete, mainKeyMaterialReady, loadedNavigationScope, navigationScope]);
+  }, [buttonBootstrapReady, startupProgramsReady, mainKeyMaterialReady, loadedNavigationScope, navigationScope]);
+  const startupProgramPreparationRef = useRef<Promise<boolean> | null>(null);
+  const pendingProgramConnectionsRef = useRef(new Map<string, Promise<void>>());
+  const ensureProgramConnected = useCallback((programName: string): Promise<void> => {
+    const key = programName.toLocaleLowerCase();
+    const existing = pendingProgramConnectionsRef.current.get(key);
+    if (existing) return existing;
+    const pending = connectRunningLayoutPrograms([programName]).finally(() => {
+      if (pendingProgramConnectionsRef.current.get(key) === pending) pendingProgramConnectionsRef.current.delete(key);
+    });
+    pendingProgramConnectionsRef.current.set(key, pending);
+    return pending;
+  }, []);
   const buttonDocumentRef = useRef<ButtonStateDocument | null>(null);
   const previousButtonDocumentRef = useRef<ButtonStateDocument | null>(null);
   const mainPopDraftSessionsRef = useRef<Map<string, MainPopDraftSession>>(new Map());
@@ -864,6 +888,23 @@ export default function MainPage() {
   const selectedPanelNameRef = useRef<string | null>(selectedPanelName);
   selectedProgramNameRef.current = selectedProgramName;
   selectedPanelNameRef.current = selectedPanelName;
+
+  useEffect(() => {
+    if (!selectedProgramName) {
+      setReadyProgram(null);
+      setProgramConnectionError(null);
+      return;
+    }
+    let cancelled = false;
+    setReadyProgram(null);
+    setProgramConnectionError(null);
+    void ensureProgramConnected(selectedProgramName).then(() => {
+      if (!cancelled) setReadyProgram(selectedProgramName);
+    }).catch((error) => {
+      if (!cancelled) setProgramConnectionError(formatErrorMessage(error));
+    });
+    return () => { cancelled = true; };
+  }, [selectedProgramName, programConnectionRetry, ensureProgramConnected]);
 
   useEffect(() => () => {
     for (const session of mainPopDraftSessionsRef.current.values()) {
@@ -1161,6 +1202,7 @@ export default function MainPage() {
     const unlistenPromise = listen<ProgramSetupCommittedEvent>(
       PROGRAM_SETUP_COMMITTED_EVENT,
       (event) => {
+        startupProgramLoadRequestRef.current += 1;
         void (async () => {
           const nextProgramNames = await listProgramFolders();
           const programName = resolveFolderSelection(nextProgramNames, event.payload.programName);
@@ -2126,7 +2168,38 @@ export default function MainPage() {
 
   useEffect(() => {
     const currentWindow = getCurrentWindow();
-    if (currentWindow.label !== "main" || !windowsSetupComplete || !mainWindowActive) {
+    if (currentWindow.label !== "main" || !buttonBootstrapReady || !mainWindowActive) {
+      return;
+    }
+    let cancelled = false;
+    const requestId = ++startupProgramLoadRequestRef.current;
+    const prepare = (async () => {
+      try {
+        const nextProgramNames = await listProgramFolders();
+        if (cancelled) return false;
+        if (startupProgramLoadRequestRef.current === requestId) {
+          setProgramNames(nextProgramNames);
+          if (!nextProgramNames.length) setLoadedNavigationScope(canonicalProgramPanelKey("", ""));
+          setSelectedProgramName((current) => resolveFolderSelection(nextProgramNames, current));
+        }
+        return true;
+      } catch (error) {
+        if (!cancelled && startupProgramLoadRequestRef.current === requestId) {
+          if (!selectedProgramNameRef.current) setLoadedNavigationScope(canonicalProgramPanelKey("", ""));
+          console.error("Failed to load program folders.", error);
+          window.alert(`Program folders failed to load.\n\n${formatErrorMessage(error)}`);
+        }
+        return false;
+      }
+    })();
+    startupProgramPreparationRef.current = prepare;
+    void prepare.then(() => { if (!cancelled) setStartupProgramsReady(true); });
+    return () => { cancelled = true; };
+  }, [buttonBootstrapReady, mainWindowActive, ensureProgramConnected]);
+
+  useEffect(() => {
+    const currentWindow = getCurrentWindow();
+    if (currentWindow.label !== "main" || !windowsSetupComplete || !mainWindowActive || !startupProgramsReady) {
       return;
     }
 
@@ -2134,26 +2207,8 @@ export default function MainPage() {
 
     void (async () => {
       const settings = readStartupSettings();
-      let startupProgramsPrepared = false;
-
-      try {
-        const nextProgramNames = await listProgramFolders();
-        if (cancelled) return;
-        setProgramNames(nextProgramNames);
-        if (!nextProgramNames.length) setLoadedNavigationScope(canonicalProgramPanelKey("", ""));
-        setSelectedProgramName((current) => resolveFolderSelection(nextProgramNames, current));
-        // Main exposes these program Buttons even without a saved window layout.
-        // Prepare them once before restoring additional windows; never poll.
-        await connectRunningLayoutPrograms(nextProgramNames).catch((error) =>
-          console.warn("Could not connect an open startup program.", error)
-        );
-        startupProgramsPrepared = true;
-      } catch (error) {
-        if (cancelled) return;
-        if (!selectedProgramNameRef.current) setLoadedNavigationScope(canonicalProgramPanelKey("", ""));
-        console.error("Failed to load program folders.", error);
-        window.alert(`Program folders failed to load.\n\n${formatErrorMessage(error)}`);
-      }
+      await (startupProgramPreparationRef.current ?? Promise.resolve(false));
+      if (cancelled) return;
 
       if (settings.loadLastLayoutOnStartup) {
         const lastLayoutPath = readLastLayoutPath();
@@ -2161,7 +2216,9 @@ export default function MainPage() {
           try {
             const snapshot = await loadLayoutSnapshot(lastLayoutPath);
             if (!cancelled) {
-              await restoreLayoutSnapshotState(snapshot, !startupProgramsPrepared);
+              // The initial pass prepares only the selected program; saved layouts
+              // may contain windows belonging to other programs.
+              await restoreLayoutSnapshotState(snapshot, true);
               writeLastLayoutPath(lastLayoutPath);
             }
           } catch (error) {
@@ -2184,7 +2241,7 @@ export default function MainPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [windowsSetupComplete, mainWindowActive]);
+  }, [windowsSetupComplete, mainWindowActive, startupProgramsReady]);
 
   const activateToolSetOwner = useCallback(async (
     ownerButtonId: string,
@@ -2194,6 +2251,7 @@ export default function MainPage() {
     const document = sourceDocument ?? buttonDocumentRef.current ?? await loadButtonStateDocument();
     if (!buttonDocumentRef.current) acceptButtonDocument(document);
     const target = resolveToolSetOwnerActivationTarget(document, ownerButtonId);
+    await ensureProgramConnected(target.programName);
     const defaultChoice = getButtonDefaultPopoutChoice(document, ownerButtonId);
     if (defaultChoice) {
       await openMainPopChoice(defaultChoice, document, undefined, {
@@ -2224,7 +2282,7 @@ export default function MainPage() {
     } else {
       await toggleButtonPopoutWindow(windowArgs);
     }
-  }, [acceptButtonDocument]);
+  }, [acceptButtonDocument, ensureProgramConnected]);
 
   useEffect(() => {
     if (getCurrentWindow().label !== "main") return;
@@ -2235,6 +2293,7 @@ export default function MainPage() {
           const ownerButtonId = ownerButtonIdFromHotkeyPayload(event.payload);
           void activateToolSetOwner(ownerButtonId).catch((error) => {
             console.error("Tool-set owner hotkey activation failed.", error);
+            window.alert(`Tool set could not open.\n\n${formatErrorMessage(error)}`);
           });
         } catch (error) {
           console.error("Tool-set owner hotkey activation failed.", error);
@@ -3297,6 +3356,7 @@ export default function MainPage() {
     button: ButtonRecord,
     event: PointerEvent | KeyboardEvent
   ) => {
+    if (selectedProgramName && !areFolderNamesEqual(readyProgram, selectedProgramName) && needsSelectedProgramConnection(button.actionId)) return;
     if (button.actionId === "top-left-button-1") {
       try {
         await handleSaveLayout();
@@ -3542,7 +3602,7 @@ export default function MainPage() {
     event: MouseEvent
   ) => {
     if (
-      button.disabled ||
+      button.disabled || (selectedProgramName && !areFolderNamesEqual(readyProgram, selectedProgramName)) ||
       !isPanelScriptButtonAction(button.actionId) ||
       !button.scriptFileName
     ) {
@@ -3576,7 +3636,13 @@ export default function MainPage() {
       resolveFlowCellMainPagePresentation(buttonDocument, button);
   };
 
+  const withConnectionAvailability = (button: ButtonRecord): ButtonRecord =>
+    selectedProgramName && !areFolderNamesEqual(readyProgram, selectedProgramName) && needsSelectedProgramConnection(button.actionId)
+      ? { ...button, disabled: true }
+      : button;
+
   const renderIndependentButton = (button: ButtonRecord) => {
+    button = withConnectionAvailability(button);
     const presentation = canonicalPresentationForMainButton(button);
     const inPanel = Boolean(button.scriptFileName);
     if (!presentation) {
@@ -3657,6 +3723,12 @@ export default function MainPage() {
             </button>
           </section>
         ) : null}
+        {selectedProgramName && !areFolderNamesEqual(readyProgram, selectedProgramName) ? (
+          <section className="main-page__bootstrap-error" role={programConnectionError ? "alert" : "status"} style={{ left: 18, top: 18, right: "auto", bottom: "auto" }}>
+            <strong>{programConnectionError ? `${selectedProgramName} connection failed` : `Connecting ${selectedProgramName}…`}</strong>
+            {programConnectionError ? <><p>{programConnectionError}</p><button type="button" onClick={() => setProgramConnectionRetry((value) => value + 1)}>Retry connection</button></> : null}
+          </section>
+        ) : null}
         <div className="main-page__page" inert={!mainRevealed} style={mainRevealed ? undefined : { opacity: 0 }}>
           <div
             className="main-page__background"
@@ -3680,13 +3752,13 @@ export default function MainPage() {
               {topLeftActionButtons.map((button) => (
                 resolveFlowCellMainPagePresentation(buttonDocument, button) ? <MainButtonHost
                   key={button.id}
-                  button={button}
+                  button={withConnectionAvailability(button)}
                   canonicalPresentation={resolveFlowCellMainPagePresentation(buttonDocument, button)!}
                   onActivate={handleButtonActivate}
                   onRequestContextMenu={handleButtonContextMenu}
                 /> : <MainControlHost
                   key={button.id}
-                  control={button}
+                  control={withConnectionAvailability(button)}
                   onActivate={handleButtonActivate}
                   onRequestContextMenu={handleButtonContextMenu}
                 />
@@ -3701,13 +3773,13 @@ export default function MainPage() {
               {topRightActionButtons.map((button) => (
                 resolveFlowCellMainPagePresentation(buttonDocument, button) ? <MainButtonHost
                   key={button.id}
-                  button={button}
+                  button={withConnectionAvailability(button)}
                   canonicalPresentation={resolveFlowCellMainPagePresentation(buttonDocument, button)!}
                   onActivate={handleButtonActivate}
                   onRequestContextMenu={handleButtonContextMenu}
                 /> : <MainControlHost
                   key={button.id}
-                  control={button}
+                  control={withConnectionAvailability(button)}
                   onActivate={handleButtonActivate}
                   onRequestContextMenu={handleButtonContextMenu}
                 />
@@ -3735,6 +3807,7 @@ export default function MainPage() {
               key={canonicalProgramPanelKey(selectedProgramName ?? "", selectedPanelName ?? "")}
               className="main-page__panel-buttons"
               aria-label="Panel Buttons"
+              inert={Boolean(selectedProgramName && !areFolderNamesEqual(readyProgram, selectedProgramName))}
               tabIndex={0}
               style={{
                 left: panelViewport.x,

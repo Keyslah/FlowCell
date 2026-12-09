@@ -10,6 +10,7 @@ param(
     [ValidateSet('installed','development')][string]$Role,
     [switch]$Restart,
     [switch]$Logon,
+    [switch]$StartupPreflight,
     [switch]$DefinitionsOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -40,6 +41,12 @@ $descriptor = [pscustomobject]@{
     Arguments = @(('"' + $backendScript + '"'), '--headless', '--direct-script-receiver', "--backend-role=$resolvedRole")
 }
 if ($DefinitionsOnly) { return $descriptor }
+# Installed frontend startup must finish manifest recovery before ensuring the
+# backend. Run both in this PowerShell process to avoid a second shell startup.
+if ($StartupPreflight) {
+    if ($resolvedRole -ne 'installed') { throw 'Startup preflight is only valid for the installed backend.' }
+    & (Join-Path $PSScriptRoot 'Start-FlowCellPreflight.ps1')
+}
 . (Join-Path $PSScriptRoot 'AutoHotkeyState.ps1')
 $stateMutex = $null
 try {

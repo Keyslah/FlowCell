@@ -560,7 +560,9 @@ test("toolset activation uses its explicit default file and Open Pop never chang
   const choice = createButtonDefaultPopoutChoice(owner.id, "toolset-surface", "C:/saved/Toolset.json");
   setButtonDefaultPopoutChoice(fixture.document, owner.id, choice);
   const calls = [];
+  const connected = [];
   const sandbox = { useCallback: (callback) => callback, acceptButtonDocument: () => {},
+    ensureProgramConnected: async (name) => connected.push(name),
     buttonDocumentRef: { current: fixture.document }, getButtonDefaultPopoutChoice,
     resolveToolSetOwnerActivationTarget: () => ({ programName: "Windows", panelName: "Files", popoutUnitId: "toolset", ownerButtonId: owner.id }),
     openMainPopChoice: async (...args) => calls.push(args),
@@ -568,6 +570,7 @@ test("toolset activation uses its explicit default file and Open Pop never chang
     toggleButtonPopoutWindow: async () => assert.fail("explicit default takes precedence over package default") };
   vm.runInNewContext(compiled, sandbox);
   await sandbox.activate(owner.id);
+  assert.deepEqual(connected, ["Windows"], "the target host is ready before opening its toolset");
   assert.deepEqual(calls[0][0], choice);
   assert.equal(calls[0][3].toggle, true, "toolset owner preserves toggle activation");
   assert.equal(calls[0][3].toolSetOwnerButtonId, owner.id, "the saved layout must target the selected whole toolset");
@@ -623,8 +626,9 @@ test("a saved toolset template assigned to another owner opens all of the target
   const compiled = ts.transpileModule(`${helpers}\n${activation}\n${opening}\nglobalThis.activate = activateToolSetOwner;`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  const opened = [], published = [];
+  const opened = [], published = [], connected = [];
   const sandbox = { useCallback: (callback) => callback, acceptButtonDocument: () => {},
+    ensureProgramConnected: async (name) => connected.push(name),
     buttonDocumentRef: { current: document }, mainPopDraftSessionsRef: { current: new Map() },
     getButtonDefaultPopoutChoice, resolveToolSetOwnerActivationTarget, resolvePanelOwnerMainPlacement,
     applyButtonSettingsFile, buildButtonSettingsFile, buildTransientButtonPopoutSettingsDocument,
@@ -639,6 +643,7 @@ test("a saved toolset template assigned to another owner opens all of the target
     toggleButtonPopoutWindow: async () => assert.fail("the assigned saved file must be used") };
   vm.runInNewContext(compiled, sandbox);
   await sandbox.activate("target-owner", document, "open");
+  assert.deepEqual(connected, ["Windows"]);
   assert.equal(opened.length, 1);
   assert.equal(opened[0].ownerButtonId, "target-owner");
   assert.equal(opened[0].settingsBackedLayout.panelOwnerButtonId, fan.panelOwnerButtonId,
@@ -1027,13 +1032,22 @@ async function runStartupScenario({ savedLayout = false, connectionFails = false
   programListFails = false, layoutLoadFails = false, programs } = {}) {
   const source = readSource("src", "pages", "main", "MainPage.tsx");
   const settingsHandler = source.indexOf("const handleStartupSettingChange =");
+  const prepareStart = source.indexOf("const prepare = (async () => {", settingsHandler);
+  const prepareEnd = source.indexOf("})();", prepareStart);
   const start = source.indexOf("void (async () => {", settingsHandler);
   const end = source.indexOf("})();", start);
-  assert.ok(settingsHandler >= 0 && start > settingsHandler && end > start,
-    "execute the actual Main startup IIFE");
+  assert.ok(settingsHandler >= 0 && prepareStart > settingsHandler && prepareEnd > prepareStart &&
+    start > prepareEnd && end > start, "execute both Main startup phases");
+  const preparation = source.slice(prepareStart, prepareEnd + "})();".length)
+    .replace(/^const prepare = /, "globalThis.preparation = ");
   const startup = source.slice(start, end + "})();".length)
     .replace(/^void /, "globalThis.startup = ");
-  const compiled = ts.transpileModule(startup, {
+  const selectedStart = source.lastIndexOf('  useEffect(() => {', source.indexOf('    if (!selectedProgramName) {'));
+  const selectedEnd = source.indexOf('  }, [selectedProgramName, programConnectionRetry, ensureProgramConnected]);', selectedStart);
+  assert.ok(selectedStart >= 0 && selectedEnd > selectedStart, "execute selected-host preparation");
+  const selectedEffect = source.slice(selectedStart, selectedEnd +
+    '  }, [selectedProgramName, programConnectionRetry, ensureProgramConnected]);'.length);
+  const compiledSelection = ts.transpileModule(selectedEffect, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   }).outputText;
   const names = programs ?? ["Illustrator", "Blender", "Fusion 360", "Krita", "Fresco", "Photoshop", "Windows",
@@ -1045,8 +1059,13 @@ async function runStartupScenario({ savedLayout = false, connectionFails = false
     timers.push("timer");
     throw new Error("Startup program connection must not schedule a timer");
   };
+  let selection = null;
+  let pendingConnection = Promise.resolve();
   const sandbox = {
     cancelled: false,
+    requestId: 1,
+    startupProgramLoadRequestRef: { current: 1 },
+    startupProgramPreparationRef: { current: null },
     currentWindow: { minimize: async () => events.push(["minimize"]) },
     readStartupSettings: () => ({ loadLastLayoutOnStartup: savedLayout, minimizeMainOnStartup: false }),
     listProgramFolders: async () => {
@@ -1055,9 +1074,19 @@ async function runStartupScenario({ savedLayout = false, connectionFails = false
       return names;
     },
     setProgramNames: value => events.push(["programs", ...value]),
-    setSelectedProgramName: update => events.push(["selection", update(null)]),
+    setSelectedProgramName: update => { selection = update(null); events.push(["selection", selection]); },
     resolveFolderSelection: (values, current) => current ?? values[0] ?? null,
     selectedProgramNameRef: { current: null },
+    selectedProgramName: null,
+    programConnectionRetry: 0,
+    useEffect: callback => callback(),
+    setReadyProgram: value => events.push(["ready", value]),
+    setProgramConnectionError: value => events.push(["connection-error", value]),
+    ensureProgramConnected: value => {
+      events.push(["connect", value]);
+      pendingConnection = connectionFails ? Promise.reject(new Error("host connection unavailable")) : Promise.resolve();
+      return pendingConnection;
+    },
     canonicalProgramPanelKey: (programName, panelName) => [programName, panelName],
     setLoadedNavigationScope: scope => events.push(["navigation-loaded", ...scope]),
     connectRunningLayoutPrograms: async value => {
@@ -1084,33 +1113,52 @@ async function runStartupScenario({ savedLayout = false, connectionFails = false
     setTimeout: rejectTimer,
     setInterval: rejectTimer
   };
-  vm.runInNewContext(compiled, sandbox);
+  // Start both actual IIFEs in the same order as React's effects. Layout restore
+  // waits for program discovery, while only the selected host connects eagerly.
+  const compiledPreparation = ts.transpileModule(preparation, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  vm.runInNewContext(compiledPreparation, sandbox);
+  sandbox.startupProgramPreparationRef.current = sandbox.preparation;
+  await sandbox.preparation;
+  sandbox.selectedProgramName = selection;
+  if (selection) {
+    vm.runInNewContext(compiledSelection, sandbox);
+    await pendingConnection.catch(() => {});
+    await Promise.resolve();
+  }
+  const compiledStartup = ts.transpileModule(startup, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  vm.runInNewContext(compiledStartup, sandbox);
   await sandbox.startup;
   assert.deepEqual(timers, [], "startup checks must not become background polling");
   return { events, names };
 }
 
-test("startup without a saved window layout prepares every Main program once", async () => {
+test("startup without a saved window layout connects only the selected Main program", async () => {
   const { events, names } = await runStartupScenario();
   assert.deepEqual(events, [
-    ["list-programs"], ["programs", ...names], ["selection", names[0]], ["connect", ...names]
+    ["list-programs"], ["programs", ...names], ["selection", names[0]],
+    ["ready", null], ["connection-error", null], ["connect", names[0]], ["ready", names[0]]
   ]);
 });
 
 test("an empty program inventory settles Main's initial navigation", async () => {
   const { events } = await runStartupScenario({ programs: [] });
   assert.deepEqual(events, [
-    ["list-programs"], ["programs"], ["navigation-loaded", "", ""], ["selection", null], ["connect"]
+    ["list-programs"], ["programs"], ["navigation-loaded", "", ""], ["selection", null]
   ]);
 });
 
 for (const connectionFails of [false, true]) {
-  test(`startup restores saved panels without a second connection pass, unavailable=${connectionFails}`, async () => {
+  test(`startup restores saved panels with their own host preparation, unavailable=${connectionFails}`, async () => {
     const { events, names } = await runStartupScenario({ savedLayout: true, connectionFails });
     assert.deepEqual(events, [
-      ["list-programs"], ["programs", ...names], ["selection", names[0]], ["connect", ...names],
-      ...(connectionFails ? [["connection-warning"]] : []),
-      ["load-layout", "saved.flowlayout.json"], ["restore", false], ["last-layout", "saved.flowlayout.json"]
+      ["list-programs"], ["programs", ...names], ["selection", names[0]],
+      ["ready", null], ["connection-error", null], ["connect", names[0]],
+      ...(connectionFails ? [["connection-error", "host connection unavailable"]] : [["ready", names[0]]]),
+      ["load-layout", "saved.flowlayout.json"], ["restore", true], ["last-layout", "saved.flowlayout.json"]
     ]);
   });
 }
@@ -1123,10 +1171,11 @@ test("startup program-list failure still lets the saved layout prepare its progr
   ]);
 });
 
-test("a broken saved layout does not undo or repeat Main's startup connection pass", async () => {
+test("a broken saved layout does not undo or repeat the selected host connection", async () => {
   const { events, names } = await runStartupScenario({ savedLayout: true, layoutLoadFails: true });
   assert.deepEqual(events, [
-    ["list-programs"], ["programs", ...names], ["selection", names[0]], ["connect", ...names],
+    ["list-programs"], ["programs", ...names], ["selection", names[0]],
+    ["ready", null], ["connection-error", null], ["connect", names[0]], ["ready", names[0]],
     ["load-layout", "saved.flowlayout.json"], ["last-layout", null],
     ["error", "Failed to load last layout on startup."]
   ]);
