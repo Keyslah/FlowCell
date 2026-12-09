@@ -1,3 +1,7 @@
+2026-12-09 Popout and Fan movement reliability
+- Space-drag tracks the initial press and final release position, keeps the last valid pointer position when a read fails, and restores interaction when movement or position-saving work stalls. Popouts and Fans share the same movement handling.
+- Draft position updates are ordered and no longer publish an out-of-date document over newer editor changes. Added background regression coverage for quick releases, pointer read failures, scaled displays, stalled operations, and save ordering.
+
 2026-12-08 FlowCell 0.1.23 release preparation
 - Application and package version changes from 0.1.22 to 0.1.23, incorporating the Button Editor, saved Tool Set, and Theme Editor updates listed below.
 
