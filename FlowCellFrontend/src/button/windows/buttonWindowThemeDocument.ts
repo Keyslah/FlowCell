@@ -33,7 +33,6 @@ export function withCanonicalPanelFanMotion(
       direction = directionForPanel(owner.metadata.programName, owner.metadata.panelName);
     } else if (unit.kind === "tool-set" && owner?.sourceIdentity) {
       animationPatch = animationForPanel(owner.sourceIdentity.displayProgramName, owner.sourceIdentity.displayPanelName);
-      direction = directionForPanel(owner.sourceIdentity.displayProgramName, owner.sourceIdentity.displayPanelName);
     } else if (unit.kind === "regular" && unit.memberSourceIdentities.length > 0) {
       const first = unit.memberSourceIdentities[0];
       if (unit.memberSourceIdentities.every((identity) =>
@@ -43,9 +42,12 @@ export function withCanonicalPanelFanMotion(
         direction = directionForPanel(first.displayProgramName, first.displayPanelName);
       }
     }
-    if (direction && unit.ownerPlacementId && (unit.interactionMode === "fan" || unit.kind === "tool-set")) {
+    // Tool Sets keep their authored arrangement in both Pop and Fan mode.
+    // The panel's direction may arrange regular Fans, but must not move or
+    // resize a Tool Set's saved buttons, fields, or surface.
+    if (direction && unit.kind === "regular" && unit.ownerPlacementId && unit.interactionMode === "fan") {
       directions.push({ direction, target: { surfaceId: unit.surfaceId, ownerPlacementId: unit.ownerPlacementId,
-        memberPlacementIds: unit.kind === "regular" ? unit.memberPlacementIds : unit.childPlacementIds,
+        memberPlacementIds: unit.memberPlacementIds,
         popoutUnitId: unit.id } });
     }
     if (!animationPatch || animationMatches(unit.fanAnimation, animationPatch)) continue;

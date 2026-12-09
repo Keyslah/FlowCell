@@ -10,7 +10,7 @@ const javascript = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 
-function createHarness({ reducedMotion = false } = {}) {
+function createHarness({ reducedMotion = false, withField = false } = {}) {
   const slots = [], effects = [];
   let cursor = 0;
   function effect(effect, dependencies) {
@@ -45,8 +45,8 @@ function createHarness({ reducedMotion = false } = {}) {
     { id: "first", x: 0, y: 0, width: 80, height: 40 },
     { id: "second", x: 300, y: 180, width: 100, height: 50 }
   ];
-  const wrappers = placements.map((placement) => ({
-    dataset: { buttonPlacementId: placement.id }, attributes: new Map(), animations: [],
+  const makeWrapper = (dataset) => ({
+    dataset, attributes: new Map(), animations: [],
     style: { removeProperty(name) { delete this[name.replace(/-([a-z])/g, (_m, letter) => letter.toUpperCase())]; } },
     toggleAttribute(name, value) { if (value) this.attributes.set(name, ""); else this.attributes.delete(name); },
     setAttribute(name, value) { this.attributes.set(name, value); },
@@ -60,10 +60,12 @@ function createHarness({ reducedMotion = false } = {}) {
       this.animations.push(animation);
       return animation;
     }
-  }));
+  });
+  const wrappers = placements.map((placement) => makeWrapper({ buttonPlacementId: placement.id }));
+  const fields = withField ? [makeWrapper({ buttonToolFieldId: "field" })] : [];
   const completed = [];
   const args = {
-    surfaceRootRef: { current: { querySelectorAll: () => wrappers } },
+    surfaceRootRef: { current: { querySelectorAll: (selector) => selector.includes("tool-field") ? fields : wrappers } },
     document: {
       surfaces: { pop: { placementIds: placements.map((placement) => placement.id) } },
       placements: Object.fromEntries(placements.map((placement) => [placement.id, placement]))
@@ -74,7 +76,7 @@ function createHarness({ reducedMotion = false } = {}) {
     onMotionComplete: (phase, sequence) => completed.push([phase, sequence])
   };
   return {
-    args, wrappers, completed,
+    args, wrappers, fields, completed,
     render(patch = {}) {
       Object.assign(args, patch); cursor = 0; exports.useButtonFanMotion(args);
       effects.splice(0).forEach((run) => run());
@@ -84,7 +86,7 @@ function createHarness({ reducedMotion = false } = {}) {
 }
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 async function settle(harness) {
-  harness.wrappers.slice(1).forEach((wrapper) => wrapper.animations.at(-1).finish());
+  [...harness.wrappers.slice(1), ...harness.fields].forEach((wrapper) => wrapper.animations.at(-1).finish());
   await turn();
 }
 
@@ -116,6 +118,42 @@ test("Pop-out Fan keeps owner fixed, animates children and signals close only af
   h.render({ motionPhase: "resting" });
   assert.equal(first.style.visibility, undefined);
   assert.equal(first.attributes.has("inert"), false);
+  h.unmount();
+});
+
+test("Tool Set Fan moves buttons and fields together without rotating or reshaping them", async () => {
+  const h = createHarness({ withField: true });
+  const field = { id: "field", kind: "text", x: 100, y: 50, width: 120, height: 30 };
+  h.render({ toolSetFields: [field] });
+  const content = [...h.wrappers.slice(1), ...h.fields];
+  const transforms = content.map((wrapper) => wrapper.animations[0].keyframes[0].transform);
+  assert.ok(transforms.every((transform) => transform === transforms[0]));
+  assert.match(transforms[0], /^translate\(/);
+  assert.doesNotMatch(transforms[0], /rotate|scale/);
+  assert.ok(content.every((wrapper) => wrapper.animations[0].options.delay === 0));
+  assert.ok(content.every((wrapper) => wrapper.attributes.has("inert")));
+  assert.equal(h.wrappers[0].animations.length, 0, "owner remains fixed");
+  await settle(h);
+  assert.ok(content.every((wrapper) => !wrapper.attributes.has("inert")));
+  h.render({ motionPhase: "closing", motionSequence: 2 });
+  assert.ok(content.every((wrapper) => wrapper.animations.at(-1).keyframes[1].transform === transforms[0]));
+  await settle(h);
+  assert.ok(content.every((wrapper) => wrapper.style.visibility === "hidden"));
+  assert.deepEqual(h.completed, [["opening", 1], ["closing", 2]]);
+  h.unmount();
+});
+
+test("a field-only Tool Set can animate as a group", async () => {
+  const h = createHarness({ withField: true });
+  h.wrappers.splice(1);
+  h.args.document.surfaces.pop.placementIds = ["owner"];
+  const field = { id: "field", kind: "text", x: 100, y: 50, width: 120, height: 30 };
+  h.render({ toolSetFields: [field] });
+  assert.equal(h.fields[0].animations.length, 1);
+  assert.equal(h.fields[0].animations[0].keyframes[0].transform, "translate(30px, 45px)");
+  await settle(h);
+  assert.equal(h.fields[0].attributes.has("inert"), false);
+  assert.deepEqual(h.completed, [["opening", 1]]);
   h.unmount();
 });
 
@@ -171,6 +209,7 @@ test("native Pop-out Fan shares motion while preserving fields and waiting for e
   const renderer = readFileSync(new URL("../src/button/popout/ButtonPopoutRenderer.tsx", import.meta.url), "utf8");
   const host = readFileSync(new URL("../src/button/popout/ButtonPopoutWindowPage.tsx", import.meta.url), "utf8");
   assert.match(renderer, /useButtonFanMotion\(\{/);
+  assert.match(renderer, /toolSetFields: unit\.kind === "tool-set" \? unit\.fields : undefined/);
   assert.match(renderer, /animation: unit\.fanAnimation/);
   assert.match(renderer, /fields=\{fields\}/);
   assert.match(renderer, /stateQueryResponse=\{stateQueryResponse\}/);

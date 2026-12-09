@@ -55,6 +55,59 @@ test("an absent or unknown canonical Fan choice preserves saved animation and ig
   assert.equal(withCanonicalPanelFanMotion(draft, canonical), draft);
 });
 
+test("panel Fan directions never reshape a saved Tool Set in Pop or Fan mode", () => {
+  for (const mode of ["pop", "fan"]) {
+    for (const direction of ["left", "right", "top", "bottom"]) {
+      const { canonical, draft } = panelFanFixture();
+      canonical.buttons.panel.metadata.panelFanDirection = direction;
+      canonical.buttons.panel.metadata.panelFanMotionStyle = "default";
+      draft.surfaces.tool = { id: "tool", kind: "tool-set-popout", width: 340, height: 180,
+        placementIds: ["tool-owner", "child-a", "child-b"] };
+      draft.placements["tool-owner"] = { id: "tool-owner", buttonId: "tool", surfaceId: "tool",
+        x: 251, y: 31, width: 72, height: 36 };
+      draft.placements["child-a"] = { id: "child-a", buttonId: "a", surfaceId: "tool",
+        x: 20, y: 17, width: 86, height: 38 };
+      draft.placements["child-b"] = { id: "child-b", buttonId: "b", surfaceId: "tool",
+        x: 20, y: 70, width: 112, height: 38 };
+      Object.assign(draft.popoutUnits.tool, { interactionMode: mode, surfaceId: "tool",
+        ownerPlacementId: "tool-owner", childPlacementIds: ["child-a", "child-b"],
+        canonicalBounds: { x: 0, y: 0, width: 340, height: 180 },
+        desktopBounds: { left: 320, top: 210, width: 340, height: 180 },
+        fields: [{ id: "field", kind: "number", x: 140, y: 75, width: 90, height: 27 }] });
+      const before = structuredClone(draft);
+
+      const current = withCanonicalPanelFanMotion(draft, canonical);
+
+      assert.deepEqual(current.surfaces.tool, before.surfaces.tool, `${mode}/${direction}: surface`);
+      for (const id of ["tool-owner", "child-a", "child-b"]) {
+        assert.deepEqual(current.placements[id], before.placements[id], `${mode}/${direction}: ${id}`);
+      }
+      assert.deepEqual(current.popoutUnits.tool.fields, before.popoutUnits.tool.fields);
+      assert.deepEqual(current.popoutUnits.tool.canonicalBounds, before.popoutUnits.tool.canonicalBounds);
+      assert.deepEqual(current.popoutUnits.tool.desktopBounds, before.popoutUnits.tool.desktopBounds);
+      assert.equal(current.popoutUnits.tool.fanAnimation.spinEnabled, false, "Fan style still applies");
+      assert.deepEqual(draft, before, "opening the Tool Set must not mutate the saved draft");
+    }
+  }
+});
+
+test("panel Fan direction still arranges a regular Fan", () => {
+  const { canonical, draft } = panelFanFixture();
+  canonical.buttons.panel.metadata.panelFanDirection = "bottom";
+  draft.surfaces["saved-pop"] = { id: "saved-pop", kind: "regular-popout", width: 300, height: 200,
+    placementIds: ["panel-owner", "member"] };
+  draft.placements["panel-owner"] = { id: "panel-owner", buttonId: "panel", surfaceId: "saved-pop",
+    x: 150, y: 50, width: 80, height: 40 };
+  draft.placements.member = { id: "member", buttonId: "member", surfaceId: "saved-pop",
+    x: 10, y: 10, width: 80, height: 40 };
+  Object.assign(draft.popoutUnits.transient, { interactionMode: "fan", ownerPlacementId: "panel-owner",
+    memberPlacementIds: ["member"], canonicalBounds: { x: 0, y: 0, width: 300, height: 200 } });
+
+  const current = withCanonicalPanelFanMotion(draft, canonical);
+  assert.ok(current.placements.member.y >= current.placements["panel-owner"].y + current.placements["panel-owner"].height);
+  assert.notDeepEqual(current.placements.member, draft.placements.member);
+});
+
 test("catalog styles apply their complete animation patch while preserving unspecified saved timing", () => {
   const { canonical, draft } = panelFanFixture();
   const before = structuredClone(draft);

@@ -76,7 +76,6 @@ function harness(base = fixture(), options = {}) {
     stagedInstallsRef: { current: new Map() },
     setBusy: (value) => { sandbox.busyRef.current = value; },
     setPendingDefaultPopout: (value) => { sandbox.pendingDefaultPopout = value; sandbox.refresh(); },
-    setSettingsFilePaths: (update) => { sandbox.settingsFilePaths = update(sandbox.settingsFilePaths); sandbox.refresh(); },
     setMessage: (value) => messages.push(value),
     setSelectedSurfaceId: (value) => { sandbox.selectedSurfaceId = value; sandbox.refresh(); },
     setFocusedPlacementId: (value) => { sandbox.focusedPlacementId = value; },
@@ -103,9 +102,19 @@ function harness(base = fixture(), options = {}) {
     store: {
       committed: structuredClone(base.document), draft: structuredClone(base.document),
       current: () => sandbox.store.draft,
-      transact: (update) => {
+      rememberSettingsFile: (surfaceId, path) => {
+        sandbox.settingsFilePaths = { ...sandbox.settingsFilePaths, [surfaceId]: path };
+        sandbox.refresh();
+      },
+      transact: (update, options) => {
         const next = structuredClone(sandbox.store.draft);
         sandbox.store.draft = update(next) ?? next;
+        if (options?.settingsFilePath) {
+          sandbox.settingsFilePaths = {
+            ...sandbox.settingsFilePaths,
+            [options.settingsFilePath.surfaceId]: options.settingsFilePath.path
+          };
+        }
         sandbox.refresh();
       },
       acceptScopedSaved: (saved, merge) => {

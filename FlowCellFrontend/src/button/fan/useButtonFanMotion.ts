@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import type { ButtonFanAnimationSettings, ButtonPlacement, ButtonStateDocument } from "../types";
+import type { ButtonFanAnimationSettings, ButtonPlacement, ButtonStateDocument, ButtonToolField } from "../types";
 import {
   buttonFanCollapsedTransform,
   resolveButtonFanMotionItems,
+  resolveToolSetFanGroupTransform,
   type ButtonFanMotionDirection
 } from "./buttonFanMotion";
 
@@ -52,6 +53,8 @@ export interface UseButtonFanMotionArgs {
   document: ButtonStateDocument;
   surfaceId: string;
   ownerPlacementId: string | null | undefined;
+  /** Present for Tool Sets, whose buttons and fields must move as one group. */
+  toolSetFields?: readonly ButtonToolField[];
   animation?: ButtonFanAnimationSettings;
   enabled: boolean;
   expanded: boolean;
@@ -66,6 +69,7 @@ export function useButtonFanMotion({
   document,
   surfaceId,
   ownerPlacementId,
+  toolSetFields,
   animation,
   enabled,
   expanded,
@@ -91,12 +95,16 @@ export function useButtonFanMotion({
     const childWrappers = wrappers.filter(
       (wrapper) => wrapper.dataset.buttonPlacementId !== ownerPlacementId
     );
+    const fieldWrappers = toolSetFields && surfaceRoot
+      ? Array.from(surfaceRoot.querySelectorAll<HTMLElement>("[data-button-tool-field-id]"))
+      : [];
+    const animatedWrappers = [...childWrappers, ...fieldWrappers];
     const generation = ++animationGenerationRef.current;
 
     const previousPhase = activeMotionPhaseRef.current;
     const previousStyles = new Map<HTMLElement, { transform: string; opacity: string }>();
     if (previousPhase) {
-      childWrappers.forEach((wrapper) => {
+      animatedWrappers.forEach((wrapper) => {
         const style = window.getComputedStyle(wrapper);
         previousStyles.set(wrapper, {
           transform: style.transform === "none" ? "none" : style.transform,
@@ -109,7 +117,7 @@ export function useButtonFanMotion({
     activeMotionPhaseRef.current = null;
 
     const restoreOpenWrappers = () => {
-      childWrappers.forEach((wrapper) => {
+      animatedWrappers.forEach((wrapper) => {
         clearFanMotionWrapperStyles(wrapper);
         setFanMotionWrapperInert(wrapper, false);
       });
@@ -139,12 +147,24 @@ export function useButtonFanMotion({
     const wrappersByPlacementId = new Map(
       childWrappers.map((wrapper) => [wrapper.dataset.buttonPlacementId ?? "", wrapper])
     );
-    const motionEntries = items.flatMap((item) => {
-      const wrapper = wrappersByPlacementId.get(item.placementId);
-      return wrapper ? [{ item, wrapper }] : [];
-    });
+    const owner = placements.find((placement) => placement.id === ownerPlacementId);
+    const groupTransform = toolSetFields && owner
+      ? resolveToolSetFanGroupTransform(owner, [
+          ...placements.filter((placement) => placement.id !== ownerPlacementId),
+          ...toolSetFields.filter((field) => !field.hidden)
+        ])
+      : null;
+    const durationMs = reducedMotion ? 0 : Number.isFinite(resolvedAnimation.durationMs)
+      ? Math.max(0, resolvedAnimation.durationMs) : 0;
+    const motionEntries = groupTransform !== null
+      ? animatedWrappers.map((wrapper) => ({ wrapper, collapsedTransform: groupTransform, durationMs, delayMs: 0 }))
+      : items.flatMap((item) => {
+          const wrapper = wrappersByPlacementId.get(item.placementId);
+          return wrapper ? [{ wrapper, collapsedTransform: buttonFanCollapsedTransform(item),
+            durationMs: item.durationMs, delayMs: item.delayMs }] : [];
+        });
 
-    childWrappers.forEach((wrapper) => {
+    animatedWrappers.forEach((wrapper) => {
       setFanMotionWrapperInert(wrapper, true);
       wrapper.style.removeProperty("visibility");
       wrapper.style.transformOrigin = "center center";
@@ -166,8 +186,7 @@ export function useButtonFanMotion({
 
     const reversing = previousPhase !== null && previousPhase !== motionPhase;
     const easing = supportedFanMotionEasing(resolvedAnimation.easing);
-    const animations = motionEntries.map(({ item, wrapper }) => {
-      const collapsedTransform = buttonFanCollapsedTransform(item);
+    const animations = motionEntries.map(({ wrapper, collapsedTransform, durationMs, delayMs }) => {
       const previous = previousStyles.get(wrapper);
       const fromTransform = previous?.transform ?? (
         motionPhase === "opening" ? collapsedTransform : "none"
@@ -179,8 +198,8 @@ export function useButtonFanMotion({
         { transform: fromTransform, opacity: fromOpacity },
         { transform: toTransform, opacity: toOpacity }
       ], {
-        duration: item.durationMs,
-        delay: reversing ? 0 : item.delayMs,
+        duration: durationMs,
+        delay: reversing ? 0 : delayMs,
         easing,
         fill: "both"
       });
@@ -189,13 +208,13 @@ export function useButtonFanMotion({
 
     void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
       if (animationGenerationRef.current !== generation) return;
-      motionEntries.forEach(({ item, wrapper }) => {
+      motionEntries.forEach(({ collapsedTransform, wrapper }) => {
         if (motionPhase === "opening") {
           clearFanMotionWrapperStyles(wrapper);
           setFanMotionWrapperInert(wrapper, false);
           return;
         }
-        wrapper.style.transform = buttonFanCollapsedTransform(item);
+        wrapper.style.transform = collapsedTransform;
         wrapper.style.opacity = "0";
         wrapper.style.visibility = "hidden";
         wrapper.style.removeProperty("will-change");
@@ -207,6 +226,7 @@ export function useButtonFanMotion({
     });
   }, [
     ownerPlacementId,
+    toolSetFields,
     document,
     expanded,
     motionPhase,

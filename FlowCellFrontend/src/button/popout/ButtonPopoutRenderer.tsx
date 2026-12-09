@@ -280,6 +280,7 @@ export function ButtonPopoutRenderer({
     document: expandedDocument,
     surfaceId: unit.surfaceId,
     ownerPlacementId: savedOwnerPlacement?.id,
+    toolSetFields: unit.kind === "tool-set" ? unit.fields : undefined,
     animation: unit.fanAnimation,
     enabled: authoredFan && unit.fanAnimation?.spinEnabled === true,
     expanded: displayMode === "expanded",

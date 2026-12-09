@@ -1,3 +1,12 @@
+2026-12-08 Button Editor and saved Tool Set fixes
+- Saved Tool Set Pop-outs and Fans retain their button and field arrangements when opened; Fan animation moves the whole Tool Set together. Newly saved files include field positions, visibility, and layering. If installed fields no longer match, FlowCell reports the mismatch instead of silently changing the saved shape. Older files remain readable.
+- Loading a Pop-out removes color settings for buttons no longer in the saved arrangement while retaining settings for buttons that remain.
+- The Button Editor offers Undo and Redo buttons and keyboard shortcuts for draft edits, preserving text-field shortcuts and restoring the editor selection and settings-file association.
+- Validation: 1,094 frontend checks passed; a release build started successfully; the live development editor's Undo and Redo buttons and shortcuts restored a moved Button.
+
+2026-12-08 Theme Editor draft corrections
+- New Main and FlowCell page themes start from a neutral page with no inherited Button appearances; saved authored Button scope survives reopening. Rendered Main looks hide editing controls regardless of the selected theme. Applying page or non-skin changes preserves existing Button skin assignments.
+
 2026-12-08 FlowCell 0.1.22 updates
 - Popout and Fan position saves retry against the latest Button state when another window saves at the same time.
 - Main-page rendered looks recognize imported Chipped Concrete key skins with generated names, while retaining other custom skins and program popout appearances.

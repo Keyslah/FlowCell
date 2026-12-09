@@ -34,6 +34,34 @@ function fixture(owner = "donor", version = "1.0.0") {
   return { document, descriptor };
 }
 
+test("an empty authored theme captures no Button skins or arrangements and leaves existing Buttons unchanged", () => {
+  const { document, descriptor } = fixture();
+  const original = structuredClone(document);
+  const theme = capturePortableTheme({ document, descriptors: [descriptor], target, name: "Blank",
+    includedPlacementIds: new Set(), includeProgramAppearance: false });
+  assert.equal(isPortableTheme(theme), true);
+  assert.deepEqual(theme.theme.buttons, []);
+  assert.deepEqual(theme.references, {});
+  assert.deepEqual(theme.surfaces, []);
+  assert.deepEqual(theme.presentation, {});
+  assert.equal(theme.programAppearance, undefined);
+  const plan = planPortableThemeImport(document, theme, target, [descriptor]);
+  assert.deepEqual(plan.issues, []);
+  assert.deepEqual(plan.missingDependencies, []);
+  assert.deepEqual(applyPortableTheme(document, theme, plan), original);
+});
+
+test("partial capture never clones excluded Button skins", () => {
+  const { document } = fixture();
+  const placement = listThemePlacements(document, target)[0];
+  const button = document.buttons[placement.buttonId];
+  const skin = document.skins[placement.skinOverrideId ?? button.defaultSkinId];
+  // structuredClone rejects proxies, so this detects any attempt to clone an omitted skin.
+  skin.metadata = new Proxy({}, {});
+  const theme = captureThemeFile({ document, target, includedPlacementIds: new Set() });
+  assert.deepEqual(theme.buttons, []);
+});
+
 test("full program scope ignores unrelated archived dependencies and empty arrangements", () => {
   const donor = fixture();
   const archive = capturePortableTheme({ document: donor.document, descriptors: [donor.descriptor], target, name: "Scoped" });
@@ -65,6 +93,29 @@ test("portable themes preserve validated package variants and remap label baseli
   const assigned = donor.document.skins[placement.skinOverrideId];
   assigned.metadata.localSecret = "do not export";
   donor.document.buttons[placement.buttonId].label = "Four";
+  const originalSkins = structuredClone(donor.document.skins);
+  const nonSkin = capturePortableTheme({ document: donor.document, descriptors: [donor.descriptor], target, name: "Local non-skin edit",
+    includedPlacementIds: new Set([placement.id]), keepLocalSkinMetadata: true });
+  const nonSkinAppearance = nonSkin.theme.buttons[0];
+  assert.equal(nonSkinAppearance.assignSkin, false);
+  nonSkinAppearance.highlightOnHover = !placement.highlightOnHover;
+  nonSkin.presentation[nonSkinAppearance.placementId].placement.highlightOnHover = !placement.highlightOnHover;
+  const nonSkinApplied = applyPortableTheme(donor.document, nonSkin,
+    planPortableThemeImport(donor.document, nonSkin, target, [donor.descriptor]), { respectSkinAssignment: true });
+  assert.equal(nonSkinApplied.placements[placement.id].highlightOnHover, !placement.highlightOnHover);
+  assert.deepEqual(nonSkinApplied.skins, originalSkins, "non-skin edits must not mutate shared family metadata");
+  const local = capturePortableTheme({ document: donor.document, descriptors: [donor.descriptor], target, name: "Local",
+    theme: captureThemeFile({ document: donor.document, target, skinAssignmentPlacementIds: new Set([placement.id]) }),
+    keepLocalSkinMetadata: true });
+  const localAppearance = local.theme.buttons.find((entry) => entry.label === "Four");
+  assert.equal(localAppearance.assignSkin, true);
+  assert.equal(localAppearance.skin.id, assigned.id);
+  assert.equal(localAppearance.skin.base, assigned.base);
+  assert.deepEqual(localAppearance.skin.metadata, assigned.metadata);
+  const localApplied = applyPortableTheme(donor.document, local,
+    planPortableThemeImport(donor.document, local, target, [donor.descriptor]), { respectSkinAssignment: true });
+  assert.equal(localApplied.placements[placement.id].skinOverrideId, placement.skinOverrideId);
+  assert.deepEqual(Object.keys(localApplied.skins).sort(), Object.keys(donor.document.skins).sort());
   const archive = capturePortableTheme({ document: donor.document, descriptors: [donor.descriptor], target, name: "Family" });
   assert.equal(isPortableTheme(archive), true);
   const saved = archive.theme.buttons.find((entry) => entry.label === "Four");
@@ -645,12 +696,24 @@ test("applying in place keeps local skin family links and reuses existing skins 
   assert.deepEqual(shared.theme.buttons[0].skin.metadata, {});
   const local = capturePortableTheme({ document: donor.document, target: main, name: "Main", descriptors: [], keepLocalSkinMetadata: true });
   assert.deepEqual(local.theme.buttons[0].skin.metadata, familyMetadata);
+  assert.equal(local.theme.buttons[0].assignSkin, false);
+  local.theme.buttons[0].highlightOnHover = !placement.highlightOnHover;
+  local.presentation[local.theme.buttons[0].placementId].placement.highlightOnHover = !placement.highlightOnHover;
   const plan = planPortableThemeImport(donor.document, local, main, []);
   assert.deepEqual(plan.issues, []);
-  const applied = applyPortableTheme(donor.document, local, plan);
+  const applied = applyPortableTheme(donor.document, local, plan, { respectSkinAssignment: true });
   assert.deepEqual(Object.keys(applied.skins).sort(), Object.keys(donor.document.skins).sort());
   assert.equal(applied.placements[placement.id].skinOverrideId, "skin-key");
+  assert.equal(applied.placements[placement.id].highlightOnHover, !placement.highlightOnHover);
   assert.deepEqual(applied.skins["skin-key"], donor.document.skins["skin-key"]);
+  const recipient = cloneButtonDocument(donor.document);
+  recipient.skins["skin-key"].base += "\n--different-recipient-skin:1;";
+  const imported = applyPortableTheme(recipient, local, planPortableThemeImport(recipient, local, main, []));
+  assert.notEqual(imported.placements[placement.id].skinOverrideId, "skin-key", "portable imports keep their prior skin-restoration behavior");
+  const explicitlyAssigned = capturePortableTheme({ document: donor.document, target: main, name: "Main", descriptors: [],
+    theme: captureThemeFile({ document: donor.document, target: main, skinAssignmentPlacementIds: new Set([placement.id]) }),
+    keepLocalSkinMetadata: true });
+  assert.equal(explicitlyAssigned.theme.buttons[0].assignSkin, true);
 });
 
 test("Main host-owned controls round-trip by registered control keys without a source package", () => {

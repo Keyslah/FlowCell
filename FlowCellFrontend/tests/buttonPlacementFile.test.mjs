@@ -1270,6 +1270,8 @@ test("Pop-out Fan styles survive settings roundtrip, transient opening and Fan m
 
 test("Tool Set Fan settings map by package slot while preserving target behavior and ownership", () => {
   const { document, settings } = crossToolSetFanSettingsFixture();
+  // Older files have no field layout and retain the target's own fields.
+  delete settings.behavior.fieldLayout;
   const before = structuredClone(document);
   assert.equal(settings.behavior.interactionMode, "fan");
   assert.equal(settings.behavior.ownerButtonId, "tool-owner");
@@ -1332,6 +1334,28 @@ test("Tool Set Fan settings map by package slot while preserving target behavior
     /same number of package-owned child Buttons/
   );
   assert.deepEqual(document, before);
+});
+
+test("cross-Tool Set settings preserve compatible field layout and reject incompatible fields", () => {
+  const { document } = crossToolSetFanSettingsFixture();
+  const source = document.popoutUnits["tool-pop"];
+  const target = document.popoutUnits["target-tool-pop"];
+  source.fields = [{ ...structuredClone(target.fields[0]), id: "source-field", x: 35, y: 48,
+    width: 96, height: 22, zIndex: 7, hidden: true }];
+  const settings = buildButtonSettingsFile(document, source.surfaceId,
+    { programName: "Windows", panelName: "Files" });
+  const loaded = applyButtonSettingsFile(document, target.surfaceId, settings,
+    { programName: "Blender", panelName: "Rotate" });
+  const restoredField = loaded.popoutUnits[target.id].fields[0];
+  assert.deepEqual({ id: restoredField.id, x: restoredField.x, y: restoredField.y,
+    width: restoredField.width, height: restoredField.height, zIndex: restoredField.zIndex, hidden: restoredField.hidden },
+    { id: "target-field", x: 35, y: 48, width: 96, height: 22, zIndex: 7, hidden: true });
+  assert.equal(restoredField.payloadKey, "target_value");
+  assert.equal(restoredField.defaultValue, "keep");
+  const incompatible = structuredClone(document);
+  incompatible.popoutUnits[target.id].fields = [];
+  assert.throws(() => applyButtonSettingsFile(incompatible, target.surfaceId, settings,
+    { programName: "Blender", panelName: "Rotate" }), /no longer match the installed fields/);
 });
 
 test("Button settings categories collapse physical surfaces to Main Page, Fan, and Pop-out", () => {

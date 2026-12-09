@@ -242,6 +242,9 @@ export function capturePortableTheme(args: {
    * themes leave this off.
    */
   keepLocalSkinMetadata?: boolean;
+  /** Limit an authored draft or in-place edit to explicitly changed placements. */
+  includedPlacementIds?: ReadonlySet<string>;
+  includeProgramAppearance?: boolean;
 }): PortableTheme {
   const name = args.name.trim();
   if (!name) throw new Error("A theme name is required.");
@@ -249,7 +252,8 @@ export function capturePortableTheme(args: {
   const source = structuredClone(args.theme ?? captureThemeFile({ document, target: args.target }));
   if (!themeTargetsMatch(source.target, args.target)) throw new Error("Theme capture target does not match the selected target.");
   const placements = listThemePlacements(document, args.target)
-    .filter((placement) => canBePortableThemeButton(document.buttons[placement.buttonId]));
+    .filter((placement) => (!args.includedPlacementIds || args.includedPlacementIds.has(placement.id)) &&
+      canBePortableThemeButton(document.buttons[placement.buttonId]));
   const selected = new Set(placements.map((placement) => placement.id));
   const buttonMap = new Map<string, string>();
   const placementMap = new Map(placements.map((placement, index) => [placement.id, `placement-${index}`]));
@@ -307,12 +311,13 @@ export function capturePortableTheme(args: {
     const placementId = placementMap.get(appearance.placementId)!;
     const label = presentation[placementId].button.label;
     const variants = getEmbeddedButtonSkinFamilySources(appearance.skin);
-    const current = resolveEmbeddedButtonSkinFamilySource(appearance.skin, appearance.placementId, label);
+    const current = args.keepLocalSkinMetadata ? null :
+      resolveEmbeddedButtonSkinFamilySource(appearance.skin, appearance.placementId, label);
     const skin: ButtonSkin = {
       ...(current ? parseInstalledToolSetSkin(current.source, appearance.skin.name) : appearance.skin),
       id: "",
-      metadata: variants ? { buttonSkinEmbeddedVariants: variants }
-        : args.keepLocalSkinMetadata ? structuredClone(appearance.skin.metadata) : {},
+      metadata: args.keepLocalSkinMetadata ? structuredClone(appearance.skin.metadata)
+        : variants ? { buttonSkinEmbeddedVariants: variants } : {},
       compileCache: null
     };
     return {
@@ -321,7 +326,7 @@ export function capturePortableTheme(args: {
       sourceIdentity: null, panelOwnerIdentity: null,
       // In place, keep the skin's own id so applying reuses that exact skin even when another has the same sections.
       skin: { ...skin, id: args.keepLocalSkinMetadata && appearance.skin.id ? appearance.skin.id : `skin-${portableKey(JSON.stringify(skin))}` },
-      assignSkin: true
+      assignSkin: args.keepLocalSkinMetadata ? appearance.assignSkin : true
     };
   });
   const surfaces: PortableThemeSurface[] = [...surfaceMap].map(([localId, id]) => {
@@ -360,7 +365,7 @@ export function capturePortableTheme(args: {
     theme: source, references, dependencies: [...dependencies.values()], presentation, surfaces,
     contributions: structuredClone(args.contributions ?? {})
   };
-  if (args.target.kind === "program") {
+  if (args.target.kind === "program" && args.includeProgramAppearance !== false) {
     const programName = args.target.programName;
     const settingsKey = Object.keys(document.programPopoutThemes ?? {}).find((key) => equalName(key, programName));
     result.programAppearance = {
@@ -698,7 +703,7 @@ export function planPortableThemeImport(
 
 /** Pure application: callers commit once after dependencies/assets/contributions pass preflight. */
 export function applyPortableTheme(document: ButtonStateDocument, theme: PortableTheme, plan: PortableThemeImportPlan,
-  options: { reconcileAdditionalPanelPlacements?: boolean } = {}): ButtonStateDocument {
+  options: { reconcileAdditionalPanelPlacements?: boolean; respectSkinAssignment?: boolean } = {}): ButtonStateDocument {
   if (!isPortableTheme(theme) || plan.themeId !== theme.id || plan.revision !== document.revision) {
     throw new Error("Theme preview is stale. Preview again before applying.");
   }
@@ -716,12 +721,14 @@ export function applyPortableTheme(document: ButtonStateDocument, theme: Portabl
     const surface = document.surfaces[placement.surfaceId];
     remapped.buttons.push({ ...structuredClone(appearance), placementId, buttonId: button.id,
       surfaceId: surface.id, surfaceName: surface.name, sourceIdentity: button.sourceIdentity,
-      panelOwnerIdentity: null, assignSkin: true,
+      panelOwnerIdentity: null, assignSkin: options.respectSkinAssignment ? appearance.assignSkin : true,
       width: placement.width, height: placement.height,
       label: resolveButtonPlacementPresentation(button, placement).label });
   }
   const next = applyThemeFile(document, remapped).document;
   const mappedPlacements = new Set(Object.values(plan.placementIds));
+  const assignedPlacements = new Set(theme.theme.buttons.filter((appearance) => appearance.assignSkin)
+    .map((appearance) => appearance.placementId));
   for (const [savedId, localId] of Object.entries(plan.placementIds)) {
     const appearance = theme.presentation[savedId];
     const placement = next.placements[localId];
@@ -731,7 +738,7 @@ export function applyPortableTheme(document: ButtonStateDocument, theme: Portabl
     if (outside || placement.presentationOverride) placement.presentationOverride = structuredClone(appearance.button);
     else Object.assign(button, structuredClone(appearance.button));
     const skin = next.skins[placement.skinOverrideId ?? button.defaultSkinId];
-    if (getEmbeddedButtonSkinFamilySources(skin)) {
+    if ((!options.respectSkinAssignment || assignedPlacements.has(savedId)) && getEmbeddedButtonSkinFamilySources(skin)) {
       rememberButtonSkinFamilyBaseline(skin, placement.id, appearance.button.label);
     }
   }

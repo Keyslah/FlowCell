@@ -26,6 +26,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
+/** Null means an older full-capture theme; an empty set is an intentionally empty theme. */
+export function rememberedThemePlacements(selection: unknown): Set<string> | null {
+  const ids = isRecord(selection) ? selection.authoredPlacementIds : undefined;
+  return Array.isArray(ids) && ids.every((id) => typeof id === "string") ? new Set(ids) : null;
+}
+
+export function themeSelectionWithPlacements<T extends object>(selection: T, placements: ReadonlySet<string> | null): T & { authoredPlacementIds?: string[] } {
+  return { ...selection, ...(placements ? { authoredPlacementIds: [...placements] } : {}) };
+}
+
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const actual = Object.keys(value).sort();
   const expected = [...keys].sort();

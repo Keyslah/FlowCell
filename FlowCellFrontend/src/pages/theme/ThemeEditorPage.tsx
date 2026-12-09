@@ -81,6 +81,7 @@ import {
   writeAuthorizedThemePageAppearance
 } from "../../theme/themeRuntime.js";
 import {
+  rememberedThemePlacements, themeSelectionWithPlacements,
   readThemeEditorScopeState,
   writeThemeEditorScopeState
 } from "../../theme/themeEditorState.js";
@@ -528,7 +529,10 @@ export default function ThemeEditorPage({
   const [creatingTheme, setCreatingTheme] = useState(false);
   const [namingTheme, setNamingTheme] = useState(false);
   const [newThemeName, setNewThemeName] = useState("");
-  const previousTheme = useRef<{ selection: typeof activeTheme; name: string } | null>(null);
+  const previousTheme = useRef<{ selection: typeof activeTheme; name: string; authored: Set<string> | null } | null>(null);
+  // Null keeps the established full-capture behavior for existing themes. A new
+  // theme starts with no Button appearances and collects only deliberate edits.
+  const authoredPlacementIds = useRef<Set<string> | null>(null);
   const contribution = useRef<ThemeContributionController | null>(null);
   const poppedColors = useRef<PoppedButtonColorsController | null>(null);
   const dirtyPlacementIds = useRef(new Set<string>());
@@ -553,12 +557,14 @@ export default function ThemeEditorPage({
   useEffect(() => {
     let cancelled = false;
     setActiveTheme(null);
+    authoredPlacementIds.current = null;
     setContributionAvailable(null);
     poppedColors.current = null;
     void migrateStoredThemePaths().then(() => {
       try {
         const saved = JSON.parse(window.localStorage.getItem("flowcell.selected-themes.v1") ?? "{}")[targetLibraryKey];
         if (cancelled) return;
+        authoredPlacementIds.current = rememberedThemePlacements(saved);
         setActiveTheme(saved ?? null);
         setThemeName(saved?.name ?? `${targetLibraryKey === "main" ? "Main" : targetLibraryKey} Theme`);
       } catch { if (!cancelled) setActiveTheme(null); }
@@ -571,7 +577,7 @@ export default function ThemeEditorPage({
     setActiveTheme(selection); setThemeName(selection.name);
     try {
       const stored = JSON.parse(window.localStorage.getItem("flowcell.selected-themes.v1") ?? "{}");
-      stored[targetLibraryKey] = selection;
+      stored[targetLibraryKey] = themeSelectionWithPlacements(selection, authoredPlacementIds.current);
       window.localStorage.setItem("flowcell.selected-themes.v1", JSON.stringify(stored));
     } catch { /* The canonical presentation is persisted independently. */ }
   };
@@ -800,7 +806,10 @@ export default function ThemeEditorPage({
     mutate: (document: ButtonStateDocument) => void,
     placementIds: readonly string[]
   ) => {
-    placementIds.forEach((placementId) => dirtyPlacementIds.current.add(placementId));
+    placementIds.forEach((placementId) => {
+      dirtyPlacementIds.current.add(placementId);
+      authoredPlacementIds.current?.add(placementId);
+    });
     markEditorDirty();
     setDraftDocument((current) => {
       if (!current) return current;
@@ -931,10 +940,15 @@ export default function ThemeEditorPage({
     if (!draftDocument) throw new Error("Button state is not loaded yet.");
     // Snapshot all mutable editor inputs before any asynchronous preparation.
     const sourceDocument = localApply ? draftDocument : cloneButtonDocument(draftDocument);
+    const includedPlacementIds = localApply
+      ? new Set(dirtyPlacementIds.current)
+      : authoredPlacementIds.current ? new Set(authoredPlacementIds.current) : undefined;
+    const includeProgramAppearance = authoredPlacementIds.current === null;
     const controller = contribution.current;
     const captureOptions = {
       target, page: target.kind === "flowcell" ? structuredClone(selectedPageAppearance) : null,
       gradient: structuredClone(gradient), buttonParticipation: {},
+      includedPlacementIds,
       skinAssignmentPlacementIds: new Set(skinAssignmentPlacementIds.current),
       highlightColorResetPlacementIds: {
         hover: new Set(highlightColorResetPlacementIds.current.hover),
@@ -948,7 +962,8 @@ export default function ThemeEditorPage({
     let library: Promise<ToolsetSkinLibrary> | undefined;
     const document = localApply ? sourceDocument : await embedLocalButtonSkinFamilies(
       sourceDocument,
-      listThemePlacements(sourceDocument, target).map((placement) => placement.id),
+      listThemePlacements(sourceDocument, target).filter((placement) =>
+        !includedPlacementIds || includedPlacementIds.has(placement.id)).map((placement) => placement.id),
       () => library ??= Promise.all([getButtonSkinDirectory(), listButtonSkinFiles()]).then(([directory, paths]) => ({
         directory, paths, read: loadButtonSkinFile
       }))
@@ -957,7 +972,7 @@ export default function ThemeEditorPage({
       descriptors: await getThemeToolDescriptors(target), theme: captureThemeFile({ ...captureOptions, document }),
       ...(activeTheme?.id && activeTheme.name === themeName ? { id: activeTheme.id } : {}),
       contributions: extension ? { [extension.sourceId]: extension } : {},
-      keepLocalSkinMetadata: localApply });
+      keepLocalSkinMetadata: localApply, includedPlacementIds, includeProgramAppearance });
   };
   saveCapture.current = captureCompleteTheme;
 
@@ -984,7 +999,7 @@ export default function ThemeEditorPage({
   const commitCompleteTheme = async (theme: PortableTheme, snapshot?: {
     previousContribution: CapturedThemeContribution;
     document: ButtonStateDocument; descriptors: readonly ThemeToolDescriptor[];
-  }) => {
+  }, options: { localApply?: boolean } = {}) => {
     const extensions = Object.values(theme.contributions);
     const controller = contribution.current;
     const controls = controller ?? poppedColors.current;
@@ -1006,6 +1021,7 @@ export default function ThemeEditorPage({
     const preservePopped = controls && await controls.preservePoppedAppearance();
     const appliedTheme = preservePopped ? { ...theme, programAppearance: undefined } : theme;
     const prepared = await preparePortableThemeImport({ theme: appliedTheme, target, extraDescriptors: stagedSources.descriptors,
+      respectSkinAssignment: options.localApply === true,
       ...(snapshot ? { document: snapshot.document, descriptors: snapshot.descriptors } : {}) })
       .catch(async (error) => {
         if (stagedSources.token) await invoke("finish_theme_archive_sources", { token: stagedSources.token });
@@ -1029,7 +1045,7 @@ export default function ThemeEditorPage({
       await publishButtonCommit(saved).catch((error) => warnings.push(`Theme saved; live Button updates could not be published: ${errorMessage(error)}`));
       acceptCommittedTheme(saved, page);
       await controls?.refresh().catch((error) => warnings.push(`Theme applied; program controls could not refresh: ${errorMessage(error)}`));
-      return { saved, warnings };
+      return { saved, warnings, plan: prepared.plan };
     } catch (error) {
       const recoveryErrors: string[] = [];
       try { await prepared.rollback(); } catch (failure) { recoveryErrors.push(errorMessage(failure)); }
@@ -1094,6 +1110,7 @@ export default function ThemeEditorPage({
     page: ThemePageAppearance | null
   ) => {
     dirtyPlacementIds.current.clear();
+    skinAssignmentPlacementIds.current.clear();
     editorDirty.current = false;
     setCanonicalDocument(saved);
     canonicalBaseline.current = saved;
@@ -1120,11 +1137,13 @@ export default function ThemeEditorPage({
   };
 
   const handleApply = async () => {
-    if (pending) return;
+    if (pending || renderedThemeSelected) return;
     setPending(true);
     try {
       const theme = await captureCompleteTheme({ localApply: true });
-      const committed = await commitCompleteTheme(theme);
+      const committed = await commitCompleteTheme(theme, undefined, { localApply: true });
+      if (creatingTheme && !activeTheme) rememberTheme({ id: "", path: "", name: themeName });
+      else if (activeTheme && authoredPlacementIds.current !== null) rememberTheme(activeTheme);
       setCreatingTheme(false);
       previousTheme.current = null;
       const acceptedGradient = theme.theme.gradient ?? DEFAULT_GRADIENT;
@@ -1142,7 +1161,7 @@ export default function ThemeEditorPage({
   };
 
   const handleSaveTheme = async () => {
-    if (pending || !draftDocument || saveInFlight.current) return;
+    if (pending || !draftDocument || saveInFlight.current || renderedThemeSelected) return;
     saveInFlight.current = true;
     setSaving(true);
     setSaveStatus("");
@@ -1204,9 +1223,12 @@ export default function ThemeEditorPage({
         const root = await invoke<string>("get_flowcell_theme_directory", { programName: target.kind === "program" ? target.programName : null });
         path = await savePortableTheme(theme, `${root}/${importedThemeFileName(theme)}`) ?? path;
       }
-      warnings.push(...(await commitCompleteTheme(theme)).warnings);
+      const committed = await commitCompleteTheme(theme);
+      authoredPlacementIds.current = new Set(Object.values(committed.plan.placementIds));
+      warnings.push(...committed.warnings);
       await updateContributionSelection(theme, path).catch((error) => warnings.push(`Selected theme controls could not update: ${errorMessage(error)}`));
     } else if (loaded.theme) {
+      authoredPlacementIds.current = null;
       const scoped = { ...loaded.theme, target };
       if (importCopy) {
         const root = await invoke<string>("get_flowcell_theme_directory", { programName: target.kind === "program" ? target.programName : null });
@@ -1219,6 +1241,7 @@ export default function ThemeEditorPage({
       warnings.push(...committed.warnings);
       if (loaded.theme.gradient) setGradient(loaded.theme.gradient);
     } else {
+      authoredPlacementIds.current = null;
       if (!contribution.current) throw new Error("This legacy theme requires the selected program's installed theme features.");
       const legacy = await contribution.current.loadLegacy(loaded.path, loaded.legacy);
       await contribution.current.validate(legacy.state);
@@ -1296,6 +1319,7 @@ export default function ThemeEditorPage({
     if (previousTheme.current) {
       setActiveTheme(previousTheme.current.selection);
       setThemeName(previousTheme.current.name);
+      authoredPlacementIds.current = previousTheme.current.authored;
       previousTheme.current = null;
     }
     if (canonicalDocument) setDraftDocument(cloneButtonDocument(canonicalDocument));
@@ -1315,14 +1339,26 @@ export default function ThemeEditorPage({
   const startNewTheme = (name: string) => {
     const trimmedName = name.trim();
     if (!trimmedName) return;
-    previousTheme.current = { selection: activeTheme, name: themeName };
+    previousTheme.current = { selection: activeTheme, name: themeName,
+      authored: authoredPlacementIds.current ? new Set(authoredPlacementIds.current) : null };
+    authoredPlacementIds.current = new Set();
+    dirtyPlacementIds.current.clear();
+    skinAssignmentPlacementIds.current.clear();
+    highlightColorResetPlacementIds.current.hover.clear();
+    highlightColorResetPlacementIds.current.active.clear();
+    if (canonicalDocument) setDraftDocument(cloneButtonDocument(canonicalDocument));
+    setGradient(DEFAULT_GRADIENT);
     setActiveTheme(null);
     setThemeName(trimmedName);
     setCreatingTheme(true);
     setNamingTheme(false);
-    updatePageAppearance((appearance) => {
-      appearance.assets["background-image"] = { mode: "none", path: null };
+    setPageAppearances((current) => {
+      const appearance = defaultThemePageAppearance(pageValue);
+      if (pageValue === "main") appearance.tokens["background-color"] = "#202124";
+      for (const asset of Object.keys(appearance.assets)) appearance.assets[asset] = { mode: "none", path: null };
+      return { ...current, [pageValue]: appearance };
     });
+    markEditorDirty();
     setSaveStatus("");
     setStatus("New theme draft. Save or apply it when ready.");
   };
@@ -1368,11 +1404,11 @@ export default function ThemeEditorPage({
         </div>
         <div className="theme-editor__header-actions">
           <button type="button" disabled={pending} onClick={() => void handleLoadTheme()}>Open Theme</button>
-          {renderedThemeSelected && <button type="button" disabled={pending || !draftDocument} onClick={() => { setNewThemeName(""); setNamingTheme(true); }}>New Theme</button>}
-          <button type="button" disabled={pending || saving || !draftDocument} onClick={() => void handleSaveTheme()}>Save Theme</button>
+          {target.kind === "flowcell" && <button type="button" disabled={pending || !draftDocument} onClick={() => { setNewThemeName(""); setNamingTheme(true); }}>New Theme</button>}
+          <button type="button" disabled={pending || saving || !draftDocument || renderedThemeSelected} onClick={() => void handleSaveTheme()}>Save Theme</button>
           <button type="button" disabled={pending} onClick={() => setLibraryMode("import")}>Import Theme</button>
           <button type="button" disabled={pending} onClick={() => void handleExportTheme()}>Export Theme</button>
-          <button type="button" disabled={pending || !draftDocument} onClick={() => void handleApply()}>Apply</button>
+          <button type="button" disabled={pending || !draftDocument || renderedThemeSelected} onClick={() => void handleApply()}>Apply</button>
           <button type="button" disabled={pending} onClick={resetDraftFromCanonical}>Discard</button>
           <button type="button" disabled={pending || preparingSave} onClick={() => void getCurrentWindow().close()}>Close</button>
         </div>
@@ -1381,7 +1417,7 @@ export default function ThemeEditorPage({
       <section className="theme-editor__card theme-editor__scope">
         <label>
           <span>Target</span>
-          <select value={targetValue} disabled={pending || libraryMode !== null} onChange={(event) => setTargetValue(event.currentTarget.value)}>
+          <select value={targetValue} disabled={pending || libraryMode !== null || creatingTheme} onChange={(event) => setTargetValue(event.currentTarget.value)}>
             <option value={FLOWCELL_TARGET_VALUE}>Main</option>
             {programNames.map((programName) => (
               <option key={programName} value={programName}>{programName}</option>
@@ -1391,7 +1427,7 @@ export default function ThemeEditorPage({
         {targetValue === FLOWCELL_TARGET_VALUE ? (
           <label>
             <span>Page</span>
-            <select value={pageValue} disabled={pending || libraryMode !== null} onChange={(event) => {
+            <select value={pageValue} disabled={pending || libraryMode !== null || creatingTheme} onChange={(event) => {
               const value = event.currentTarget.value;
               if (isFlowCellThemePageId(value)) setPageValue(value);
             }}>
@@ -1407,7 +1443,7 @@ export default function ThemeEditorPage({
         </p>}
       </section>
 
-      {renderedThemeSelected && <section className="theme-editor__card"><h2>{renderedLook.label}</h2></section>}
+      {renderedThemeSelected && renderedLook && <section className="theme-editor__card"><h2>{renderedLook.label}</h2></section>}
       {creatingTheme && <section className="theme-editor__card"><label>Theme name <input value={themeName} onChange={(event) => setThemeName(event.currentTarget.value)} /></label></section>}
       <div className="theme-editor__content" style={renderedThemeSelected ? { display: "none" } : undefined}>
       {!showingProgramPage && <div className="theme-editor__common">

@@ -7804,6 +7804,76 @@ test("new neutral Fan owners measure their own label and cannot inherit Main's d
   }
 });
 
+test("loading a Pop with fewer buttons removes orphaned color settings and preserves retained ones", () => {
+  const { document, ids } = buildButtonDocumentScopeFixture();
+  const unit = document.popoutUnits[ids.regular];
+  const [retainedId, removedId] = unit.memberPlacementIds;
+  const unrelatedId = document.surfaces[ids.toolsPanelSurface].placementIds[0];
+  const colorSetting = (surface) => ({
+    colors: { surface, text: "#111111" }, hoverEnabled: true,
+    activeEnabled: null, hoverColor: null, activeColor: null
+  });
+  document.themeOverrides[retainedId] = colorSetting("#112233");
+  document.themeOverrides[removedId] = colorSetting("#445566");
+  document.themeOverrides[unrelatedId] = colorSetting("#778899");
+  assertValidScopeFixture(document);
+  const context = { programName: "Blender", panelName: "Tools" };
+  const file = buildButtonSettingsFile(document, unit.surfaceId, context);
+  file.entries = file.entries.filter((entry) => entry.placementId !== removedId);
+  const before = structuredClone(document);
+
+  const loaded = applyButtonSettingsFile(document, unit.surfaceId, file, context);
+  assert.equal(loaded.placements[removedId], undefined);
+  assert.equal(loaded.themeOverrides[removedId], undefined);
+  assert.deepEqual(loaded.themeOverrides[retainedId], before.themeOverrides[retainedId]);
+  assert.deepEqual(loaded.themeOverrides[unrelatedId], before.themeOverrides[unrelatedId]);
+  assert.deepEqual(document, before, "loading must not mutate the original document");
+  assertValidScopeFixture(loaded);
+});
+
+test("saved Tool Set Pop and Fan settings restore field positions without restoring field actions", () => {
+  for (const enabled of [false, true]) {
+    const { document, ids } = buildButtonDocumentScopeFixture();
+    const unit = document.popoutUnits[ids.toolUnit];
+    const context = { programName: "Blender", panelName: "Tools" };
+    if (enabled) setButtonPopoutFanMode({ document, surfaceId: unit.surfaceId, enabled: true, ...context });
+    const file = buildButtonSettingsFile(document, unit.surfaceId, context);
+    const savedField = structuredClone(unit.fields[0]);
+    assert.deepEqual(file.behavior.fieldLayout, [{ id: savedField.id, kind: savedField.kind,
+      x: savedField.x, y: savedField.y, width: savedField.width, height: savedField.height,
+      zIndex: savedField.zIndex, hidden: false }]);
+    const changed = structuredClone(document);
+    Object.assign(changed.popoutUnits[ids.toolUnit].fields[0], {
+      x: 80, y: 30, width: 60, height: 50, zIndex: 5, hidden: true,
+      label: "Current field label", defaultValue: "current"
+    });
+    const before = structuredClone(changed);
+    const applied = applyButtonSettingsFile(changed, unit.surfaceId, file, context);
+    const transient = buildTransientButtonPopoutSettingsDocument(changed, file, context, `field-${enabled}`);
+    for (const restored of [applied.popoutUnits[ids.toolUnit], transient.document.popoutUnits[transient.popoutUnitId]]) {
+      const field = restored.fields[0];
+      for (const key of ["x", "y", "width", "height"]) assert.equal(field[key], savedField[key]);
+      assert.equal(field.zIndex, savedField.zIndex);
+      assert.equal(field.hidden, false);
+      assert.equal(field.label, "Current field label");
+      assert.equal(field.defaultValue, "current");
+      assert.deepEqual(field.serviceTarget, before.popoutUnits[ids.toolUnit].fields[0].serviceTarget);
+    }
+    assert.deepEqual(changed, before, "restoring saved positions must not modify the installed document");
+    const legacy = structuredClone(file);
+    delete legacy.behavior.fieldLayout;
+    const legacyLoaded = applyButtonSettingsFile(changed, unit.surfaceId, legacy, context);
+    assert.deepEqual(legacyLoaded.popoutUnits[ids.toolUnit].fields[0], before.popoutUnits[ids.toolUnit].fields[0]);
+    const incompatible = structuredClone(changed);
+    incompatible.popoutUnits[ids.toolUnit].fields[0].id = "different-field";
+    assert.throws(() => applyButtonSettingsFile(incompatible, unit.surfaceId, file, context), /no longer match the installed fields/);
+    assert.throws(() => buildTransientButtonPopoutSettingsDocument(incompatible, file, context, "incompatible"), /no longer match the installed fields/);
+    const invalid = structuredClone(file);
+    invalid.behavior.fieldLayout[0].width = -1;
+    assert.throws(() => applyButtonSettingsFile(changed, unit.surfaceId, invalid, context), /positive dimensions/);
+  }
+});
+
 test("default Pop-out selections switch saved-file pointers without changing layouts or other owners", () => {
   const { document, ids } = buildButtonDocumentScopeFixture();
   const context = { programName: "Blender", panelName: "Tools" };
@@ -7885,9 +7955,9 @@ test("known-file default selection never directly rewrites its saved setup", () 
   assert.match(handler, /setButtonDefaultPopoutChoice\(next, ownerId, choice\)/);
   assert.doesNotMatch(handler, /saveButtonSettingsFile|buildButtonSettingsFile|buildButtonSettingsScopedDocument|showSaveFileDialog/);
   const save = editor.slice(editor.indexOf("const saveSettings ="), editor.indexOf("const stageSettingsFile ="));
-  assert.ok(save.indexOf("writtenPath = await saveButtonSettingsFile") < save.indexOf("setSettingsFilePaths"));
+  assert.ok(save.indexOf("writtenPath = await saveButtonSettingsFile") < save.indexOf("store.rememberSettingsFile"));
   const stage = editor.slice(editor.indexOf("const stageSettingsFile ="), editor.indexOf("const loadDefaultSettings ="));
-  assert.match(stage, /setSettingsFilePaths/);
+  assert.match(stage, /settingsFilePath:\s*\{\s*surfaceId:\s*targetSurfaceId,\s*path:\s*sourcePath\s*\}/);
   assert.doesNotMatch(stage, /setButtonDefaultPopoutChoice/);
 });
 

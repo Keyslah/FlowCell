@@ -121,6 +121,8 @@ export async function preparePortableThemeImport(args: {
   allowSourceInstallation?: boolean;
   /** New Program setup may retain selected controls outside its packaged appearance. */
   reconcileAdditionalPanelPlacements?: boolean;
+  /** Local edits should not assign skins unless explicitly requested. */
+  respectSkinAssignment?: boolean;
 }): Promise<PreparedPortableThemeImport> {
   const original = args.document ?? await loadButtonStateDocument();
   let descriptors = [...(args.descriptors ?? await getThemeToolDescriptors(args.target)), ...(args.extraDescriptors ?? [])];
@@ -168,7 +170,8 @@ export async function preparePortableThemeImport(args: {
     prepareThemeSurfaces(candidate, args.theme, plan);
     plan = planPortableThemeImport(candidate, args.theme, args.target, descriptors);
     const next = applyPortableTheme(candidate, args.theme, plan, {
-      reconcileAdditionalPanelPlacements: args.reconcileAdditionalPanelPlacements
+      reconcileAdditionalPanelPlacements: args.reconcileAdditionalPanelPlacements,
+      respectSkinAssignment: args.respectSkinAssignment
     });
     return { document: next, plan, rollback,
       commit: async () => {

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { normalizeButtonSkinColor } from "./.compiled-button-system/button/skins/buttonSkinColors.js";
 import { rails } from "./.compiled-button-system/pages/main/mainLayout.js";
 import { FLOWCELL_THEME_PAGE_REGISTRY, defaultThemePageAppearance, renderedMainTheme } from "./.compiled-button-system/theme/themePageRegistry.js";
+import { rememberedThemePlacements, themeSelectionWithPlacements } from "./.compiled-button-system/theme/themeEditorState.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = path.resolve(root, "..");
@@ -142,7 +143,7 @@ function deferredThemeOperation() {
 function saveThemeHarness(overrides = {}) {
   const calls = [];
   const context = {
-    pending: false, draftDocument: { revision: 1 }, saveInFlight: { current: false },
+    pending: false, draftDocument: { revision: 1 }, saveInFlight: { current: false }, renderedThemeSelected: false,
     preparingSaveRef: { current: false },
     mounted: { current: true }, saveContext: { current: { revision: 1 } },
     target: { kind: "program", programName: "Blender", panelName: null },
@@ -355,6 +356,7 @@ test("complete theme capture freezes document, gradient and selection sets befor
     draftDocument: document, target: { kind: "program", programName: "Blender" },
     themeName: "Green", activeTheme: null, gradient, contribution, contributionAvailable: true,
     selectedPageAppearance: null, skinAssignmentPlacementIds: assignments, highlightColorResetPlacementIds: resets,
+    authoredPlacementIds: { current: null }, dirtyPlacementIds: { current: new Set() },
     cloneButtonDocument: structuredClone, listThemePlacements: () => [{ id: "one" }],
     embedLocalButtonSkinFamilies: async (snapshot) => snapshot,
     getThemeToolDescriptors: async () => [], captureThemeFile: (snapshot) => snapshot,
@@ -373,6 +375,25 @@ test("complete theme capture freezes document, gradient and selection sets befor
   assert.deepEqual([...snapshot.theme.highlightColorResetPlacementIds.hover], ["one"]);
 });
 
+test("page-only Apply captures no Button placements, even on an existing theme", async () => {
+  const document = { revision: 1 };
+  const captured = [];
+  const capture = themeCallback("ThemeEditorPage.tsx", "captureCompleteTheme", {
+    draftDocument: document, target: { kind: "flowcell", page: "main" },
+    themeName: "Page", activeTheme: null, gradient: {}, contribution: { current: null },
+    contributionAvailable: false, selectedPageAppearance: defaultThemePageAppearance("main"),
+    authoredPlacementIds: { current: null }, dirtyPlacementIds: { current: new Set() },
+    skinAssignmentPlacementIds: { current: new Set() },
+    highlightColorResetPlacementIds: { current: { hover: new Set(), active: new Set() } },
+    cloneButtonDocument: structuredClone, getThemeToolDescriptors: async () => [],
+    captureThemeFile: (options) => options,
+    capturePortableTheme: (options) => { captured.push(options); return options; }
+  });
+  await capture({ localApply: true });
+  assert.deepEqual([...captured[0].includedPlacementIds], []);
+  assert.equal(captured[0].document, document);
+});
+
 test("legacy theme apply keeps omitted host fields out and reuses its captured transaction snapshot", async () => {
   const previous = { version: 1, sourceId: "example.theme", sourceVersion: "1", assetFields: [],
     state: { fields: { tabs_hex: "#111111", hdri_path: "C:/current.hdr", static_background_path: "C:/current.png", world_strength: 2 },
@@ -386,7 +407,7 @@ test("legacy theme apply keeps omitted host fields out and reuses its captured t
   let selectedSnapshot;
   const apply = themeCallback("ThemeEditorPage.tsx", "applyLoadedTheme", {
     contribution: { current: { loadLegacy: async () => legacy, validate: async () => {}, capture: async () => { counts.capture++; return previous; } } },
-    target: { kind: "program", programName: "Example" },
+    target: { kind: "program", programName: "Example" }, authoredPlacementIds: { current: null },
     loadButtonStateDocument: async () => { counts.document++; return latest; },
     getThemeToolDescriptors: async () => { counts.descriptors++; return descriptors; },
     applyLegacyProgramAppearance: (document, _target, _settings, _appearance, actualDescriptors) => {
@@ -430,6 +451,7 @@ test("a rendered look hides editor controls only after the page change is commit
 
   const accept = themeCallback("ThemeEditorPage.tsx", "acceptCommittedTheme", {
     dirtyPlacementIds: { current: new Set() }, editorDirty: { current: true },
+    skinAssignmentPlacementIds: { current: new Set() },
     canonicalBaseline: { current: null }, setCanonicalDocument: () => {},
     setDraftDocument: () => {}, cloneButtonDocument: (value) => value,
     setPageAppearances: (change) => { draft = change(draft); },
@@ -437,6 +459,20 @@ test("a rendered look hides editor controls only after the page change is commit
   });
   accept({}, draft.main);
   assert.equal(renderedMainTheme(committed.main)?.label, "Concrete Moss");
+});
+
+test("a successful Apply clears one-shot skin assignment intents", () => {
+  const dirty = { current: new Set(["key"]) };
+  const assignments = { current: new Set(["key"]) };
+  const accept = themeCallback("ThemeEditorPage.tsx", "acceptCommittedTheme", {
+    dirtyPlacementIds: dirty, skinAssignmentPlacementIds: assignments, editorDirty: { current: true },
+    canonicalBaseline: { current: null }, setCanonicalDocument: () => {},
+    setDraftDocument: () => {}, cloneButtonDocument: structuredClone,
+    setPageAppearances: () => {}, setCommittedPageAppearances: () => {}
+  });
+  accept({}, null);
+  assert.equal(dirty.current.size, 0);
+  assert.equal(assignments.current.size, 0);
 });
 
 test("rendered themes keep management controls and can start an editable draft", () => {
@@ -447,16 +483,22 @@ test("rendered themes keep management controls and can start an editable draft",
   }
   assert.doesNotMatch(header, /!renderedThemeSelected/);
   let draft = defaultThemePageAppearance("main");
+  draft.tokens["background-color"] = "#FA1234";
   const previousTheme = { current: null };
   let selection = { id: "default", path: "default.json", name: "default" };
   let name = "default";
   let creating = false;
   const start = themeCallback("ThemeEditorPage.tsx", "startNewTheme", {
     previousTheme, activeTheme: selection, themeName: name,
+    authoredPlacementIds: { current: null }, dirtyPlacementIds: { current: new Set(["old"]) },
+    skinAssignmentPlacementIds: { current: new Set(["old"]) },
+    highlightColorResetPlacementIds: { current: { hover: new Set(), active: new Set() } },
+    canonicalDocument: null, setDraftDocument: () => {}, cloneButtonDocument: structuredClone,
+    setGradient: () => {}, DEFAULT_GRADIENT: {}, pageValue: "main", defaultThemePageAppearance,
+    setPageAppearances: (change) => { draft = change({ main: draft }).main; }, markEditorDirty: () => {},
     setActiveTheme: (value) => { selection = value; },
     setThemeName: (value) => { name = value; },
     setCreatingTheme: (value) => { creating = value; }, setNamingTheme: () => {},
-    updatePageAppearance: (mutate) => { draft = structuredClone(draft); mutate(draft); },
     setSaveStatus: () => {}, setStatus: () => {}
   });
   start("   ");
@@ -467,9 +509,89 @@ test("rendered themes keep management controls and can start an editable draft",
   assert.equal(name, "My Theme");
   assert.equal(creating, true);
   assert.equal(renderedMainTheme(draft), null);
+  assert.equal(draft.tokens["background-color"], "#202124");
+  assert.deepEqual(draft.assets["background-image"], { mode: "none", path: null });
   assert.equal(previousTheme.current.selection.name, "default");
   assert.match(source, /aria-labelledby="new-theme-title"/);
   assert.match(source, /startNewTheme\(newThemeName\)/);
+});
+
+test("the built-in rendered look cannot be saved over or applied as an edit", async () => {
+  const builtin = defaultThemePageAppearance("main");
+  const context = {
+    pending: false, draftDocument: {}, saveInFlight: { current: false },
+    target: { kind: "flowcell", page: "main" }, creatingTheme: false,
+    committedPageAppearances: { main: builtin }, pageValue: "main", renderedMainTheme, renderedThemeSelected: true,
+    setPending: () => assert.fail("built-in apply must not start"),
+    setSaving: () => assert.fail("built-in save must not start")
+  };
+  await themeCallback("ThemeEditorPage.tsx", "handleApply", context)();
+  await themeCallback("ThemeEditorPage.tsx", "handleSaveTheme", context)();
+  const source = read("src", "pages", "theme", "ThemeEditorPage.tsx");
+  assert.match(source, /disabled=\{pending \|\| saving \|\| !draftDocument \|\| renderedThemeSelected\}/);
+  assert.match(source, /disabled=\{pending \|\| !draftDocument \|\| renderedThemeSelected\}/);
+});
+
+test("rendered Australian look hides editing controls despite a stale personal theme selection", () => {
+  const renderedLook = renderedMainTheme(defaultThemePageAppearance("main"));
+  assert.equal(renderedLook?.id, "shrubland-australian-gravel");
+  const stale = { id: "qa-theme", path: "QA.json", name: "QA" };
+  const selected = themeCallback("ThemeEditorPage.tsx", "renderedThemeSelected", {
+    renderedLook, creatingTheme: false, activeTheme: stale, authoredPlacementIds: { current: new Set(["old-button"]) }
+  });
+  assert.equal(selected, true);
+  const newDraft = themeCallback("ThemeEditorPage.tsx", "renderedThemeSelected", { renderedLook, creatingTheme: true });
+  assert.equal(newDraft, false);
+  const source = read("src", "pages", "theme", "ThemeEditorPage.tsx");
+  assert.match(source, /className="theme-editor__content" style=\{renderedThemeSelected \? \{ display: "none" \}/);
+});
+
+test("empty and partial authored scopes survive remembered theme serialization", () => {
+  const selection = { id: "new", path: "new.json", name: "New" };
+  for (const ids of [new Set(), new Set(["one", "two"])]) {
+    const restored = JSON.parse(JSON.stringify(themeSelectionWithPlacements(selection, ids)));
+    assert.deepEqual(rememberedThemePlacements(restored), ids);
+  }
+  assert.equal(rememberedThemePlacements(selection), null);
+  assert.equal(rememberedThemePlacements({ authoredPlacementIds: [123] }), null);
+});
+
+test("applying an unsaved new theme remembers its user-owned identity", async () => {
+  const remembered = [];
+  const apply = themeCallback("ThemeEditorPage.tsx", "handleApply", {
+    pending: false, renderedThemeSelected: false, creatingTheme: true, activeTheme: null, themeName: "New",
+    captureCompleteTheme: async () => ({ theme: { gradient: null, buttons: [] } }),
+    commitCompleteTheme: async () => ({ warnings: [] }),
+    rememberTheme: (value) => remembered.push(value), setCreatingTheme: () => {},
+    previousTheme: { current: null }, DEFAULT_GRADIENT: {}, target: { kind: "flowcell", page: "main" },
+    writeThemeEditorScopeState: () => {}, setGradient: () => {}, setStatus: () => {}, setPending: () => {},
+    warningSuffix: () => "", errorMessage: String
+  });
+  await apply();
+  assert.deepEqual(remembered, [{ id: "", path: "", name: "New" }]);
+  const saved = themeSelectionWithPlacements(remembered[0], new Set());
+  assert.deepEqual(rememberedThemePlacements(saved), new Set());
+});
+
+test("later Button edits update the remembered partial scope after Apply", async () => {
+  const authored = { current: new Set() };
+  const selection = { id: "", path: "", name: "New" };
+  let stored;
+  const apply = themeCallback("ThemeEditorPage.tsx", "handleApply", {
+    pending: false, renderedThemeSelected: false, creatingTheme: false, activeTheme: selection,
+    authoredPlacementIds: authored, themeName: "New",
+    captureCompleteTheme: async () => ({ theme: { gradient: null, buttons: [] } }),
+    commitCompleteTheme: async () => ({ warnings: [] }),
+    rememberTheme: (value) => { stored = JSON.stringify(themeSelectionWithPlacements(value, authored.current)); },
+    setCreatingTheme: () => {}, previousTheme: { current: null }, DEFAULT_GRADIENT: {},
+    target: { kind: "flowcell", page: "main" }, writeThemeEditorScopeState: () => {},
+    setGradient: () => {}, setStatus: () => {}, setPending: () => {}, warningSuffix: () => "", errorMessage: String
+  });
+  await apply();
+  assert.deepEqual(rememberedThemePlacements(JSON.parse(stored)), new Set());
+  authored.current.add("edited-button");
+  await apply();
+  assert.deepEqual(rememberedThemePlacements(JSON.parse(stored)), new Set(["edited-button"]));
 });
 
 test("Import Theme opens a file picker and offers a retry", () => {
@@ -819,7 +941,7 @@ test("Theme Editor is a bulk override and saved-skin assignment workflow", () =>
   const handleApply = editor.slice(handleApplyStart, handleApplyEnd);
   assert.match(
     handleApply,
-    /const committed = await commitCompleteTheme\(theme\)/
+    /const committed = await commitCompleteTheme\(theme, undefined, \{ localApply: true \}\)/
   );
   assert.match(file, /isFlowCellThemeFile\(theme\)/);
   assert.match(file, /initialDirectory: await flowCellThemeDirectory\(target\)/);
@@ -836,7 +958,7 @@ test("Theme Editor preserves loaded default-highlight resets without exposing le
   assert.match(editor, /const highlightColorResetPlacementIds = useRef/);
   assert.match(editor, /hover: new Set\(highlightColorResetPlacementIds\.current\.hover\)/);
   assert.match(editor, /active: new Set\(highlightColorResetPlacementIds\.current\.active\)/);
-  assert.match(editor, /const handleApply[\s\S]*?commitCompleteTheme\(theme\)/);
+  assert.match(editor, /const handleApply[\s\S]*?commitCompleteTheme\(theme, undefined, \{ localApply: true \}\)/);
   assert.match(editor, /adoptHighlightColorResetIntents\(scoped, committed\.applied\)/);
   assert.doesNotMatch(editor, /applyHighlightChange|useDefaultHighlightColor|highlightSummary/);
 });

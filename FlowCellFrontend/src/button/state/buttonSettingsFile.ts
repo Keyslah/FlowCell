@@ -16,6 +16,7 @@ import type {
   ButtonSurface,
   ButtonSurfaceKind,
   ButtonThemeOverride,
+  ButtonToolField,
   ProgramPopoutColorOverride,
   ToolSetButtonPopoutUnit,
   ButtonWindowFitMode
@@ -86,6 +87,11 @@ interface ButtonSettingsRegularPopoutBehavior extends ButtonSettingsPopoutBehavi
 interface ButtonSettingsToolSetPopoutBehavior extends ButtonSettingsPopoutBehaviorBase {
   kind: "tool-set-popout";
   ownerButtonId: string;
+  /** Layout only; field actions and values remain owned by the installed Tool Set. */
+  fieldLayout?: Array<Pick<ButtonToolField, "id" | "kind" | "x" | "y" | "width" | "height"> & {
+    zIndex?: number;
+    hidden?: boolean;
+  }>;
 }
 
 interface ButtonSettingsFanBehavior {
@@ -502,13 +508,38 @@ function validateBehavior(
         "kind", "interactionMode", "ownerButtonId", "ownerPlacementId", "openRule",
         "closeRule", "transparency", "pinnedDefault", "windowFitMode",
         ...("fanAnimation" in value ? ["fanAnimation"] : []),
-        ...("closeControlOffset" in value ? ["closeControlOffset"] : [])
+        ...("closeControlOffset" in value ? ["closeControlOffset"] : []),
+        ...(value.kind === "tool-set-popout" && "fieldLayout" in value ? ["fieldLayout"] : [])
       ],
       path,
       issues
     );
     if (value.closeControlOffset !== undefined && !isButtonWindowCloseOffset(value.closeControlOffset)) issues.push(`${path}.closeControlOffset: Expected finite x/y offsets.`);
     if ("fanAnimation" in value) validateFanAnimation(value.fanAnimation, `${path}.fanAnimation`, issues);
+    if (value.kind === "tool-set-popout" && "fieldLayout" in value) {
+      if (!Array.isArray(value.fieldLayout)) {
+        issues.push(`${path}.fieldLayout: Expected an array of Tool Set field layouts.`);
+      } else {
+        const ids = new Set<string>();
+        value.fieldLayout.forEach((field, index) => {
+          const fieldPath = `${path}.fieldLayout.${index}`;
+          if (!isObject(field)) { issues.push(`${fieldPath}: Expected a field layout.`); return; }
+          hasExactKeys(field, ["id", "kind", "x", "y", "width", "height",
+            ...("zIndex" in field ? ["zIndex"] : []), ...("hidden" in field ? ["hidden"] : [])], fieldPath, issues);
+          if (!nonemptyString(field.id) || ids.has(field.id)) issues.push(`${fieldPath}.id: Expected a unique nonempty field ID.`);
+          else ids.add(field.id);
+          if (!["text", "number", "range", "select", "toggle", "path", "color", "display"].includes(String(field.kind))) {
+            issues.push(`${fieldPath}.kind: Unsupported field kind.`);
+          }
+          if (![field.x, field.y, field.width, field.height].every(isFiniteNumber) ||
+              Number(field.width) <= 0 || Number(field.height) <= 0) {
+            issues.push(`${fieldPath}: Expected finite coordinates and positive dimensions.`);
+          }
+          if (field.zIndex !== undefined && !isFiniteNumber(field.zIndex)) issues.push(`${fieldPath}.zIndex: Expected a finite number.`);
+          if (field.hidden !== undefined && typeof field.hidden !== "boolean") issues.push(`${fieldPath}.hidden: Expected a boolean.`);
+        });
+      }
+    }
     if (placementKind !== "pop-out") {
       issues.push(`${path}.kind: Pop-out behavior requires Pop-out settings.`);
     }
@@ -858,8 +889,27 @@ function resolveBehavior(
     windowFitMode: unit.windowFitMode ?? "surface"
   };
   return unit.kind === "tool-set"
-    ? { kind: "tool-set-popout", ownerButtonId: unit.ownerButtonId, ...common }
+    ? { kind: "tool-set-popout", ownerButtonId: unit.ownerButtonId, ...common,
+        fieldLayout: unit.fields.map(({ id, kind, x, y, width, height, zIndex, hidden }) =>
+          ({ id, kind, x, y, width, height, ...(isFiniteNumber(zIndex) ? { zIndex } : {}), hidden: hidden === true })) }
     : { kind: "regular-popout", ownerButtonId: unit.ownerButtonId ?? null, ...common };
+}
+
+function restoreToolSetFieldLayout(
+  fields: readonly ButtonToolField[],
+  layout: ButtonSettingsToolSetPopoutBehavior["fieldLayout"]
+): ButtonToolField[] {
+  // Older settings did not include field positions; retain their installed layout.
+  if (!layout) return [...fields];
+  const savedById = new Map(layout.map((field) => [field.id, field]));
+  if (savedById.size !== fields.length || fields.some((field) => savedById.get(field.id)?.kind !== field.kind)) {
+    throw new Error("These Tool Set settings no longer match the installed fields, so their saved layout cannot be restored.");
+  }
+  return fields.map((field) => {
+    const { x, y, width, height, zIndex, hidden } = savedById.get(field.id)!;
+    return { ...field, x, y, width, height,
+      ...(zIndex === undefined ? {} : { zIndex }), ...(hidden === undefined ? {} : { hidden }) };
+  });
 }
 
 export function buildButtonSettingsFile(
@@ -1054,10 +1104,35 @@ function mapCrossToolSetSettingsFile(
   const mappedOwnerEntry = savedOwnerEntry
     ? mappedEntries[file.entries.indexOf(savedOwnerEntry)]
     : undefined;
+  let fieldLayout = behavior.fieldLayout;
+  if (fieldLayout) {
+    if (fieldLayout.length !== unit.fields.length) {
+      throw new Error("These Tool Set settings no longer match the installed fields, so their saved layout cannot be restored.");
+    } else {
+      const remainingFields = [...unit.fields];
+      const matches = fieldLayout.map((saved) => {
+        const index = remainingFields.findIndex((field) => field.id === saved.id && field.kind === saved.kind);
+        return index < 0 ? undefined : remainingFields.splice(index, 1)[0];
+      });
+      const mapped = fieldLayout.map((saved, savedIndex) => {
+        if (matches[savedIndex]) return { ...saved, id: matches[savedIndex]!.id };
+        const index = remainingFields.findIndex((field) => field.kind === saved.kind);
+        if (index < 0) return null;
+        const [target] = remainingFields.splice(index, 1);
+        return { ...saved, id: target.id };
+      });
+      if (mapped.some((field) => field === null)) {
+        throw new Error("These Tool Set settings no longer match the installed fields, so their saved layout cannot be restored.");
+      }
+      fieldLayout = mapped.filter((field): field is NonNullable<typeof field> => field !== null);
+    }
+  }
+  const { fieldLayout: _sourceFieldLayout, ...mappedBehavior } = file.behavior;
   return {
     ...structuredClone(file),
     behavior: {
-      ...structuredClone(file.behavior),
+      ...structuredClone(mappedBehavior),
+      ...(fieldLayout ? { fieldLayout } : {}),
       ownerButtonId: unit.ownerButtonId,
       ownerPlacementId: mappedOwnerEntry?.placementId ?? null
     },
@@ -1159,6 +1234,7 @@ function updateSurfaceOwnerRecords(
       return;
     }
     if (unit.kind === "tool-set" && file.behavior.kind === "tool-set-popout") {
+      unit.fields = restoreToolSetFieldLayout(unit.fields, file.behavior.fieldLayout);
       const ownerPlacements = surface.placementIds.filter(
         (placementId) => document.placements[placementId]?.buttonId === unit.ownerButtonId
       );
@@ -1235,7 +1311,8 @@ function omitDeletedPopoutButtons(document: ButtonStateDocument, file: ButtonSet
   next.entries = next.entries.filter(entry => Boolean(document.buttons[entry.buttonId]));
   if (next.behavior.kind === "tool-set-popout" && !document.buttons[next.behavior.ownerButtonId]) {
     next.surface.kind = "regular-popout";
-    next.behavior = { ...next.behavior, kind: "regular-popout", ownerButtonId: null, ownerPlacementId: null, interactionMode: "pop" };
+    const { fieldLayout: _fieldLayout, ...behavior } = next.behavior;
+    next.behavior = { ...behavior, kind: "regular-popout", ownerButtonId: null, ownerPlacementId: null, interactionMode: "pop" };
   }
   if (next.behavior.kind === "regular-popout" && next.behavior.ownerButtonId && !document.buttons[next.behavior.ownerButtonId]) {
     next.behavior.ownerButtonId = null;
@@ -1294,8 +1371,12 @@ export function applyButtonSettingsFile(
   const previousPlacementByButtonId = new Map(
     previousPlacements.map((placement) => [placement.buttonId, placement])
   );
+  const previousThemeOverrides = new Map(
+    previousPlacements.map((placement) => [placement.buttonId, next.themeOverrides?.[placement.id]])
+  );
   for (const placement of previousPlacements) {
     delete next.placements[placement.id];
+    if (next.themeOverrides) delete next.themeOverrides[placement.id];
     if (next.programPopoutColorOverrides) delete next.programPopoutColorOverrides[placement.id];
     if (next.programPopoutThemeLocks) delete next.programPopoutThemeLocks[placement.id];
   }
@@ -1335,6 +1416,11 @@ export function applyButtonSettingsFile(
       zIndex: nextSurface.placementIds.length
     };
     nextSurface.placementIds.push(placementId);
+    const previousThemeOverride = previousThemeOverrides.get(entry.buttonId);
+    if (previousThemeOverride) {
+      next.themeOverrides ??= {};
+      next.themeOverrides[placementId] = previousThemeOverride;
+    }
     if (entry.popoutColorOverride) {
       next.programPopoutColorOverrides ??= {};
       next.programPopoutColorOverrides[placementId] = normalizeProgramPopoutColorOverride(entry.popoutColorOverride)!;
@@ -1533,6 +1619,7 @@ export function buildTransientButtonPopoutSettingsDocument(
     }
     unit = {
       ...structuredClone(sourceUnit),
+      fields: restoreToolSetFieldLayout(sourceUnit.fields, behavior.fieldLayout),
       templateUnitId: sourceUnit.templateUnitId ?? sourceUnit.id,
       id: transientUnitId,
       name: file.surface.name,

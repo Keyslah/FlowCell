@@ -1,6 +1,7 @@
 import type {
   ButtonFanAnimationSettings,
-  ButtonPlacement
+  ButtonPlacement,
+  ButtonRect
 } from "../types.js";
 
 export type ButtonFanMotionStyle = "spin";
@@ -91,4 +92,19 @@ export function resolveButtonFanMotionItems(args: {
 
 export function buttonFanCollapsedTransform(item: ButtonFanMotionItem): string {
   return `translate(${item.offsetX}px, ${item.offsetY}px) rotate(${item.rotationDeg}deg) scale(${item.scale})`;
+}
+
+/** A Tool Set travels as one intact arrangement, including its fields. */
+export function resolveToolSetFanGroupTransform(
+  owner: ButtonRect,
+  content: readonly ButtonRect[]
+): string {
+  if (content.length === 0) return "translate(0px, 0px)";
+  const left = Math.min(...content.map((rect) => rect.x));
+  const top = Math.min(...content.map((rect) => rect.y));
+  const right = Math.max(...content.map((rect) => rect.x + rect.width));
+  const bottom = Math.max(...content.map((rect) => rect.y + rect.height));
+  const x = owner.x + owner.width / 2 - (left + right) / 2;
+  const y = owner.y + owner.height / 2 - (top + bottom) / 2;
+  return `translate(${x}px, ${y}px)`;
 }

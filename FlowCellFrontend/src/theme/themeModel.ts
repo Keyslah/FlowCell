@@ -623,6 +623,8 @@ export function captureThemeFile(args: {
     scatterEnabled: boolean;
   }>>;
   skinAssignmentPlacementIds?: ReadonlySet<string>;
+  /** Omitted placements must not be cloned when capturing a partial theme. */
+  includedPlacementIds?: ReadonlySet<string>;
   highlightColorResetPlacementIds?: {
     hover: ReadonlySet<string>;
     active: ReadonlySet<string>;
@@ -638,7 +640,9 @@ export function captureThemeFile(args: {
           : defaultThemePageAppearance(args.target.page))
       )
     : null;
-  const buttons = listThemePlacements(args.document, args.target).flatMap((placement) => {
+  const buttons = listThemePlacements(args.document, args.target)
+    .filter((placement) => !args.includedPlacementIds || args.includedPlacementIds.has(placement.id))
+    .flatMap((placement) => {
     const button = args.document.buttons[placement.buttonId];
     const surface = args.document.surfaces[placement.surfaceId];
     const sourceSkin = button

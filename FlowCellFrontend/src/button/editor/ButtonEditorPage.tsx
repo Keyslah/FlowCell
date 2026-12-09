@@ -1,4 +1,5 @@
 import { editButtonPlacementPresentation, resolveButtonPlacementPresentation } from "../state/buttonPresentation.js";
+import { buttonEditorHistoryShortcut } from "./buttonEditorHistoryKeys";
 import { addPopoutButtons, removePopoutButtons, forkToolsetPopout, hydrateEditorPopout, mergeAddedButtonRecords, popoutAddCandidates, topLeftButtonPlacement } from "./buttonEditorMembership";
 import { resolveButtonSkinSizingMode } from "../skins/buttonSkinSizing";
 import {
@@ -73,7 +74,7 @@ import {
 } from "../state/ButtonStateRepository";
 import { assignInstalledToolSetSkins } from "../state/installedToolSetSkins";
 import { captureToolsetPackage } from "./toolsetPackageExport";
-import { useButtonEditorStore } from "../state/ButtonEditorStore";
+import { useButtonEditorStore, type ButtonEditorNavigation } from "../state/ButtonEditorStore";
 import {
   publishButtonCommit,
   publishButtonDraft,
@@ -646,7 +647,8 @@ function ButtonEditorContent({
   initialContext?: ButtonEditorWindowContext;
   initialRegisteredPanels: readonly RegisteredProgramPanels[];
 }) {
-  const store = useButtonEditorStore(initialDocument);
+  const historyNavigationRef = useRef<ButtonEditorNavigation | null>(null);
+  const store = useButtonEditorStore(initialDocument, () => historyNavigationRef.current);
   const storeRef = useRef(store);
   const draftDocumentRef = useRef(store.draft);
   storeRef.current = store;
@@ -679,6 +681,10 @@ function ButtonEditorContent({
   );
   const [programName, setProgramName] = useState(initialSelection.programName);
   const [panelName, setPanelName] = useState(initialSelection.panelName);
+  historyNavigationRef.current = {
+    programName, panelName, surfaceId: selectedSurfaceId, focusedPlacementId,
+    selectedPlacementIds: [...selectedPlacementIds]
+  };
   const [lockedImportDestination, setLockedImportDestination] = useState<{
     programName: string;
     panelName: string;
@@ -690,7 +696,7 @@ function ButtonEditorContent({
   );
   const [busy, setBusyState] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [settingsFilePaths, setSettingsFilePaths] = useState<Record<string, string | null>>({});
+  const settingsFilePaths = store.settingsFilePaths;
   const [pendingDefaultPopout, setPendingDefaultPopout] = useState<{
     ownerId: string;
     surfaceId: string;
@@ -709,6 +715,19 @@ function ButtonEditorContent({
     busyRef.current = next;
     setBusyState(next);
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (busyRef.current || addSurfaceId !== null) return;
+      const shortcut = buttonEditorHistoryShortcut(event);
+      if (!shortcut || (shortcut === "redo" && !store.canRedo) || (shortcut === "undo" && !store.canUndo)) return;
+      event.preventDefault();
+      if (shortcut === "redo") store.redo(); else store.undo();
+      setMessage(shortcut === "redo" ? "Redid the last editor change." : "Undid the last editor change.");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [addSurfaceId, store.canUndo, store.canRedo, store.undo, store.redo]);
 
   const selectedPlacement = focusedPlacementId ? store.draft.placements[focusedPlacementId] ?? null : null;
   useEffect(() => {
@@ -1022,6 +1041,24 @@ function ButtonEditorContent({
     });
   }, [focusedPlacementId, panelName, programName, selectedSurfaceId, store.draft]);
   useEffect(() => {
+    const selection = store.historyNavigation?.selection;
+    if (!selection) return;
+    const surfaceId = store.draft.surfaces[selection.surfaceId]
+      ? selection.surfaceId
+      : resolveButtonEditorPanelSurfaceId(store.draft, selection.programName, selection.panelName) ?? "";
+    const belongsToSurface = (id: string) => store.draft.placements[id]?.surfaceId === surfaceId;
+    const focused = selection.focusedPlacementId && belongsToSurface(selection.focusedPlacementId)
+      ? selection.focusedPlacementId : null;
+    setProgramName(selection.programName);
+    setPanelName(selection.panelName);
+    setSelectedSurfaceId(surfaceId);
+    setFocusedPlacementId(focused);
+    setSelectedPlacementIds(new Set(selection.selectedPlacementIds.filter(belongsToSurface)));
+    setPendingDefaultPopout(null);
+    setActivePage("placement");
+    setReorderMode(false);
+  }, [store.historyNavigation]);
+  useEffect(() => {
     const surface = store.committed.surfaces[selectedSurfaceId];
     const identity = surface
       ? resolveButtonEditorSurfaceIdentity(store.committed, surface.id) ??
@@ -1252,7 +1289,7 @@ function ButtonEditorContent({
     }, draft => { setButtonSavedPopoutChoice(draft, unit.ownerButtonId, choice); }, "New Pop-out Settings saved. The original Tool Set is unchanged.");
     setBusy(true);
     if (!associated) throw new Error("The new file was created, but its Pop-out association could not be saved. The original Tool Set is unchanged.");
-    setSettingsFilePaths(current => ({ ...current, [fork.surfaceId]: written }));
+    store.rememberSettingsFile(fork.surfaceId, written);
     setSelectedSurfaceId(fork.surfaceId);
     const focused = focusedPlacementId ? fork.placementIds.get(focusedPlacementId) ?? null : null;
     setFocusedPlacementId(focused);
@@ -1622,7 +1659,7 @@ function ButtonEditorContent({
         panelName
       });
       writtenPath = await saveButtonSettingsFile(targetPath, committedSettingsFile);
-      setSettingsFilePaths((current) => ({ ...current, [selectedSurfaceId]: writtenPath }));
+      store.rememberSettingsFile(selectedSurfaceId, writtenPath);
       if (defaultPopoutOwnerId) {
         const ownerId = defaultPopoutOwnerId;
         const choice = createButtonDefaultPopoutChoice(ownerId, selectedSurfaceId, writtenPath);
@@ -1684,8 +1721,10 @@ function ButtonEditorContent({
     const targetSurfaceId = unit?.kind === "tool-set" && !unit.templateUnitId
       ? forkToolsetPopout(base, selectedSurfaceId).surfaceId : selectedSurfaceId;
     const loadedDocument = applyButtonSettingsFile(base, targetSurfaceId, settingsFile, { programName, panelName });
-    store.transact(() => loadedDocument, { label: `Load ${settingsPlacementLabel} settings` });
-    setSettingsFilePaths((current) => ({ ...current, [targetSurfaceId]: sourcePath }));
+    store.transact(() => loadedDocument, {
+      label: `Load ${settingsPlacementLabel} settings`,
+      settingsFilePath: { surfaceId: targetSurfaceId, path: sourcePath }
+    });
     const firstPlacementId = loadedDocument.surfaces[targetSurfaceId]?.placementIds[0] ?? null;
     setSelectedSurfaceId(targetSurfaceId);
     setFocusedPlacementId(firstPlacementId);
@@ -1755,8 +1794,10 @@ function ButtonEditorContent({
         } else {
           arrangeDefaultPanelButtons(next, surfaceId);
         }
-        store.transact(() => next, { label: `Load ${settingsPlacementLabel} grid default` });
-        setSettingsFilePaths((current) => ({ ...current, [surfaceId]: null }));
+        store.transact(() => next, {
+          label: `Load ${settingsPlacementLabel} grid default`,
+          settingsFilePath: { surfaceId, path: null }
+        });
         const firstPlacementId = next.surfaces[surfaceId].placementIds[0] ?? null;
         setSelectedSurfaceId(surfaceId);
         setFocusedPlacementId(firstPlacementId);
@@ -1805,8 +1846,10 @@ function ButtonEditorContent({
       if (unit?.kind !== "regular" || !applyPanelPopoutPreset(next, unit, preset)) {
         throw new Error("This Pop-out no longer has the complete Collections preset's Buttons.");
       }
-      store.transact(() => next, { label: "Load Collections Pop-out preset" });
-      setSettingsFilePaths((current) => ({ ...current, [selectedSurfaceId]: null }));
+      store.transact(() => next, {
+        label: "Load Collections Pop-out preset",
+        settingsFilePath: { surfaceId: selectedSurfaceId, path: null }
+      });
       const first = unit.memberPlacementIds[0] ?? null;
       setFocusedPlacementId(first);
       setSelectedPlacementIds(new Set(first ? [first] : []));
@@ -3508,6 +3551,12 @@ function ButtonEditorContent({
             }}
           />
           <div className="button-editor-sidebar__actions">
+            <div className="button-editor-history" role="group" aria-label="Editor history">
+              <button type="button" disabled={busy || !store.canUndo} title="Undo the last editor change (Ctrl+Z)"
+                onClick={() => { store.undo(); setMessage("Undid the last editor change."); }}>Undo</button>
+              <button type="button" disabled={busy || !store.canRedo} title="Redo the last editor change (Ctrl+Y or Ctrl+Shift+Z)"
+                onClick={() => { store.redo(); setMessage("Redid the last editor change."); }}>Redo</button>
+            </div>
             {settingsPlacementKind === "pop-out" && selectedSurfaceUnit ? (
               <>
                 <label className="button-editor-check" title={`Applies to the whole ${defaultPopoutScopeLabel}.`}>
