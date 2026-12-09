@@ -1,3 +1,6 @@
+2026-12-08 FlowCell 0.1.23 release preparation
+- Application and package version changes from 0.1.22 to 0.1.23, incorporating the Button Editor, saved Tool Set, and Theme Editor updates listed below.
+
 2026-12-08 Button Editor and saved Tool Set fixes
 - Saved Tool Set Pop-outs and Fans retain their button and field arrangements when opened; Fan animation moves the whole Tool Set together. Newly saved files include field positions, visibility, and layering. If installed fields no longer match, FlowCell reports the mismatch instead of silently changing the saved shape. Older files remain readable.
 - Loading a Pop-out removes color settings for buttons no longer in the saved arrangement while retaining settings for buttons that remain.
