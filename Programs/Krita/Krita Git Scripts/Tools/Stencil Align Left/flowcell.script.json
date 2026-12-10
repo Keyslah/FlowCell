@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.stencil-align-left",
+  "label": "Stencil Align Left",
+  "tooltip": "Stencil Align Left using the selected guides and current Stencil Assistants settings in the Krita preview.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

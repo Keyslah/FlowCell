@@ -44,6 +44,7 @@ export interface InstalledPageDescriptor {
     height: number;
     minWidth: number;
     minHeight: number;
+    frameless?: boolean;
     alwaysOnTop: boolean;
   };
   declaredResourcePaths: string[];
@@ -210,7 +211,8 @@ function buildBridgeSource(descriptor: InstalledPageDescriptor, nonce: string): 
     refreshEvents: descriptor.refreshEvents,
     themeContribution: descriptor.themeContribution,
     embeddedTheme: descriptor.embeddedTheme === true,
-    coreOwned: descriptor.coreOwned === true
+    coreOwned: descriptor.coreOwned === true,
+    frameless: descriptor.window?.frameless === true
   };
   return escapeInlineScript(`(() => {
     "use strict";
@@ -273,6 +275,7 @@ function buildBridgeSource(descriptor: InstalledPageDescriptor, nonce: string): 
     });
     Object.defineProperty(window, "flowcellPage", {
       value: Object.freeze({ descriptor, request,
+        close: () => { if (descriptor.frameless) sendNative({ channel, type: "close", nonce }); },
         setThemeHandler: (handler) => { themeHandler = typeof handler === "function" ? handler : null; },
         themeReady: () => { if (descriptor.embeddedTheme) sendNative({ channel, type: "theme-ready", nonce }); },
         themeLibrary: (action) => {
@@ -575,6 +578,10 @@ export default function InstalledPageWindowPage({
             return;
           }
           if (isRecord(message) && message.channel === "flowcell-installed-page" && message.nonce === nonce) {
+            if (message.type === "close" && descriptor.window.frameless) {
+              void currentWindow.close().catch((reason) => setError(formatError(reason)));
+              return;
+            }
             if (message.type === "theme-ready") { setThemeReady(true); return; }
             if (message.type === "theme-response" && typeof message.requestId === "string") {
               const pending = themeRequests.current.get(message.requestId);

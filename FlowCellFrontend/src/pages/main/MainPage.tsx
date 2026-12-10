@@ -2039,6 +2039,9 @@ export default function MainPage() {
               minWidth: descriptor.window.minWidth,
               minHeight: descriptor.window.minHeight,
               alwaysOnTop: descriptor.window.alwaysOnTop,
+              openOnHold: descriptor.window.openOnHold,
+              frameless: descriptor.window.frameless,
+              anchorToButton: descriptor.window.anchorToButton,
               bounds: windowEntry.Bounds
             });
           }

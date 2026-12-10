@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.fit-circle",
+  "label": "Fit Circle",
+  "tooltip": "Replace the last freehand stroke with a fitted circle.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

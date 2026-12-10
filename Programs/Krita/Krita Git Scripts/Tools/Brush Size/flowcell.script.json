@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.brush-size",
+  "label": "Brush Size",
+  "tooltip": "Preview and set the active Krita brush size.",
+  "program": "Krita",
+  "source": "brush-size.ps1",
+  "page": {
+    "schemaVersion": 1,
+    "id": "plain-krita.brush-size",
+    "program": "Krita",
+    "label": "Brush Size",
+    "tooltip": "Preview and set the active Krita brush size.",
+    "entry": "page/index.html",
+    "scripts": ["page/page.js"],
+    "styles": ["page/page.css"],
+    "assets": [],
+    "window": {"title": "Brush Size", "width": 300, "height": 190, "minWidth": 200, "minHeight": 150,
+      "frameless": true, "anchorToButton": true},
+    "actions": [
+      {"id": "status", "handler": {"kind": "program", "capability": "krita.brush-size", "payload": {"operation": "status"}},
+       "requestSchema": {"type": "object", "additionalProperties": false, "properties": {}},
+       "responseSchema": {"type": "object", "additionalProperties": false, "required": ["size", "max"], "properties": {"size": {"type": "number"}, "max": {"type": "number"}}}},
+      {"id": "preview", "handler": {"kind": "program", "capability": "krita.brush-size", "payload": {"operation": "preview"}},
+       "requestSchema": {"type": "object", "additionalProperties": false, "required": ["size"], "properties": {"size": {"type": "number"}}},
+       "responseSchema": {"type": "object", "additionalProperties": false, "required": ["size"], "properties": {"size": {"type": "number"}}}},
+      {"id": "commit", "handler": {"kind": "program", "capability": "krita.brush-size", "payload": {"operation": "commit"}},
+       "requestSchema": {"type": "object", "additionalProperties": false, "required": ["size"], "properties": {"size": {"type": "number"}}},
+       "responseSchema": {"type": "object", "additionalProperties": false, "required": ["size"], "properties": {"size": {"type": "number"}}}},
+      {"id": "clear", "handler": {"kind": "program", "capability": "krita.brush-size", "payload": {"operation": "clear"}},
+       "requestSchema": {"type": "object", "additionalProperties": false, "properties": {}},
+       "responseSchema": {"type": "object", "additionalProperties": false, "required": ["cleared"], "properties": {"cleared": {"type": "boolean"}}}}
+    ],
+    "capabilities": ["krita.brush-size"],
+    "ownerStateFormat": "flowcell.krita.brush-size.v1",
+    "supportedDataFormats": [],
+    "refreshEvents": []
+  }
+}

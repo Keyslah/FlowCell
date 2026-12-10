@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.history",
+  "label": "History",
+  "tooltip": "Select an undo or redo position in the current Krita document.",
+  "program": "Krita",
+  "source": "history.ps1",
+  "page": {
+    "schemaVersion": 1,
+    "id": "plain-krita.history",
+    "program": "Krita",
+    "label": "History",
+    "tooltip": "Select an undo or redo position in the current Krita document.",
+    "entry": "page/index.html",
+    "scripts": ["page/page.js"],
+    "styles": ["page/page.css"],
+    "assets": [],
+    "window": {"title": "History", "width": 250, "height": 380, "minWidth": 180, "minHeight": 250,
+      "openOnHold": true, "frameless": true, "anchorToButton": true},
+    "actions": [
+      {
+        "id": "snapshot",
+        "handler": {"kind": "program", "capability": "krita.history", "payload": {"operation": "snapshot"}},
+        "requestSchema": {"type": "object", "additionalProperties": false, "properties": {}},
+        "responseSchema": {
+          "type": "object", "additionalProperties": false,
+          "required": ["pid", "token", "index", "count", "labels"],
+          "properties": {"pid": {"type": "number"}, "token": {"type": "string"}, "index": {"type": "number"},
+            "count": {"type": "number"}, "labels": {"type": "array", "items": {"type": "string"}}}
+        }
+      },
+      {
+        "id": "select",
+        "handler": {"kind": "program", "capability": "krita.history", "payload": {"operation": "select"}},
+        "requestSchema": {
+          "type": "object", "additionalProperties": false, "required": ["pid", "token", "index"],
+          "properties": {"pid": {"type": "number"}, "token": {"type": "string"}, "index": {"type": "number"}}
+        },
+        "responseSchema": {"type": "object", "additionalProperties": false, "required": ["index"],
+          "properties": {"index": {"type": "number"}}}
+      }
+    ],
+    "capabilities": ["krita.history"],
+    "ownerStateFormat": "flowcell.krita.history.v1",
+    "supportedDataFormats": [],
+    "refreshEvents": []
+  }
+}

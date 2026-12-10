@@ -2928,7 +2928,7 @@ test("Main Button single clicks select, double clicks execute, and Pop or Fan st
 
   assert.match(mainButtonHost, /selectionOnly=\{Boolean\(button\.scriptFileName\)\}/);
   assert.doesNotMatch(runtimeButtonRenderer, /selectionOnly=/);
-  assert.match(buttonHost, /if \(selectionOnly\) \{[\s\S]{0,260}eventName === "click"[\s\S]{0,180}onActivate\(button, activationEvent\)/);
+  assert.match(buttonHost, /if \(selectionOnly && eventName !== "holdOpen"\) \{[\s\S]{0,260}eventName === "click"[\s\S]{0,180}onActivate\(button, activationEvent\)/);
   assert.match(buttonHost, /selectionOnlyRef\.current\s*\?[\s\S]{0,260}dispatchPressDown: false,[\s\S]{0,180}runClickOnRelease: true/);
   assert.match(
     mainPage,

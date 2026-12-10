@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.guide-show-grid",
+  "label": "Show Grid",
+  "tooltip": "Toggle grid visibility.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

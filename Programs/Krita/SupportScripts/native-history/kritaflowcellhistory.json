@@ -1,0 +1,7 @@
+{
+    "Id": "FlowCell History",
+    "Type": "Service",
+    "X-KDE-Library": "kritaflowcellhistory",
+    "X-KDE-ServiceTypes": ["Krita/ViewPlugin"],
+    "X-Krita-Version": "28"
+}

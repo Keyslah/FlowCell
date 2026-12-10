@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Krita Smoothing</title></head>
+<body>
+  <main class="smoothing">
+    <header><strong>Smoothing</strong><button id="refresh" type="button">Refresh</button></header>
+    <div class="actions">
+      <button id="capture" type="button">Create smoothing button</button>
+      <button id="fallback" type="button">New buttons: Off</button>
+      <button id="current" type="button">View current settings</button>
+      <button id="manage" type="button" aria-pressed="false">Manage</button>
+    </div>
+    <p id="status" role="status">Loading smoothing buttons…</p>
+    <div id="presets" class="presets" aria-label="Saved smoothing buttons"></div>
+    <div id="confirm" class="confirm" hidden>
+      <span id="confirm-label"></span>
+      <button id="remove" type="button">Remove</button>
+      <button id="cancel" type="button">Cancel</button>
+    </div>
+    <section id="details" hidden aria-label="Smoothing settings">
+      <div class="details-header"><strong id="detail-title"></strong><button id="close-details" type="button">Close</button></div>
+      <dl id="detail-list"></dl>
+    </section>
+  </main>
+</body>
+</html>

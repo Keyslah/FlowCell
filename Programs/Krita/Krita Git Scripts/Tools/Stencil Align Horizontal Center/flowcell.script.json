@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.stencil-align-hcenter",
+  "label": "Stencil Align Horizontal Center",
+  "tooltip": "Stencil Align Horizontal Center using the selected guides and current Stencil Assistants settings in the Krita preview.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

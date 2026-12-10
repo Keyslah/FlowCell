@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Krita History</title></head>
+<body>
+  <main class="history">
+    <header><strong>History</strong><button id="refresh" type="button">Refresh</button><button id="close" type="button" aria-label="Close history">Close</button></header>
+    <p id="status" role="status">Loading Krita history…</p>
+    <div class="slider-row">
+      <span>Undo</span>
+      <div id="track" class="track" role="slider" tabindex="0" aria-label="History position" aria-orientation="vertical" aria-disabled="true">
+        <div class="rail"></div><div id="current" class="current"></div><div id="preview" class="preview"></div>
+      </div>
+      <span>Redo</span>
+    </div>
+    <p id="selection" class="selection"></p>
+    <p class="hint">Hover to choose a step, then click. Use arrow keys and Enter for keyboard selection.</p>
+  </main>
+</body>
+</html>

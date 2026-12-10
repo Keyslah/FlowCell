@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.guide-perspective",
+  "label": "Guide Perspective",
+  "tooltip": "Select the Perspective assistant for placement.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

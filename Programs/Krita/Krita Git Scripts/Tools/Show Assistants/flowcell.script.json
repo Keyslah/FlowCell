@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.guide-show-assistants",
+  "label": "Show Assistants",
+  "tooltip": "Toggle painting assistant visibility.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

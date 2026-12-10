@@ -53,6 +53,7 @@ interface CoreWindowOptions {
   programName?: string;
   alwaysOnTop?: boolean;
   savedBounds?: FlowCellBounds;
+  focusOnOpen?: boolean;
 }
 
 type CoreWindowPlacement = {
@@ -145,8 +146,12 @@ async function showAndFocus(target: TauriWindow, options: CoreWindowOptions): Pr
     await target.setSize(new PhysicalSize(width, height));
     await target.setPosition(new PhysicalPosition(fitted.Left, fitted.Top));
   }
-  await target.show();
-  await target.setFocus();
+  if (options.focusOnOpen === false && options.label.startsWith("flowcell-installed-page-")) {
+    await invoke("show_installed_page_without_focus", { label: options.label });
+  } else {
+    await target.show();
+    if (options.focusOnOpen !== false) await target.setFocus();
+  }
 }
 
 async function readCoreWindowBounds(target: TauriWindow): Promise<FlowCellBounds | null> {
@@ -218,7 +223,7 @@ async function openCoreWindow(options: CoreWindowOptions): Promise<void> {
       transparent: false,
       shadow: true,
       visible: false,
-      focus: true,
+      focus: options.focusOnOpen !== false,
       alwaysOnTop: options.alwaysOnTop ?? false,
       skipTaskbar: options.skipTaskbar ?? false,
       ...webviewBrowserOptions
@@ -349,6 +354,24 @@ function installedPageWindowLabel(ownerButtonId: string): string {
   return `flowcell-installed-page-${safeOwner}-${hashInstalledPageOwnerId(normalizedOwner)}`;
 }
 
+export function anchoredInstalledPageBounds(
+  anchor: FlowCellBounds,
+  width: number,
+  height: number,
+  scale: number,
+  workArea: FlowCellBounds
+): FlowCellBounds {
+  const physicalWidth = width * scale;
+  const physicalHeight = height * scale;
+  const gap = 8 * scale;
+  const right = anchor.Left + anchor.Width + gap;
+  const left = right + physicalWidth <= workArea.Left + workArea.Width
+    ? right : anchor.Left - gap - physicalWidth;
+  return confineButtonWindowBoundsToWorkArea({
+    Left: left, Top: anchor.Top, Width: physicalWidth, Height: physicalHeight
+  }, workArea);
+}
+
 export async function openInstalledPageWindow(args: {
   ownerButtonId: string;
   programName: string;
@@ -361,6 +384,10 @@ export async function openInstalledPageWindow(args: {
   minWidth: number;
   minHeight: number;
   alwaysOnTop: boolean;
+  openOnHold?: boolean;
+  frameless?: boolean;
+  anchorToButton?: boolean;
+  anchor?: FlowCellBounds;
   bounds?: FlowCellBounds;
 }): Promise<void> {
   const windowLabel = installedPageWindowLabel(args.ownerButtonId);
@@ -385,6 +412,17 @@ export async function openInstalledPageWindow(args: {
     snapshotBounds: args.bounds
   });
   try {
+    let savedBounds = args.bounds;
+    if (!savedBounds && args.anchorToButton && args.anchor) {
+      const anchor = args.anchor;
+      const monitor = await monitorFromPoint(anchor.Left + anchor.Width / 2, anchor.Top + anchor.Height / 2).catch(() => null);
+      if (monitor) {
+        const work = monitor.workArea;
+        savedBounds = anchoredInstalledPageBounds(anchor, args.width, args.height, monitor.scaleFactor, {
+          Left: work.position.x, Top: work.position.y, Width: work.size.width, Height: work.size.height
+        });
+      }
+    }
     await openCoreWindow({
       label: windowLabel,
       context,
@@ -393,10 +431,12 @@ export async function openInstalledPageWindow(args: {
       height: args.height,
       minimumWidth: args.minWidth,
       minimumHeight: args.minHeight,
-      decorations: true,
+      decorations: !args.frameless,
+      skipTaskbar: Boolean(args.frameless),
+      focusOnOpen: !args.openOnHold,
       programName: args.programName,
       alwaysOnTop: args.alwaysOnTop,
-      savedBounds: args.bounds
+      savedBounds: args.bounds ?? savedBounds
     });
     const target = await WebviewWindow.getByLabel(windowLabel);
     if (target) {
@@ -423,6 +463,9 @@ export interface InstalledPageOpenDescriptor {
     minWidth: number;
     minHeight: number;
     alwaysOnTop: boolean;
+    openOnHold?: boolean;
+    frameless?: boolean;
+    anchorToButton?: boolean;
   };
 }
 
@@ -443,6 +486,7 @@ export async function resolveAndOpenInstalledPageWindow(args: {
   fileName: string;
   pageId: string;
   bounds?: FlowCellBounds;
+  anchor?: FlowCellBounds;
 }): Promise<void> {
   const descriptor = await resolveInstalledPageOpenDescriptor({
     ownerButtonId: args.ownerButtonId,
@@ -462,7 +506,10 @@ export async function resolveAndOpenInstalledPageWindow(args: {
     height: descriptor.window.height,
     minWidth: descriptor.window.minWidth,
     minHeight: descriptor.window.minHeight,
-    alwaysOnTop: descriptor.window.alwaysOnTop
+    alwaysOnTop: descriptor.window.alwaysOnTop,
+    openOnHold: descriptor.window.openOnHold,
+    frameless: descriptor.window.frameless,
+    anchorToButton: descriptor.window.anchorToButton
   });
 }
 

@@ -5,6 +5,7 @@ import {
 import type { CoreActionExecutionTarget, JsonValue } from "../types";
 import type { ButtonCoreActionContext } from "./ButtonRuntimeAdapter";
 import { registerButtonCoreAction } from "./ButtonRuntimeAdapter";
+import { consumeInstalledPageAnchor } from "./installedPageAnchor";
 
 type CoreActionHandler = (
   target: CoreActionExecutionTarget,
@@ -27,7 +28,8 @@ const openInstalledPage: CoreActionHandler = async (target) => {
   if (Object.values(identity).some((value) => !value)) {
     throw new Error("The installed page Button is missing its active owner identity.");
   }
-  await resolveAndOpenInstalledPageWindow(identity);
+  const anchor = await consumeInstalledPageAnchor(identity.ownerButtonId);
+  await resolveAndOpenInstalledPageWindow({ ...identity, anchor });
   return { opened: true };
 };
 

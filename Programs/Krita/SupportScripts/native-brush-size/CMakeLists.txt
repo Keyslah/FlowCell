@@ -1,0 +1,4 @@
+set(flowcell_brush_size_sources flowcell_brush_size.cpp)
+kis_add_library(kritaflowcellbrushsize MODULE ${flowcell_brush_size_sources})
+target_link_libraries(kritaflowcellbrushsize kritaui kritaimage kritaflake)
+install(TARGETS kritaflowcellbrushsize DESTINATION ${KRITA_PLUGIN_INSTALL_DIR})

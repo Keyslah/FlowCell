@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.photo-file",
+  "label": "Photo as File Layer",
+  "tooltip": "Choose a photo and insert it as a centered linked File Layer.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

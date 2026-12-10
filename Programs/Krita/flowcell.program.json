@@ -67,6 +67,558 @@
   "supportsToolsetManifests": false,
   "bundledSources": [
     {
+      "id": "plain-krita.tools.brush-size",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Brush Size",
+      "importKind": "script",
+      "displayLabel": "Brush Size",
+      "sourceKind": "page",
+      "required": false,
+      "dependencies": [],
+      "installEffects": ["Preview and set the active Krita brush size."],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.guide-ellipse",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Guide Ellipse",
+      "importKind": "script",
+      "displayLabel": "Guide Ellipse",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Select the Ellipse assistant for placement."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.guide-ruler",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Guide Ruler",
+      "importKind": "script",
+      "displayLabel": "Guide Ruler",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Select the Ruler assistant for placement."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.guide-perspective",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Guide Perspective",
+      "importKind": "script",
+      "displayLabel": "Guide Perspective",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Select the Perspective assistant for placement."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.guide-show-assistants",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Show Assistants",
+      "importKind": "script",
+      "displayLabel": "Show Assistants",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Toggle painting assistant visibility."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.guide-snap-assistants",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Snap to Assistants",
+      "importKind": "script",
+      "displayLabel": "Snap to Assistants",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Toggle assistant snapping for the active Freehand Brush."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.guide-show-grid",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Show Grid",
+      "importKind": "script",
+      "displayLabel": "Show Grid",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Toggle grid visibility."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.guide-snap-grid",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Snap to Grid",
+      "importKind": "script",
+      "displayLabel": "Snap to Grid",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Toggle grid snapping."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.photo-paint",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Photo as Layer",
+      "importKind": "script",
+      "displayLabel": "Photo as Layer",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Choose a photo and insert it as a centered paint layer."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.photo-file",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Photo as File Layer",
+      "importKind": "script",
+      "displayLabel": "Photo as File Layer",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Choose a photo and insert it as a centered linked File Layer."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.photo-document",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Open Photo",
+      "importKind": "script",
+      "displayLabel": "Open Photo",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Choose a photo and open it in a new Krita document."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.smoothing",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Smoothing",
+      "importKind": "script",
+      "displayLabel": "Smoothing",
+      "sourceKind": "page",
+      "required": false,
+      "dependencies": [],
+      "installEffects": ["Save and recall brush smoothing settings with a FlowCell panel."],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.palette",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Palette",
+      "importKind": "script",
+      "displayLabel": "Palette",
+      "sourceKind": "page",
+      "required": false,
+      "dependencies": [],
+      "installEffects": ["Save and recall foreground colors with a FlowCell palette."],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.fit-ellipse",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Fit Ellipse",
+      "importKind": "script",
+      "displayLabel": "Fit Ellipse",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Replace the last freehand stroke with a fitted ellipse."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.fit-circle",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Fit Circle",
+      "importKind": "script",
+      "displayLabel": "Fit Circle",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Replace the last freehand stroke with a fitted circle."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.fit-line",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Fit Line",
+      "importKind": "script",
+      "displayLabel": "Fit Line",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Replace the last freehand stroke with a fitted line using recorded pressure and timing."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.transform-stroke",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Transform Last Stroke",
+      "importKind": "script",
+      "displayLabel": "Transform Last Stroke",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Isolate the last painted stroke and open Free Transform."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.warp-stroke",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Warp Last Stroke",
+      "importKind": "script",
+      "displayLabel": "Warp Last Stroke",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Isolate the last painted stroke and open Warp."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.history",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/History",
+      "importKind": "script",
+      "displayLabel": "History",
+      "sourceKind": "page",
+      "required": false,
+      "dependencies": [],
+      "installEffects": ["Open the FlowCell history slider for the active Krita document."],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-set-reference",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Set Stencil Reference",
+      "importKind": "script",
+      "displayLabel": "Set Stencil Reference",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Set Stencil Reference using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-reference-guide",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Reference Guide",
+      "importKind": "script",
+      "displayLabel": "Stencil Reference Guide",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Reference Guide using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-reference-layer",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Reference Layer",
+      "importKind": "script",
+      "displayLabel": "Stencil Reference Layer",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Reference Layer using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-group-together",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Move Together",
+      "importKind": "script",
+      "displayLabel": "Stencil Move Together",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Move Together using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-group-separately",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Move Separately",
+      "importKind": "script",
+      "displayLabel": "Stencil Move Separately",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Move Separately using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-left",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Left",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Left",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Left using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-hcenter",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Horizontal Center",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Horizontal Center",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Horizontal Center using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-right",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Right",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Right",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Right using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-outside-left",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Outside Left",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Outside Left",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Outside Left using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-outside-right",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Outside Right",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Outside Right",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Outside Right using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-top",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Top",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Top",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Top using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-vcenter",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Vertical Center",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Vertical Center",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Vertical Center using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-bottom",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Bottom",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Bottom",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Bottom using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-outside-top",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Outside Top",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Outside Top",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Outside Top using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-outside-bottom",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Outside Bottom",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Outside Bottom",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Outside Bottom using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
+      "id": "plain-krita.tools.stencil-align-centers",
+      "version": "1.0.0",
+      "panelName": "Tools",
+      "sourcePath": "Krita Git Scripts/Tools/Stencil Align Centers",
+      "importKind": "script",
+      "displayLabel": "Stencil Align Centers",
+      "sourceKind": "script",
+      "required": false,
+      "dependencies": [],
+      "installEffects": [
+        "Stencil Align Centers using the selected guides and current Stencil Assistants settings in the Krita preview."
+      ],
+      "installIfMissing": true,
+      "installOnAdd": true
+    },
+    {
       "id": "plain-krita.tools.ill-svg",
       "version": "1.0.0",
       "panelName": "Tools",

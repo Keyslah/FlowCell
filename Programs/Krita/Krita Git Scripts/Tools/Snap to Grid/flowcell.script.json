@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.guide-snap-grid",
+  "label": "Snap to Grid",
+  "tooltip": "Toggle grid snapping.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

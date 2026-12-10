@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.photo-document",
+  "label": "Open Photo",
+  "tooltip": "Choose a photo and open it in a new Krita document.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

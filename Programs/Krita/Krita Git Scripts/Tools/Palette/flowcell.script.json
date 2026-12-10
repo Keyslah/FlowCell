@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.palette",
+  "label": "Palette",
+  "tooltip": "Save and recall foreground colors in Krita.",
+  "program": "Krita",
+  "source": "palette.ps1",
+  "page": {
+    "schemaVersion": 1,
+    "id": "plain-krita.palette",
+    "program": "Krita",
+    "label": "Palette",
+    "tooltip": "Save and recall foreground colors in Krita.",
+    "entry": "page/index.html",
+    "scripts": ["page/page.js"],
+    "styles": ["page/page.css"],
+    "assets": [],
+    "window": {"title": "Palette", "width": 320, "height": 340, "minWidth": 220, "minHeight": 220},
+    "actions": [
+      {"id": "list", "handler": {"kind": "program", "capability": "krita.palette", "payload": {"operation": "list"}},
+       "requestSchema": {"type": "object", "additionalProperties": false, "properties": {}},
+       "responseSchema": {"type": "object", "additionalProperties": false, "required": ["colors"], "properties": {
+         "colors": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+           "required": ["id", "preview"], "properties": {"id": {"type": "string"}, "preview": {"type": "string"}}}}}}},
+      {"id": "add", "handler": {"kind": "program", "capability": "krita.palette", "payload": {"operation": "add"}},
+       "requestSchema": {"type": "object", "additionalProperties": false, "properties": {}},
+       "responseSchema": {"type": "object", "additionalProperties": false, "required": ["colors"], "properties": {
+         "colors": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+           "required": ["id", "preview"], "properties": {"id": {"type": "string"}, "preview": {"type": "string"}}}}}}},
+      {"id": "select", "handler": {"kind": "program", "capability": "krita.palette", "payload": {"operation": "select"}},
+       "requestSchema": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string"}}},
+       "responseSchema": {"type": "object", "additionalProperties": false, "required": ["selected"], "properties": {"selected": {"type": "string"}}}},
+      {"id": "remove", "handler": {"kind": "program", "capability": "krita.palette", "payload": {"operation": "remove"}},
+       "requestSchema": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string"}}},
+       "responseSchema": {"type": "object", "additionalProperties": false, "required": ["colors"], "properties": {
+         "colors": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+           "required": ["id", "preview"], "properties": {"id": {"type": "string"}, "preview": {"type": "string"}}}}}}}
+    ],
+    "capabilities": ["krita.palette"],
+    "ownerStateFormat": "flowcell.krita.palette.v1",
+    "supportedDataFormats": [],
+    "refreshEvents": []
+  }
+}

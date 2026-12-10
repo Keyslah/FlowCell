@@ -246,6 +246,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             set_host_window_topmost,
             register_scoped_window_topmost,
+            show_installed_page_without_focus,
             refresh_scoped_window_topmost,
             set_button_fan_expanded,
             unregister_scoped_window_topmost,

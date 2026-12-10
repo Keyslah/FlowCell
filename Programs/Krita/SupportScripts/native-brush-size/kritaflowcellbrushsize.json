@@ -1,0 +1,7 @@
+{
+    "Id": "FlowCell Brush Size",
+    "Type": "Service",
+    "X-KDE-Library": "kritaflowcellbrushsize",
+    "X-KDE-ServiceTypes": ["Krita/ViewPlugin"],
+    "X-Krita-Version": "28"
+}

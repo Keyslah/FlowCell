@@ -1582,10 +1582,14 @@ fn prepare_source(
             let execution_target = page
                 .as_ref()
                 .map(|page_manifest| {
+                    let mut payload = json!({ "pageId": page_manifest.id });
+                    if page_manifest.window.open_on_hold {
+                        payload["openOnHold"] = json!(true);
+                    }
                     json!({
                         "kind": "core-action",
                         "actionId": "open-installed-page",
-                        "payload": { "pageId": page_manifest.id }
+                        "payload": payload
                     })
                 })
                 .or(script.execution_target);

@@ -3,8 +3,17 @@
 `save new brush` in **Krita / Brushes** opens Krita's native Save New Brush Preset
 dialog. Name the preset and edit its thumbnail there. After a successful Save,
 FlowCell creates a regular script Button labeled `Brush name · 25 px`. Cancel
-creates nothing. Clicking the generated Button selects the saved preset and
-restores the size captured when the dialog opened.
+creates nothing. Clicking a newly saved Button selects the saved preset and
+restores the size, opacity, flow, tip rotation, pattern size, blending mode,
+eraser mode, alpha lock, pressure-disable state, foreground color and background
+color captured when the dialog opened. Buttons saved before this change continue
+to restore their saved preset and size. Save the brush again to capture the extra
+settings. Color profiles must remain available in Krita.
+
+The preset itself is saved through Krita's native dialog. Gradient and pattern
+selection are not captured by this desktop implementation, and it does not
+serialize linked resources into the Button; those resources must remain available
+to Krita. This is a narrower capture than the tablet's native brush snapshots.
 
 Brushes is only the default panel. Use **Add Panel** to create any Krita panel,
 then right-click a saved brush Button on the main page and choose **Add to panel**.

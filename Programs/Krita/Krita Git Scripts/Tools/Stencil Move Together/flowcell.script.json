@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.stencil-group-together",
+  "label": "Stencil Move Together",
+  "tooltip": "Stencil Move Together using the selected guides and current Stencil Assistants settings in the Krita preview.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

@@ -5,9 +5,28 @@ import test from "node:test";
 import ts from "typescript";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { confineButtonWindowBoundsToWorkArea } from "./.compiled-button-system/button/windows/buttonWindowGeometry.js";
 
 const frontendRoot = join(import.meta.dirname, "..");
 const repoRoot = join(frontendRoot, "..");
+
+test("anchored installed pages choose a fitting side and stay in the monitor work area", () => {
+  const source = readFileSync(join(frontendRoot, "src", "lib", "coreWindows.ts"), "utf8");
+  const parsed = ts.createSourceFile("coreWindows.ts", source, ts.ScriptTarget.Latest, true);
+  const fn = parsed.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === "anchoredInstalledPageBounds");
+  assert.ok(fn);
+  const compiled = ts.transpileModule(fn.getText(parsed).replace(/^export\s+/, ""), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const resolve = new Function("confineButtonWindowBoundsToWorkArea", `${compiled}\nreturn anchoredInstalledPageBounds;`)(confineButtonWindowBoundsToWorkArea);
+  const work = { Left: 0, Top: 0, Width: 1200, Height: 800 };
+  assert.deepEqual(resolve({ Left: 100, Top: 50, Width: 100, Height: 40 }, 250, 380, 1, work),
+    { Left: 208, Top: 50, Width: 250, Height: 380 });
+  assert.deepEqual(resolve({ Left: 1100, Top: 700, Width: 80, Height: 40 }, 250, 380, 1, work),
+    { Left: 842, Top: 420, Width: 250, Height: 380 });
+  assert.deepEqual(resolve({ Left: 500, Top: 200, Width: 100, Height: 40 }, 250, 380, 1.5, work),
+    { Left: 612, Top: 200, Width: 375, Height: 570 });
+});
 
 test("folder.select forwards the remembered directory and tolerates older empty requests", async () => {
   const source = read(frontendRoot, "src", "pages", "installed-page", "installedPageCoreBroker.ts");
@@ -494,8 +513,8 @@ test("installed pages use a raw WRY boundary without Tauri initialization script
   );
   assert.match(
     coreWindows,
-    /openInstalledPageWindow[\s\S]*decorations:\s*true,[\s\S]*programName:\s*args\.programName/,
-    "every installed page must use standard draggable window chrome"
+    /openInstalledPageWindow[\s\S]*decorations:\s*!args\.frameless,[\s\S]*programName:\s*args\.programName/,
+    "installed pages use standard chrome unless they explicitly request frameless presentation"
   );
   for (const directive of [
     "default-src 'none'",

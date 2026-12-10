@@ -42,6 +42,8 @@ const CORE_PAGE_CAPABILITIES: &[&str] = &[
     "button.install-generated",
 ];
 
+fn is_false(value: &bool) -> bool { !*value }
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct InstalledPageWindow {
@@ -52,6 +54,12 @@ pub(crate) struct InstalledPageWindow {
     pub min_height: u32,
     #[serde(default)]
     pub always_on_top: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub open_on_hold: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub frameless: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub anchor_to_button: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -2629,6 +2637,23 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    #[test]
+    fn installed_page_window_presentation_defaults_and_explicit_options() {
+        let old = json!({"title":"Page","width":250,"height":380,"minWidth":180,"minHeight":250});
+        let default: InstalledPageWindow = serde_json::from_value(old.clone()).unwrap();
+        assert!(!default.open_on_hold && !default.frameless && !default.anchor_to_button);
+        let mut explicit = old;
+        explicit["openOnHold"] = json!(true);
+        explicit["frameless"] = json!(true);
+        explicit["anchorToButton"] = json!(true);
+        let window: InstalledPageWindow = serde_json::from_value(explicit).unwrap();
+        assert!(window.open_on_hold && window.frameless && window.anchor_to_button);
+        let serialized = serde_json::to_value(window).unwrap();
+        assert_eq!(serialized["openOnHold"], true);
+        assert_eq!(serialized["frameless"], true);
+        assert_eq!(serialized["anchorToButton"], true);
+    }
+
     struct TestRoot(PathBuf);
 
     impl TestRoot {
@@ -2708,6 +2733,9 @@ mod tests {
                 min_width: 320,
                 min_height: 240,
                 always_on_top: false,
+                open_on_hold: false,
+                frameless: false,
+                anchor_to_button: false,
             },
             actions: vec![InstalledPageAction {
                 id: "state.write".to_string(),

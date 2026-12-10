@@ -1691,6 +1691,26 @@ pub(crate) async fn register_scoped_window_topmost(
 }
 
 #[tauri::command]
+pub(crate) async fn show_installed_page_without_focus(
+    app: AppHandle,
+    label: String,
+) -> Result<(), String> {
+    if !label.starts_with("flowcell-installed-page-") {
+        return Err("Only an installed page can use this show command.".to_string());
+    }
+    let target = app.get_webview_window(&label)
+        .ok_or_else(|| "The installed page window is no longer available.".to_string())?;
+    #[cfg(windows)]
+    {
+        let hwnd = target.hwnd().map_err(|error| format!("Failed to resolve installed page window: {error}"))?;
+        unsafe { let _ = ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE); }
+    }
+    #[cfg(not(windows))]
+    target.show().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 pub(crate) async fn unregister_scoped_window_topmost(
     label: String,
     registry: State<'_, ScopedTopmostRegistry>,

@@ -26,7 +26,7 @@ const compiledEffect = ts.transpileModule(`(${pressEffect})`, {
 class PointerEvent extends Event {
   constructor(type, options = {}) {
     super(type, { cancelable: true });
-    Object.assign(this, { button: 0, pointerId: 1, ...options });
+    Object.assign(this, { button: 0, pointerId: 1, clientX: 0, clientY: 0, ...options });
   }
 }
 
@@ -44,6 +44,7 @@ function pressHarness(pressDown = false) {
   const events = [];
   const triggers = [];
   const inputsOpened = [];
+  const anchors = [];
   const pointerActive = ref(false);
   const context = {
     coreElement: core, window: targetWindow, PointerEvent, KeyboardEvent,
@@ -57,6 +58,8 @@ function pressHarness(pressDown = false) {
     pressEventPlanRef: ref(), pressActivationInteractionIdRef: ref(),
     syntheticHoverSessionRef: ref(false), pendingHoverLeaveRef: ref(false),
     holdTimerRef: ref(), releaseTimerRef: ref(),
+    holdPageRef: ref(false), holdDispatchedRef: ref(false), holdCancelledRef: ref(false), holdOriginRef: ref(),
+    captureInstalledPageAnchor: (id) => anchors.push(id),
     requestActivationTriggerRef: ref((event) => triggers.push(event)),
     nextButtonHostInteractionId: () => "interaction",
     setPressed: (value) => { state.pressed = value; },
@@ -75,14 +78,74 @@ function pressHarness(pressDown = false) {
   const dispose = install();
   return {
     core, targetWindow, state, events, triggers, timers, pointerActive, dispose,
-    inputsOpened, button: context.buttonRef, mode: context.modeRef,
-    pointer(type) {
-      const event = new PointerEvent(type);
+    inputsOpened, anchors, button: context.buttonRef, mode: context.modeRef, selectionOnly: context.selectionOnlyRef,
+    pointer(type, options) {
+      const event = new PointerEvent(type, options);
       core.dispatchEvent(event);
       return event;
     }
   };
 }
+
+function holdPage(h) {
+  h.button.current.executionTarget = { kind: "core-action", actionId: "open-installed-page", payload: { openOnHold: true } };
+}
+
+test("hold page opens once while held and release never opens it again", () => {
+  const h = pressHarness();
+  holdPage(h);
+  h.pointer("pointerdown");
+  assert.deepEqual(h.events, []);
+  [...h.timers.values()][0]();
+  assert.deepEqual(h.events, ["holdOpen"]);
+  assert.deepEqual(h.anchors, ["probe"]);
+  h.pointer("pointerup");
+  assert.deepEqual(h.events, ["holdOpen"]);
+  h.dispose();
+});
+
+test("a main-panel hold opens its page while a quick click still selects", () => {
+  const hold = pressHarness();
+  holdPage(hold);
+  hold.selectionOnly.current = true;
+  hold.pointer("pointerdown");
+  [...hold.timers.values()][0]();
+  hold.pointer("pointerup");
+  assert.deepEqual(hold.events, ["holdOpen"]);
+  assert.deepEqual(hold.anchors, ["probe"]);
+  hold.dispose();
+
+  const click = pressHarness();
+  holdPage(click);
+  click.selectionOnly.current = true;
+  click.pointer("pointerdown");
+  click.pointer("pointerup");
+  assert.deepEqual(click.events, ["click"]);
+  assert.deepEqual(click.anchors, []);
+  click.dispose();
+});
+
+test("short clicks, dragging and cancellation never open a hold page", () => {
+  for (const action of ["drag", "blur"]) {
+    const h = pressHarness();
+    holdPage(h);
+    h.pointer("pointerdown");
+    if (action === "drag") h.pointer("pointermove", { clientX: 12 });
+    if (action === "blur") h.targetWindow.dispatchEvent(new Event("blur"));
+    for (const callback of [...h.timers.values()]) callback();
+    h.pointer("pointerup");
+    assert.deepEqual(h.events, [], action);
+    assert.deepEqual(h.anchors, [], action);
+    h.dispose();
+  }
+  const short = pressHarness();
+  holdPage(short);
+  short.pointer("pointerdown");
+  short.pointer("pointerup");
+  assert.deepEqual(short.events, []);
+  assert.deepEqual(short.anchors, []);
+  short.dispose();
+});
 
 for (const cause of ["window blur", "lost pointer capture"]) {
   for (const pressDown of [false, true]) {

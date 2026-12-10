@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.guide-ruler",
+  "label": "Guide Ruler",
+  "tooltip": "Select the Ruler assistant for placement.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

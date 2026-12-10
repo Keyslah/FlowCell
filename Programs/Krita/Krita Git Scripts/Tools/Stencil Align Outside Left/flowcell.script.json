@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.stencil-align-outside-left",
+  "label": "Stencil Align Outside Left",
+  "tooltip": "Stencil Align Outside Left using the selected guides and current Stencil Assistants settings in the Krita preview.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

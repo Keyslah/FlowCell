@@ -1,0 +1,4 @@
+set(flowcell_smoothing_sources flowcell_smoothing.cpp)
+kis_add_library(kritaflowcellsmoothing MODULE ${flowcell_smoothing_sources})
+target_link_libraries(kritaflowcellsmoothing kritaui kritaimage kritaflake)
+install(TARGETS kritaflowcellsmoothing DESTINATION ${KRITA_PLUGIN_INSTALL_DIR})

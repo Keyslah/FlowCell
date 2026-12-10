@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.transform-stroke",
+  "label": "Transform Last Stroke",
+  "tooltip": "Isolate the last painted stroke and open Free Transform.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

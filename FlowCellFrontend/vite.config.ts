@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   build: {
+    // Retain earlier generated output; replacing the directory would bypass the Recycle Bin.
+    emptyOutDir: false,
     rollupOptions: {
       input: {
         main: resolve(__dirname, "index.html")

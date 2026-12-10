@@ -2164,6 +2164,9 @@ def move_object_to_version_bucket(
     obj[TARGET_NAME_PROP] = target_name
     obj.name = format_version_label(prefix, next_object_version_number(bucket, prefix), target_name)
     move_object_to_target(obj, bucket, archive_root, parent_map)
+    if prefix == "t":
+        reveal_collection_in_view_layer(bpy.context, bucket)
+        set_object_live_state(obj, bpy.context, hidden=True, render_hidden=True)
     return bucket
 
 
@@ -2287,10 +2290,11 @@ def perform_sort(context: bpy.types.Context) -> str:
     snapshot_count = 0
     trash_count = 0
     family_to_live_name = {}
+    visible_objects = {obj.as_pointer() for obj in source_objects if object_is_visible(obj, context.view_layer)}
 
     # Visible objects become the live/original version and are linked directly under Live.
     for obj in source_objects:
-        if not object_is_visible(obj, context.view_layer):
+        if obj.as_pointer() not in visible_objects:
             continue
 
         move_object_to_target(obj, live_collection, archive_collection, parent_map)
@@ -2304,7 +2308,7 @@ def perform_sort(context: bpy.types.Context) -> str:
     # Otherwise it becomes:
     # Trash > originalInvisibleName > (tN)originalInvisibleName
     for obj in source_objects:
-        if object_is_visible(obj, context.view_layer):
+        if obj.as_pointer() in visible_objects:
             continue
 
         family_key = normalize_family_name(obj.name)
@@ -2331,6 +2335,8 @@ def perform_sort(context: bpy.types.Context) -> str:
             obj.name,
         )
         move_object_to_target(obj, trash_family, archive_collection, parent_map)
+        reveal_collection_in_view_layer(context, trash_family)
+        set_object_live_state(obj, context, hidden=True, render_hidden=True)
         trash_count += 1
 
     prune_empty_collections(live_collection)

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.warp-stroke",
+  "label": "Warp Last Stroke",
+  "tooltip": "Isolate the last painted stroke and open Warp.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

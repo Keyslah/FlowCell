@@ -1,0 +1,4 @@
+set(flowcell_history_sources flowcell_history.cpp)
+kis_add_library(kritaflowcellhistory MODULE ${flowcell_history_sources})
+target_link_libraries(kritaflowcellhistory kritaui kritaimage kritacommand kritaflake)
+install(TARGETS kritaflowcellhistory DESTINATION ${KRITA_PLUGIN_INSTALL_DIR})

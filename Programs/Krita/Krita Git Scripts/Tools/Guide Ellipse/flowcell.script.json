@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.guide-ellipse",
+  "label": "Guide Ellipse",
+  "tooltip": "Select the Ellipse assistant for placement.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

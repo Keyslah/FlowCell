@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.stencil-align-outside-bottom",
+  "label": "Stencil Align Outside Bottom",
+  "tooltip": "Stencil Align Outside Bottom using the selected guides and current Stencil Assistants settings in the Krita preview.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

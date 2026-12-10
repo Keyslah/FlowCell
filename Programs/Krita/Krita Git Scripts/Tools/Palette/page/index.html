@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Krita Palette</title></head>
+<body>
+  <main class="palette">
+    <header><strong>Palette</strong><button id="refresh" type="button">Refresh</button></header>
+    <div class="actions">
+      <button id="add" type="button">Add current color</button>
+      <button id="manage" type="button" aria-pressed="false">Manage colors</button>
+    </div>
+    <p id="status" role="status">Loading saved colors…</p>
+    <div id="colors" class="colors" aria-label="Saved colors"></div>
+    <div id="confirm" class="confirm" hidden>
+      <span id="confirm-label"></span>
+      <button id="remove" type="button">Remove</button>
+      <button id="cancel" type="button">Cancel</button>
+    </div>
+  </main>
+</body>
+</html>

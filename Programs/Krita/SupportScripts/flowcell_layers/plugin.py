@@ -12,6 +12,7 @@ from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QApplication, QInputDialog, QLineEdit, QMessageBox
 from .engine import Layers, key
 from .brushes import BrushButtons
+from .palette import Palette
 from .toolbox import TOOLS, select_tool, select_ellipse_assistant
 from .svg_stencil import import_svg_stencil
 
@@ -25,6 +26,7 @@ class FlowCellLayers(Extension):
         self.session = str(uuid.uuid4())
         self.busy = False
         self.brushes = BrushButtons(self)
+        self.palette = Palette(self)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(100)
@@ -33,7 +35,8 @@ class FlowCellLayers(Extension):
     def publish_ready(self):
         self.write_json(self.directory / "ready.json", {
             "version": "1.0.0", "session": self.session, "pid": os.getpid(),
-            "actions": [a[0] for a in ACTIONS] + ["save_new_brush", "select_brush", "ellipse_assistant", "svg_stencil"]
+            "actions": [a[0] for a in ACTIONS] + ["save_new_brush", "select_brush", "ellipse_assistant", "svg_stencil",
+                       "palette_list", "palette_add", "palette_select", "palette_remove"]
                        + ["tool:" + tool["id"] for tool in TOOLS], "time": time.time(),
         })
 
@@ -65,8 +68,14 @@ class FlowCellLayers(Extension):
         return QMessageBox.question(self.parent_window(), title, label,
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
-    def execute(self, action, brush_id=None):
+    def execute(self, action, brush_id=None, swatch_id=None):
+        if action == "palette_list":
+            return self.palette.list()
+        if action == "palette_remove":
+            return self.palette.remove(swatch_id)
         app = Krita.instance()
+        if action in ("palette_add", "palette_select") and len(app.windows()) != 1:
+            raise ValueError("Palette needs exactly one Krita window to identify the current drawing.")
         window = app.activeWindow()
         view = window.activeView() if window else None
         doc = view.document() if view else None
@@ -84,6 +93,10 @@ class FlowCellLayers(Extension):
             return self.brushes.open_save(view)
         if action == "select_brush":
             return self.brushes.select(view, brush_id)
+        if action == "palette_add":
+            return self.palette.add(view)
+        if action == "palette_select":
+            return self.palette.select(view, swatch_id)
         engine = Layers(doc, view.selectedNodes(), self.prompt, self.confirm)
         if action == "flatten_selected":
             if engine.repair_internal_nodes():
@@ -154,8 +167,9 @@ class FlowCellLayers(Extension):
                 Layers = engine.Layers
                 result = selftest.run()
             else:
-                result = self.execute(action, request.get("brushId"))
-                self.notify(result)
+                result = self.execute(action, request.get("brushId"), request.get("swatchId"))
+                if isinstance(result, str):
+                    self.notify(result)
             response = {"ok": True, "result": result}
         except Exception as error:
             response = {"ok": False, "error": str(error)}

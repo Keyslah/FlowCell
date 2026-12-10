@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.photo-paint",
+  "label": "Photo as Layer",
+  "tooltip": "Choose a photo and insert it as a centered paint layer.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.fit-line",
+  "label": "Fit Line",
+  "tooltip": "Replace the last freehand stroke with a fitted line using recorded pressure and timing.",
+  "program": "Krita",
+  "source": "run.ps1"
+}

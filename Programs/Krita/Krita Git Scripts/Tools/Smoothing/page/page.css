@@ -1,0 +1,19 @@
+:root { color-scheme: dark; font: 13px "Segoe UI", sans-serif; color: #f1f3f3; background: #202529; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.smoothing { min-height: 100vh; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+header, .details-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+button { border: 1px solid #667478; border-radius: 4px; color: inherit; background: #38474a; padding: 5px 9px; cursor: pointer; }
+button:hover { background: #50676b; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible { outline: 2px solid #91d5df; outline-offset: 2px; }
+.actions, .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.confirm[hidden], section[hidden] { display: none; }
+#status { margin: 0; min-height: 1.4em; overflow-wrap: anywhere; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset { display: flex; gap: 3px; }
+.preset .name { min-width: 80px; }
+.preset .detail, .preset .remove { padding: 5px 7px; }
+section { border-top: 1px solid #667478; padding-top: 8px; }
+dl { display: grid; grid-template-columns: minmax(120px, 1fr) auto; gap: 4px 10px; margin: 8px 0 0; }
+dd { margin: 0; text-align: right; }

@@ -1,0 +1,16 @@
+:root { color-scheme: dark; font: 13px "Segoe UI", sans-serif; color: #f1f3f3; background: #202529; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.palette { padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 100vh; }
+header { display: flex; align-items: center; justify-content: space-between; }
+button { border: 1px solid #667478; border-radius: 4px; color: inherit; background: #38474a; padding: 5px 9px; cursor: pointer; }
+button:hover { background: #50676b; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible { outline: 2px solid #91d5df; outline-offset: 2px; }
+.actions, .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.confirm[hidden] { display: none; }
+#status { margin: 0; min-height: 1.4em; overflow-wrap: anywhere; }
+.colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 8px; align-content: start; }
+.swatch { height: 48px; width: 100%; padding: 0; border: 2px solid #cbd4d4; position: relative; }
+.swatch:hover { filter: brightness(1.16); }
+.swatch.manage::after { content: '×'; position: absolute; right: 1px; top: 0; width: 18px; height: 18px; border-radius: 50%; background: #222; color: white; line-height: 18px; }

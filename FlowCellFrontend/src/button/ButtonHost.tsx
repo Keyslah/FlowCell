@@ -47,6 +47,7 @@ import {
 import { buttonPlacementActivationCycleUsesResultMatches } from "./runtime/buttonActivationResultSync";
 import { isButtonWindowGeometryTransitionActive } from "./windows/buttonWindowGeometryTransition";
 import { showButtonInputsContextMenu } from "./runtime/buttonInputs";
+import { captureInstalledPageAnchor } from "./runtime/installedPageAnchor";
 
 export interface ButtonHostProps {
   button: ButtonRecord;
@@ -289,6 +290,10 @@ export function ButtonHost({
   const pointerActiveRef = useRef(false);
   const hoverActiveRef = useRef(false);
   const holdTimerRef = useRef<number | null>(null);
+  const holdPageRef = useRef(false);
+  const holdDispatchedRef = useRef(false);
+  const holdCancelledRef = useRef(false);
+  const holdOriginRef = useRef<{ x: number; y: number } | null>(null);
   const releaseTimerRef = useRef<number | null>(null);
   const selectCloseTimerRef = useRef<number | null>(null);
   const errorTimerRef = useRef<number | null>(null);
@@ -700,7 +705,7 @@ export function ButtonHost({
         if (selectField && eventName === "click") toggleSelectPinned();
         return;
       }
-      if (selectionOnly) {
+      if (selectionOnly && eventName !== "holdOpen") {
         if (eventName === "click" && onActivate && activationEvent) {
           await onActivate(button, activationEvent);
           onExecutionResult?.({ executed: false, fieldValues: fieldValues ?? {}, fieldPatch: {} });
@@ -725,7 +730,7 @@ export function ButtonHost({
         }
         return;
       }
-      const result = await executeButtonRecord(button, eventName, {
+      const result = await executeButtonRecord(button, eventName === "holdOpen" ? "click" : eventName, {
         fields,
         fieldValues,
         payloadOverride: activationEvent
@@ -892,6 +897,14 @@ export function ButtonHost({
         : resolveButtonPressEventPlan(buttonRef.current);
       pressEventPlanRef.current = pressEventPlan;
       pointerActiveRef.current = true;
+      const target = buttonRef.current.executionTarget;
+      const holdPage = target?.kind === "core-action" &&
+        target.actionId === "open-installed-page" && target.payload?.openOnHold === true;
+      holdPageRef.current = holdPage;
+      holdDispatchedRef.current = false;
+      holdCancelledRef.current = false;
+      holdOriginRef.current = activationEvent instanceof PointerEvent
+        ? { x: activationEvent.clientX, y: activationEvent.clientY } : null;
       if (selectionOnlyRef.current) {
         pressActivationInteractionIdRef.current = null;
       } else {
@@ -902,7 +915,15 @@ export function ButtonHost({
       setPressed(true);
       if (!selectionOnlyRef.current) startPlay();
       clearTimer(holdTimerRef);
-      holdTimerRef.current = window.setTimeout(() => setHeld(true), HOLD_MS);
+      holdTimerRef.current = window.setTimeout(() => {
+        if (!pointerActiveRef.current || holdCancelledRef.current) return;
+        setHeld(true);
+        if (holdPageRef.current) {
+          holdDispatchedRef.current = true;
+          captureInstalledPageAnchor(buttonRef.current.id, interactionElement);
+          void enqueueEvent("holdOpen", activationEvent);
+        }
+      }, HOLD_MS);
       const synthesizeHoverSession = (
         activationEvent instanceof KeyboardEvent &&
         !hoverActiveRef.current &&
@@ -932,9 +953,13 @@ export function ButtonHost({
       if (activationInteractionId) {
         requestActivationTriggerRef.current("release", activationInteractionId);
       }
-      if (pressEventPlan.runClickOnRelease) {
+      if (pressEventPlan.runClickOnRelease && (!holdPageRef.current ||
+        (selectionOnlyRef.current && !holdDispatchedRef.current && !holdCancelledRef.current))) {
         void enqueueEvent("click", activationEvent);
       }
+      holdPageRef.current = false;
+      holdDispatchedRef.current = false;
+      holdOriginRef.current = null;
       if (pressEventPlan.dispatchPressUp) {
         void enqueueEvent("pressUp", activationEvent);
       }
@@ -950,6 +975,10 @@ export function ButtonHost({
       pressEventPlanRef.current = null;
       pressActivationInteractionIdRef.current = null;
       pointerActiveRef.current = false;
+      holdPageRef.current = false;
+      holdDispatchedRef.current = false;
+      holdOriginRef.current = null;
+      holdCancelledRef.current = false;
       clearTimer(holdTimerRef);
       setPressed(false);
       setHeld(false);
@@ -1047,6 +1076,15 @@ export function ButtonHost({
       if (!eventTargetsInlineEditor(event)) event.preventDefault();
       event.stopPropagation();
       finishPress(event as PointerEvent);
+    };
+    const handlePointerMove = (event: Event) => {
+      const origin = holdOriginRef.current;
+      if (!holdPageRef.current || !pointerActiveRef.current || !origin) return;
+      const pointer = event as PointerEvent;
+      if (Math.hypot(pointer.clientX - origin.x, pointer.clientY - origin.y) > 8) {
+        holdCancelledRef.current = true;
+        clearTimer(holdTimerRef);
+      }
     };
     const handlePointerCancel = (event: Event) => {
       cancelPress(event as PointerEvent);
@@ -1173,6 +1211,7 @@ export function ButtonHost({
     interactionElement.addEventListener("pointerleave", handlePointerLeave);
     interactionElement.addEventListener("pointerdown", handlePointerDown);
     interactionElement.addEventListener("pointerup", handlePointerUp);
+    interactionElement.addEventListener("pointermove", handlePointerMove);
     interactionElement.addEventListener("pointercancel", handlePointerCancel);
     interactionElement.addEventListener("lostpointercapture", handleBlur);
     interactionElement.addEventListener("dblclick", handleDoubleClick);
@@ -1187,6 +1226,7 @@ export function ButtonHost({
       interactionElement.removeEventListener("pointerleave", handlePointerLeave);
       interactionElement.removeEventListener("pointerdown", handlePointerDown);
       interactionElement.removeEventListener("pointerup", handlePointerUp);
+      interactionElement.removeEventListener("pointermove", handlePointerMove);
       interactionElement.removeEventListener("pointercancel", handlePointerCancel);
       interactionElement.removeEventListener("lostpointercapture", handleBlur);
       interactionElement.removeEventListener("dblclick", handleDoubleClick);

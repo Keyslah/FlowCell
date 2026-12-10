@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "plain-krita.tools.fit-ellipse",
+  "label": "Fit Ellipse",
+  "tooltip": "Replace the last freehand stroke with a fitted ellipse.",
+  "program": "Krita",
+  "source": "run.ps1"
+}
