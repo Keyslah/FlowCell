@@ -6,7 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent
 } from "react";
-import { cursorPosition, getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { ButtonFanWindowContext } from "../../lib/windowContext";
 import {
   listenForMonitorButtonGeometry,
@@ -19,10 +19,9 @@ import {
   writeRegisteredLayoutWindowSnapshotBounds
 } from "../../lib/layoutSnapshots";
 import {
-  isNativePrimaryMouseButtonDown
+  getNativeInputSnapshot
 } from "../../lib/nativeKeyState";
 import {
-  publishButtonDraft,
   publishButtonRestingWindowBounds
 } from "../state/ButtonDraftBus";
 import { commitWindowBounds } from "../state/commitWindowBounds";
@@ -57,6 +56,12 @@ import { useButtonWindowDocument } from "../windows/useButtonWindowDocument";
 import { useFixedButtonCanvasMetrics } from "../windows/useFixedButtonCanvas";
 import { useProgramPopoutThemeScreenRange } from "../windows/useProgramPopoutThemeScreenRange";
 import { useNativeButtonHitboxes } from "../windows/useNativeButtonHitboxes";
+import {
+  buttonWindowDragPointerFromClient,
+  captureButtonWindowDragSetup,
+  trackButtonWindowDrag,
+  withButtonWindowDragTimeout
+} from "../windows/buttonWindowDrag";
 import { useButtonWindowCloseControl } from "../windows/useButtonWindowCloseControl";
 import {
   setButtonWindowGeometryTransitionActive,
@@ -137,6 +142,8 @@ export function ButtonFanWindowPage({ context }: ButtonFanWindowPageProps) {
   const envelopeFlushPromiseRef = useRef<Promise<void> | null>(null);
   const nativeGeometryTransitionRef = useRef<Promise<void>>(Promise.resolve());
   const nativeGeometryTransitionPendingRef = useRef(0);
+  const boundsPersistenceRevisionRef = useRef(0);
+  const draftBoundsSaveRef = useRef<Promise<void>>(Promise.resolve());
   const appliedExpandedRef = useRef<boolean | null>(null);
   const renderedExpandedRef = useRef(false);
   const nativeHoveredRef = useRef(false);
@@ -1118,24 +1125,12 @@ export function ButtonFanWindowPage({ context }: ButtonFanWindowPageProps) {
     if (!nextBounds) {
       return;
     }
+    const persistenceRevision = ++boundsPersistenceRevisionRef.current;
     collapsedBoundsRef.current = nextBounds;
     restingEnvelopeFrameRef.current = {
       envelope: collapsedEnvelope.resting,
       bounds: nextBounds
     };
-    const nextDocument: ButtonStateDocument = {
-      ...document,
-      fanSetups: {
-        ...document.fanSetups,
-        [setup.id]: {
-          ...setup,
-          collapsedPanelOwnerBounds: nextBounds,
-          collapsedBoundsFitMode: setup.windowFitMode ?? "surface",
-          collapsedBoundsEnvelope: collapsedEnvelope.resting
-        }
-      }
-    };
-
     writeRegisteredLayoutWindowSnapshotBounds(currentWindow.label, {
       Left: nextBounds.left,
       Top: nextBounds.top,
@@ -1143,17 +1138,23 @@ export function ButtonFanWindowPage({ context }: ButtonFanWindowPageProps) {
       Height: nextBounds.height
     });
     if (activeContext.draftSessionId) {
-      await publishButtonRestingWindowBounds(activeContext.draftSessionId, {
-        kind: "fan",
-        fanSetupId: setup.id,
-        fitMode: setup.windowFitMode ?? "surface",
-        bounds: nextBounds,
-        envelope: collapsedEnvelope.resting
+      const draftSessionId = activeContext.draftSessionId;
+      const save = draftBoundsSaveRef.current.catch(() => {}).then(async () => {
+        if (persistenceRevision !== boundsPersistenceRevisionRef.current) return;
+        await publishButtonRestingWindowBounds(draftSessionId, {
+          kind: "fan",
+          fanSetupId: setup.id,
+          fitMode: setup.windowFitMode ?? "surface",
+          bounds: nextBounds,
+          envelope: collapsedEnvelope.resting
+        });
       });
-      await publishButtonDraft(activeContext.draftSessionId, nextDocument);
+      draftBoundsSaveRef.current = save;
+      await save;
       return;
     }
     await commitWindowBounds(document, (current) => {
+      if (persistenceRevision !== boundsPersistenceRevisionRef.current) return null;
       const target = current.fanSetups[setup.id];
       if (!target) return null;
       return {
@@ -1168,58 +1169,80 @@ export function ButtonFanWindowPage({ context }: ButtonFanWindowPageProps) {
 
   const handlePointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
     if ((event.target as Element).closest("[data-button-window-close-control]")) return;
-    if (!geometryInitialized || !spaceDragActive || dragging || event.button !== 0) {
+    if (!geometryInitialized || !canvasMetrics.ready || !spaceDragActive || dragging || event.button !== 0) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
+    const initialPointer = buttonWindowDragPointerFromClient({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      canvasLeft: canvasMetrics.left,
+      canvasTop: canvasMetrics.top,
+      scaleFactor: canvasMetrics.scaleFactor
+    });
     cancelFanMotion();
     setDragging(true);
     setPinned(false);
     setExpanded(false);
+    let dragCancelled = false;
     void (async () => {
       try {
-        await getCurrentWindow().setIgnoreCursorEvents(true);
-        pendingEnvelopeRef.current = null;
-        await scheduleNativeGeometryTransition(async () => {
-          setRenderedExpanded(false);
-          await waitForAppliedButtonWindowRender();
-          await applyCollapsedGeometry(() => {
-            appliedExpandedRef.current = false;
-          });
+        let setupRelease = await captureButtonWindowDragSetup({
+          readSnapshot: getNativeInputSnapshot,
+          prepare: async () => {
+            pendingEnvelopeRef.current = null;
+            await scheduleNativeGeometryTransition(async () => {
+              if (dragCancelled) return;
+              setRenderedExpanded(false);
+              await waitForAppliedButtonWindowRender();
+              if (dragCancelled) return;
+              await applyCollapsedGeometry(() => {
+                if (dragCancelled) return;
+                appliedExpandedRef.current = false;
+              });
+            });
+            if (dragCancelled) return;
+            await queueEnvelope(collapsedEnvelope.resting);
+          }
         });
-        await queueEnvelope(collapsedEnvelope.resting);
 
-        const initialPointer = await cursorPosition();
         const initialBounds = collapsedBoundsRef.current ?? appliedFrameBoundsRef.current;
         const initialSurfaceOrigin = surfaceOriginRef.current;
         if (!initialBounds || !initialSurfaceOrigin) {
           throw new Error("Could not read the Button Fan content frame for dragging.");
         }
         let nextBounds = initialBounds;
-        while (await isNativePrimaryMouseButtonDown()) {
-          const pointer = await cursorPosition().catch(() => initialPointer);
-          const delta = {
-            x: pointer.x - initialPointer.x,
-            y: pointer.y - initialPointer.y
-          };
-          nextBounds = translateButtonDesktopBounds(initialBounds, delta);
-          surfaceOriginRef.current = {
-            x: initialSurfaceOrigin.x + delta.x,
-            y: initialSurfaceOrigin.y + delta.y
-          };
-          collapsedBoundsRef.current = nextBounds;
-          appliedFrameBoundsRef.current = nextBounds;
-          restingEnvelopeFrameRef.current = {
-            envelope: collapsedEnvelope.resting,
-            bounds: nextBounds
-          };
-          setAppliedFrameBounds(nextBounds);
-          await ensureCanvasContainsFrame(nextBounds);
-          await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
-        }
+        await trackButtonWindowDrag({
+          initialPointer,
+          readSnapshot: () => {
+            if (!setupRelease) return getNativeInputSnapshot();
+            const snapshot = setupRelease;
+            setupRelease = null;
+            return Promise.resolve(snapshot);
+          },
+          onPosition: async (pointer) => {
+            const delta = {
+              x: pointer.x - initialPointer.x,
+              y: pointer.y - initialPointer.y
+            };
+            nextBounds = translateButtonDesktopBounds(initialBounds, delta);
+            surfaceOriginRef.current = {
+              x: initialSurfaceOrigin.x + delta.x,
+              y: initialSurfaceOrigin.y + delta.y
+            };
+            collapsedBoundsRef.current = nextBounds;
+            appliedFrameBoundsRef.current = nextBounds;
+            restingEnvelopeFrameRef.current = {
+              envelope: collapsedEnvelope.resting,
+              bounds: nextBounds
+            };
+            setAppliedFrameBounds(nextBounds);
+            await ensureCanvasContainsFrame(nextBounds);
+          }
+        });
 
-        const appliedCanvas = await applyCanvasForFrame(nextBounds);
+        const appliedCanvas = await withButtonWindowDragTimeout(applyCanvasForFrame(nextBounds));
         surfaceOriginRef.current = {
           x: nextBounds.left - collapsedEnvelope.resting.x * appliedCanvas.scaleFactor,
           y: nextBounds.top - collapsedEnvelope.resting.y * appliedCanvas.scaleFactor
@@ -1237,10 +1260,13 @@ export function ButtonFanWindowPage({ context }: ButtonFanWindowPageProps) {
           bounds: nextBounds
         };
         setAppliedFrameBounds(nextBounds);
-        await persistCollapsedAnchor();
+        void persistCollapsedAnchor().catch((error) => {
+          setRuntimeError(error instanceof Error ? error.message : String(error));
+        });
       } catch (dragError) {
         setRuntimeError(dragError instanceof Error ? dragError.message : String(dragError));
       } finally {
+        dragCancelled = true;
         setDragging(false);
       }
     })();

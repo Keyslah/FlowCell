@@ -21,10 +21,10 @@ import {
   writeRegisteredLayoutWindowSnapshotBounds
 } from "../../lib/layoutSnapshots";
 import {
+  getNativeInputSnapshot,
   isNativePrimaryMouseButtonDown
 } from "../../lib/nativeKeyState";
 import {
-  publishButtonDraft,
   publishButtonRestingWindowBounds
 } from "../state/ButtonDraftBus";
 import { commitWindowBounds } from "../state/commitWindowBounds";
@@ -72,6 +72,12 @@ import { useButtonWindowDocument } from "../windows/useButtonWindowDocument";
 import { useFixedButtonCanvasMetrics } from "../windows/useFixedButtonCanvas";
 import { useProgramPopoutThemeScreenRange } from "../windows/useProgramPopoutThemeScreenRange";
 import { useNativeButtonHitboxes } from "../windows/useNativeButtonHitboxes";
+import {
+  buttonWindowDragPointerFromClient,
+  captureButtonWindowDragSetup,
+  trackButtonWindowDrag,
+  withButtonWindowDragTimeout
+} from "../windows/buttonWindowDrag";
 import { useButtonWindowCloseControl } from "../windows/useButtonWindowCloseControl";
 import {
   setButtonWindowGeometryTransitionActive,
@@ -199,6 +205,8 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
   const envelopeFlushPromiseRef = useRef<Promise<void> | null>(null);
   const nativeGeometryTransitionRef = useRef<Promise<void>>(Promise.resolve());
   const nativeGeometryTransitionPendingRef = useRef(0);
+  const boundsPersistenceRevisionRef = useRef(0);
+  const draftBoundsSaveRef = useRef<Promise<void>>(Promise.resolve());
   const toolSetChildHotkeyStateRef = useRef<ToolSetChildHotkeyHostState>({
     document: null,
     unit: null,
@@ -1502,15 +1510,15 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
       return;
     }
     const currentWindow = getCurrentWindow();
-    const rawScaleFactor = await currentWindow.scaleFactor().catch(() => 1);
     const scaleFactor = resolveButtonWebviewPixelRatio(
-      rawScaleFactor,
+      appliedCanvasRef.current?.scaleFactor ?? canvasMetrics.scaleFactor,
       window.devicePixelRatio
     );
     const liveBounds = appliedFrameBoundsRef.current;
     if (!liveBounds) {
       return;
     }
+    const persistenceRevision = ++boundsPersistenceRevisionRef.current;
     const fanCollapsed = collapsiblePopout && persistedMode === "collapsed";
     const appliedWindowEnvelope = appliedEnvelopeRef.current ?? windowEnvelope.resting;
     const physicalPerDesignPixel = (contentScaleRef.current ?? 1) * scaleFactor;
@@ -1582,18 +1590,6 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
       bounds: nextBounds
     };
 
-    const nextDocument: ButtonStateDocument = {
-      ...document,
-      popoutUnits: {
-        ...document.popoutUnits,
-        [unit.id]: {
-          ...unit,
-          desktopBounds: nextBounds,
-          desktopBoundsFitMode: unit.windowFitMode ?? "surface",
-          desktopBoundsEnvelope: persistedEnvelope
-        }
-      }
-    };
     writeRegisteredLayoutWindowSnapshotBounds(currentWindow.label, {
       Left: snapshotBounds.left,
       Top: snapshotBounds.top,
@@ -1601,17 +1597,23 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
       Height: snapshotBounds.height
     });
     if (activeContext.draftSessionId) {
-      await publishButtonRestingWindowBounds(activeContext.draftSessionId, {
-        kind: "popout",
-        popoutUnitId: unit.id,
-        fitMode: unit.windowFitMode ?? "surface",
-        bounds: nextBounds,
-        envelope: persistedEnvelope
+      const draftSessionId = activeContext.draftSessionId;
+      const save = draftBoundsSaveRef.current.catch(() => {}).then(async () => {
+        if (persistenceRevision !== boundsPersistenceRevisionRef.current) return;
+        await publishButtonRestingWindowBounds(draftSessionId, {
+          kind: "popout",
+          popoutUnitId: unit.id,
+          fitMode: unit.windowFitMode ?? "surface",
+          bounds: nextBounds,
+          envelope: persistedEnvelope
+        });
       });
-      await publishButtonDraft(activeContext.draftSessionId, nextDocument);
+      draftBoundsSaveRef.current = save;
+      await save;
       return;
     }
     await commitWindowBounds(document, (current) => {
+      if (persistenceRevision !== boundsPersistenceRevisionRef.current) return null;
       const target = current.popoutUnits[unit.id];
       if (!target) return null;
       return {
@@ -1625,6 +1627,7 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
   }, [
     activeContext.draftSessionId,
     authoredFan,
+    canvasMetrics.scaleFactor,
     collapsiblePopout,
     displayMode,
     document,
@@ -1865,6 +1868,7 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
     if ((event.target as Element).closest("[data-button-window-close-control]")) return;
     if (
       !geometryInitialized ||
+      !canvasMetrics.ready ||
       !spaceDragActive ||
       dragging ||
       resizing ||
@@ -1875,14 +1879,24 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
     }
     event.preventDefault();
     event.stopPropagation();
+    const initialPointer = buttonWindowDragPointerFromClient({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      canvasLeft: canvasMetrics.left,
+      canvasTop: canvasMetrics.top,
+      scaleFactor: canvasMetrics.scaleFactor
+    });
     setDragging(true);
     void (async () => {
       try {
-        await getCurrentWindow().setIgnoreCursorEvents(true);
-        if (unit.kind === "regular" || displayMode === "collapsed") {
-          await queueEnvelope(windowEnvelope.resting);
-        }
-        const initialPointer = await cursorPosition();
+        let setupRelease = await captureButtonWindowDragSetup({
+          readSnapshot: getNativeInputSnapshot,
+          prepare: async () => {
+            if (unit.kind === "regular" || displayMode === "collapsed") {
+              await queueEnvelope(windowEnvelope.resting);
+            }
+          }
+        });
         const initialVisibleBounds = appliedFrameBoundsRef.current;
         const initialExpandedBounds = expandedBoundsRef.current;
         const initialSurfaceOrigin = surfaceOriginRef.current;
@@ -1892,38 +1906,45 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
         }
 
         let finalVisibleBounds = initialVisibleBounds;
-        while (await isNativePrimaryMouseButtonDown()) {
-          const pointer = await cursorPosition().catch(() => initialPointer);
-          const delta = {
-            x: pointer.x - initialPointer.x,
-            y: pointer.y - initialPointer.y
-          };
-          finalVisibleBounds = translateButtonDesktopBounds(initialVisibleBounds, delta);
-          const nextExpandedBounds = translateButtonDesktopBounds(initialExpandedBounds, delta);
-          surfaceOriginRef.current = {
-            x: initialSurfaceOrigin.x + delta.x,
-            y: initialSurfaceOrigin.y + delta.y
-          };
-          collapsedOriginRef.current = initialCollapsedOrigin
-            ? {
-                x: initialCollapsedOrigin.x + delta.x,
-                y: initialCollapsedOrigin.y + delta.y
-              }
-            : { ...surfaceOriginRef.current };
-          expandedBoundsRef.current = nextExpandedBounds;
-          if (restingEnvelopeFrameRef.current) {
-            restingEnvelopeFrameRef.current = {
-              ...restingEnvelopeFrameRef.current,
-              bounds: nextExpandedBounds
+        await trackButtonWindowDrag({
+          initialPointer,
+          readSnapshot: () => {
+            if (!setupRelease) return getNativeInputSnapshot();
+            const snapshot = setupRelease;
+            setupRelease = null;
+            return Promise.resolve(snapshot);
+          },
+          onPosition: async (pointer) => {
+            const delta = {
+              x: pointer.x - initialPointer.x,
+              y: pointer.y - initialPointer.y
             };
+            finalVisibleBounds = translateButtonDesktopBounds(initialVisibleBounds, delta);
+            const nextExpandedBounds = translateButtonDesktopBounds(initialExpandedBounds, delta);
+            surfaceOriginRef.current = {
+              x: initialSurfaceOrigin.x + delta.x,
+              y: initialSurfaceOrigin.y + delta.y
+            };
+            collapsedOriginRef.current = initialCollapsedOrigin
+              ? {
+                  x: initialCollapsedOrigin.x + delta.x,
+                  y: initialCollapsedOrigin.y + delta.y
+                }
+              : { ...surfaceOriginRef.current };
+            expandedBoundsRef.current = nextExpandedBounds;
+            if (restingEnvelopeFrameRef.current) {
+              restingEnvelopeFrameRef.current = {
+                ...restingEnvelopeFrameRef.current,
+                bounds: nextExpandedBounds
+              };
+            }
+            appliedFrameBoundsRef.current = finalVisibleBounds;
+            setAppliedFrameBounds(finalVisibleBounds);
+            await ensureCanvasContainsFrame(finalVisibleBounds);
           }
-          appliedFrameBoundsRef.current = finalVisibleBounds;
-          setAppliedFrameBounds(finalVisibleBounds);
-          await ensureCanvasContainsFrame(finalVisibleBounds);
-          await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
-        }
+        });
 
-        const appliedCanvas = await applyCanvasForFrame(finalVisibleBounds);
+        const appliedCanvas = await withButtonWindowDragTimeout(applyCanvasForFrame(finalVisibleBounds));
         const envelope = appliedEnvelopeRef.current ?? windowEnvelope.resting;
         const logicalScale = contentScaleRef.current ?? 1;
         const finalSurfaceOrigin = {
@@ -1966,7 +1987,9 @@ export function ButtonPopoutWindowPage({ context }: ButtonPopoutWindowPageProps)
             scaleFactor: appliedCanvas.scaleFactor
           }).bounds;
         }
-        await persistPopoutBounds(displayMode);
+        void persistPopoutBounds(displayMode).catch((error) => {
+          setRuntimeError(error instanceof Error ? error.message : String(error));
+        });
       } catch (dragError) {
         setRuntimeError(dragError instanceof Error ? dragError.message : String(dragError));
       } finally {

@@ -2,6 +2,7 @@
 // The Chipped Concrete key geometry and picture bounds with 20-frame travel; numbered keys (k100-5 ...) are their base key
 // with the texture cut from another place, so keys of one width can each draw their own picture.
 import type { ConcreteMossKeySet } from "./concreteMossKeyTwin";
+import { registerBundledKeySprite } from "./trustedKeySprites";
 
 import { SHRUBLAND_GRAVEL_KEYS_PART_1 } from "./shrublandAustralianGravelKeysPart1";
 import { SHRUBLAND_GRAVEL_KEYS_PART_2 } from "./shrublandAustralianGravelKeysPart2";
@@ -14,3 +15,7 @@ export const SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS: ConcreteMossKeySet = {
   ...SHRUBLAND_GRAVEL_KEYS_PART_3,
   ...SHRUBLAND_GRAVEL_KEYS_PART_4,
 };
+
+for (const key of Object.values(SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS)) {
+  if (key.spriteUrl) registerBundledKeySprite(key.spriteUrl);
+}

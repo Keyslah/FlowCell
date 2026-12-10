@@ -13,6 +13,8 @@ export const CONCRETE_MOSS_KEY_MATERIAL = "concrete-moss";
 export interface ConcreteMossKey {
   /** Base64 WebP strip of every press frame, side by side. */
   sprite: string;
+  /** Bundled WebP asset for a generated, runtime-only Main skin. */
+  spriteUrl?: string;
   /** Picture left, top, width and height around a core of the key's own size, in CSS px. */
   picture: readonly [number, number, number, number];
   frames: number;

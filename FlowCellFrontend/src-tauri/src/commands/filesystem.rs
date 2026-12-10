@@ -218,17 +218,9 @@ mod runtime_path_tests {
 
 pub(crate) fn start_flowcell_backend() -> Result<(), String> {
     // Native transaction recovery has completed before this call. Preserve the
-    // installed manifest/bindings preflight here; sign-in must not mutate a
-    // pending transaction before the frontend has recovered it.
-    if installed_resource_root().is_some() {
-        let preflight = resolve_repo_root().ok_or("Missing resources")?
-            .join("flowcellbackend/helpers/Start-FlowCellPreflight.ps1");
-        let output = spawn_powershell_output(&["-File".into(), preflight.to_string_lossy().into_owned()])?;
-        if !output.status.success() {
-            return Err(format_process_failure(&output, "FlowCell startup preflight failed."));
-        }
-    }
-    run_flowcell_backend_helper(false)
+    // installed manifest/bindings preflight before backend startup, but run
+    // both in one PowerShell process instead of starting two shells in series.
+    run_flowcell_backend_startup_helper(installed_resource_root().is_some())
 }
 
 pub(crate) fn escape_powershell_single_quoted(value: &str) -> String {

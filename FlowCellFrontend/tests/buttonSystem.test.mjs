@@ -7193,7 +7193,7 @@ test("Space-drag keeps an expanded tool set visible and persists its current mod
   const dragHandler = pop.slice(dragStart, dragEnd);
   assert.doesNotMatch(dragHandler, /setDisplayMode\("collapsed"\)/);
   assert.doesNotMatch(dragHandler, /setRenderedToolSetMode\("collapsed"\)/);
-  assert.match(dragHandler, /await persistPopoutBounds\(displayMode\)/);
+  assert.match(dragHandler, /void persistPopoutBounds\(displayMode\)\.catch\(/);
 });
 
 test("unsaved Pop starts at one-to-one scale and repeated hover envelopes do not drift", () => {

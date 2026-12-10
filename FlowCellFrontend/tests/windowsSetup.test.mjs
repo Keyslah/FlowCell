@@ -305,7 +305,7 @@ function evaluate(node, parsed, context) {
   return new Function(...Object.keys(context), compiled)(...Object.values(context));
 }
 
-test("Main reveals once bootstrap, Windows setup, key material and the current panel are ready", () => {
+test("Main reveals once existing controls are prepared, even while Windows setup is pending", () => {
   const { component, parsed } = componentSource("pages/main/MainPage.tsx", "MainPage");
   const reveal = effectContaining(component, parsed, "setMainRevealed(");
   const scope = evaluate(parsed.statements.find(node =>
@@ -313,24 +313,109 @@ test("Main reveals once bootstrap, Windows setup, key material and the current p
   const selected = scope("Blender", "Files");
   let visible = evaluate(initializerOf(component, parsed, "mainRevealed").arguments[0], parsed, {});
   const check = (changes = {}) => evaluate(reveal, parsed, {
-    buttonBootstrapReady: true, windowsSetupComplete: true, mainKeyMaterialReady: true,
+    buttonBootstrapReady: true, startupProgramsReady: true, mainKeyMaterialReady: true,
+    selectedProgramName: "Blender", readyProgram: "Blender", areFolderNamesEqual: (left, right) => left === right,
     navigationScope: selected, loadedNavigationScope: selected,
     setMainRevealed: value => { visible = value; }, ...changes
   })();
 
   assert.equal(visible, false);
   for (const pending of [
-    { buttonBootstrapReady: false }, { windowsSetupComplete: false }, { mainKeyMaterialReady: false },
+    { buttonBootstrapReady: false }, { startupProgramsReady: false }, { mainKeyMaterialReady: false },
     { loadedNavigationScope: null }, { loadedNavigationScope: scope("Illustrator", "Files") },
     { loadedNavigationScope: scope("Blender", "Utility") }
   ]) {
     check(pending);
     assert.equal(visible, false);
   }
-  check();
+  check({ readyProgram: null });
   assert.equal(visible, true);
   check({ navigationScope: scope("Illustrator", "Layers"), mainKeyMaterialReady: false });
   assert.equal(visible, true, "later navigation and theme changes must keep Main visible");
+});
+
+test("existing program navigation is usable while host connection and Windows setup are pending", async () => {
+  const { component, parsed } = componentSource("pages/main/MainPage.tsx", "MainPage");
+  const effect = effectContaining(component, parsed, "const requestId = ++startupProgramLoadRequestRef.current");
+  const state = { programs: [], ready: false };
+  const context = {
+    getCurrentWindow: () => ({ label: "main" }), buttonBootstrapReady: true, mainWindowActive: true,
+    startupProgramLoadRequestRef: { current: 0 }, startupProgramPreparationRef: { current: null },
+    selectedProgramNameRef: { current: null },
+    listProgramFolders: async () => ["Blender", "Illustrator"],
+    setProgramNames: programs => { state.programs = programs; },
+    setSelectedProgramName() {}, setLoadedNavigationScope() {},
+    resolveFolderSelection: names => names[0] ?? null,
+    setStartupProgramsReady: ready => { state.ready = ready; },
+    console: { error() {}, warn() {} }
+  };
+  const dispose = evaluate(effect, parsed, context)();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(state.programs, ["Blender", "Illustrator"]);
+  assert.equal(state.ready, true);
+  dispose();
+});
+
+test("switching programs waits for its host and reports connection failures", async () => {
+  const { component, parsed } = componentSource("pages/main/MainPage.tsx", "MainPage");
+  const effect = effectContaining(component, parsed, "setProgramConnectionError(formatErrorMessage(error))");
+  const connection = Promise.withResolvers();
+  const state = { ready: "Blender", error: null };
+  const context = {
+    selectedProgramName: "Illustrator", ensureProgramConnected: () => connection.promise,
+    setReadyProgram: value => { state.ready = value; },
+    setProgramConnectionError: value => { state.error = value; },
+    formatErrorMessage: error => error.message
+  };
+  const dispose = evaluate(effect, parsed, context)();
+  assert.equal(state.ready, null, "the new program cannot run while its connection is pending");
+  connection.reject(new Error("bridge unavailable"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.ready, null);
+  assert.equal(state.error, "bridge unavailable");
+  dispose();
+});
+
+test("a pending host blocks its actions but still allows switching programs", async () => {
+  const { component, parsed } = componentSource("pages/main/MainPage.tsx", "MainPage");
+  const isPanel = evaluate(parsed.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "isPanelScriptButtonAction"), parsed, {});
+  const needsConnection = evaluate(parsed.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "needsSelectedProgramConnection"), parsed, { isPanelScriptButtonAction: isPanel });
+  let selected = null;
+  const activate = evaluate(initializerOf(component, parsed, "handleButtonActivate"), parsed, {
+    selectedProgramName: "Illustrator", readyProgram: null,
+    areFolderNamesEqual: (left, right) => left === right,
+    needsSelectedProgramConnection: needsConnection,
+    setSelectedProgramName: value => { selected = value; }
+  });
+  await activate({ actionId: "pop-panel-script" }, {});
+  assert.equal(selected, null);
+  await activate({ actionId: "select-program-folder", folderName: "Windows" }, {});
+  assert.equal(selected, "Windows");
+});
+
+test("a late startup folder read cannot overwrite a completed Windows installation", async () => {
+  const { component, parsed } = componentSource("pages/main/MainPage.tsx", "MainPage");
+  const effect = effectContaining(component, parsed, "const requestId = ++startupProgramLoadRequestRef.current");
+  const folders = Promise.withResolvers();
+  const programLoad = { current: 0 };
+  const state = { programs: ["Windows"], ready: false };
+  const context = {
+    getCurrentWindow: () => ({ label: "main" }), buttonBootstrapReady: true, mainWindowActive: true,
+    startupProgramLoadRequestRef: programLoad, startupProgramPreparationRef: { current: null },
+    selectedProgramNameRef: { current: "Windows" }, listProgramFolders: () => folders.promise,
+    setProgramNames: programs => { state.programs = programs; },
+    setSelectedProgramName() {}, setLoadedNavigationScope() {}, resolveFolderSelection: names => names[0] ?? null,
+    ensureProgramConnected: async () => {},
+    setStartupProgramsReady: ready => { state.ready = ready; }, console: { error() {}, warn() {} }
+  };
+  const dispose = evaluate(effect, parsed, context)();
+  programLoad.current += 1; // The setup-committed event invalidates the earlier folder read.
+  folders.resolve([]);
+  await context.startupProgramPreparationRef.current;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(state.programs, ["Windows"]);
+  assert.equal(state.ready, true);
+  dispose();
 });
 
 test("only the latest script request settles navigation, including empty results and read failures", async () => {
@@ -506,6 +591,7 @@ for (const installerPanelNames of [["Files", "Startup"], ["Files", "Utility", "S
     const disposeMain = evaluate(effectContaining(main.component, main.parsed, "PROGRAM_SETUP_COMMITTED_EVENT"), main.parsed, {
       getCurrentWindow: () => ({ label: "main" }),
       PROGRAM_SETUP_COMMITTED_EVENT: "setup-committed",
+      startupProgramLoadRequestRef: { current: 0 },
       listen: async (_name, handler) => { setupCommitted = handler; return () => {}; },
       listProgramFolders: async () => registeredPrograms,
       listPanelFolders: async () => installedPanels,
@@ -642,17 +728,19 @@ async function startupAfterBootstrapFailure({ canonicalAvailable }) {
     })();
   }
   const startupContext = {
-    windowsSetupComplete: state.complete,
+    buttonBootstrapReady: state.ready,
     mainWindowActive: true,
     getCurrentWindow: () => ({ label: "main" }),
-    readStartupSettings: () => ({ loadLastLayoutOnStartup: false, minimizeMainOnStartup: false }),
+    startupProgramLoadRequestRef: { current: 0 }, startupProgramPreparationRef: { current: null },
+    selectedProgramNameRef: { current: null }, setStartupProgramsReady() {},
     listProgramFolders: async () => ["Blender", "Illustrator"],
     setProgramNames: programs => { state.programs = programs; },
     setSelectedProgramName() {},
-    connectRunningLayoutPrograms: async programs => { state.connections = programs; },
+    resolveFolderSelection: names => names[0] ?? null,
+    ensureProgramConnected: async program => { state.connections = [program]; },
     console: { error() {}, warn() {} }
   };
-  const disposeStartup = evaluate(effectContaining(component, parsed, "let startupProgramsPrepared = false"), parsed, startupContext)();
+  const disposeStartup = evaluate(effectContaining(component, parsed, "const requestId = ++startupProgramLoadRequestRef.current"), parsed, startupContext)();
   await new Promise(resolve => setImmediate(resolve));
   dispose();
   disposeStartup?.();
@@ -666,7 +754,6 @@ test("retained canonical state survives sync failure and still resolves Windows 
   assert.equal(state.ready, true);
   assert.equal(state.complete, true);
   assert.deepEqual(state.programs, ["Blender", "Illustrator"]);
-  assert.deepEqual(state.connections, state.programs);
 });
 
 test("failure to load any canonical document does not begin Windows setup or program startup", async () => {

@@ -75,7 +75,7 @@ function buildLegacyTwin(skin: ButtonSkin, key: ConcreteMossKey, look: RenderedK
   const motion = (frame: number) => `--cc-motion-frame: ${frame / (key.frames - 1) * 100}%;\n--cc-motion-label-y: ${travel.frames[frame].labelY}px;`;
   const [left, top, width, height] = key.picture.map((value) => Math.round(value * 1000) / 1000);
   const structure = skin.structure
-    .replace(SPRITE, `data:image/webp;base64,${key.sprite}`)
+    .replace(SPRITE, key.spriteUrl ?? `data:image/webp;base64,${key.sprite}`)
     .replace(PICTURE_BOX, `$1left:${left}px;top:${top}px;width:${width}px;height:${height}px`)
     .replace(FRAME_SIZE, `background-size:${key.frames * 100}% 100%`)
     .replace("var(--cc-frame,0%)", "var(--cc-motion-frame,0%)")
@@ -107,7 +107,7 @@ function buildTwin(skin: ButtonSkin, key: ConcreteMossKey, look: RenderedKeyLook
   if (sections?.some((section) => section === null)) return null;
   const motion = (frame: number) => `--cc-motion-frame: ${frame / (key.frames - 1) * 100}%;\n--cc-motion-label-y: ${travel!.frames[frame].labelY}px;`;
   const structure = skin.structure
-    .replace(SPRITE, `data:image/webp;base64,${key.sprite}`)
+    .replace(SPRITE, key.spriteUrl ?? `data:image/webp;base64,${key.sprite}`)
     .replace(PICTURE_BOX, `$1left:${left}px;top:${top}px;width:${width}px;height:${height}px`)
     .replace(FRAME_SIZE, `background-size:${key.frames * 100}% 100%`);
   return {

@@ -137,6 +137,7 @@ export function useNativeButtonHitboxes(args: {
     let currentHoverState: boolean | null = null;
     let windowPosition: { x: number; y: number } | null = null;
     let scaleFactor: number | null = null;
+    let transitionBlockedSince: number | null = null;
     let positionEventRevision = 0;
     let scaleEventRevision = 0;
     let animationFrame: number | null = null;
@@ -181,6 +182,18 @@ export function useNativeButtonHitboxes(args: {
       if (currentSpaceState === spaceDown) return;
       currentSpaceState = spaceDown;
       onNativeSpaceChangeRef.current?.(spaceDown);
+    };
+
+    // Do not alter the transition marker: another geometry operation may own
+    // it. If it remains set unusually long, resume hit testing from the latest
+    // known geometry so a stalled native call cannot trap the window forever.
+    const geometryTransitionBlocksHitTest = () => {
+      if (!isButtonWindowGeometryTransitionActive()) {
+        transitionBlockedSince = null;
+        return false;
+      }
+      transitionBlockedSince ??= Date.now();
+      return Date.now() - transitionBlockedSince < 3_000;
     };
 
     const refreshInventory = (root: HTMLElement): InteractiveInventory => {
@@ -271,7 +284,7 @@ export function useNativeButtonHitboxes(args: {
         return;
       }
 
-      if (isButtonWindowGeometryTransitionActive()) {
+      if (geometryTransitionBlocksHitTest()) {
         scheduleTransitionRetry();
         return;
       }
@@ -285,7 +298,7 @@ export function useNativeButtonHitboxes(args: {
           windowPosition = livePosition;
         }
       }
-      if (isButtonWindowGeometryTransitionActive()) {
+      if (geometryTransitionBlocksHitTest()) {
         scheduleTransitionRetry();
         return;
       }
