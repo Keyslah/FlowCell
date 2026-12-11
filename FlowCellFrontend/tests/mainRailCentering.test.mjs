@@ -27,8 +27,8 @@ function hostHarness(exportName) {
       };
       if (name === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }) };
       if (name === "../../button/ButtonHost") return { ButtonHost: "ButtonHost" };
-      if (name === "../../button/skins/chippedConcreteButtonSkin") {
-        return { getChippedConcreteButtonSkin: () => ({ id: "fallback-skin" }) };
+      if (name === "../../button/skins/mainKeyButtonSkin") {
+        return { getMainKeyButtonSkin: () => ({ id: "fallback-skin" }) };
       }
       if (name === "./mainLayout") return { rails };
       if (name === "../../button/skins/useMainKeyMaterial") return { useMainKeyMaterial: () => undefined };

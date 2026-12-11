@@ -1,0 +1,14 @@
+.button-program-group-window {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.button-program-group-window__entry {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}

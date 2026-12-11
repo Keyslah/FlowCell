@@ -161,7 +161,8 @@ export async function captureToolsetPackage(
       allowStretching: placement.allowStretching,
       highlightOnHover: placement.highlightOnHover,
       activationCycle: cloneButtonDocument(placement.activationCycle),
-      visualStateMap: cloneButtonDocument(placement.visualStateMap)
+      visualStateMap: cloneButtonDocument(placement.visualStateMap),
+      ...(placement.symbolBar ? { symbolBar: placement.symbolBar } : {})
     };
   }
 

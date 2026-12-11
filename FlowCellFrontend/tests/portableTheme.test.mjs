@@ -150,6 +150,7 @@ test("portable capture and apply uses owner and child slots, preserving authored
     { id: "b", label: "Cycle B", advanceTrigger: "press", visualState: "held" }
   ] };
   placement.visualStateMap = { a: { pressed: "held" } };
+  placement.symbolBar = "left";
   child.label = "Edited label";
   child.activationAnimation = { presetId: "plus-rise", desktopBounds: { left: 0, top: 0, width: 40, height: 40 } };
   const skin = donor.document.skins[child.defaultSkinId];
@@ -178,6 +179,7 @@ test("portable capture and apply uses owner and child slots, preserving authored
   assert.equal(after.settings.gridSize, 23);
   assert.equal(after.skins[moved.skinOverrideId ?? resolved.defaultSkinId].structure, originalStructure);
   assert.deepEqual(moved.activationCycle, placement.activationCycle);
+  assert.equal(moved.symbolBar, "left");
   assert.deepEqual(recipient.document, before);
   const again = applyPortableTheme(after, theme, planPortableThemeImport(after, theme, target, [recipient.descriptor]));
   assert.deepEqual(again, after);

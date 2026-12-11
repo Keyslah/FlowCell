@@ -294,3 +294,15 @@ test("Pop and Fan share physical centers across DPI scales and negative coordina
   assert.deepEqual(pop.render().centers, [expected[0]], "hidden Fan centers stop anchoring the gradient");
   for (const instance of [pop, fan, otherMonitor, otherProgram]) instance.close();
 });
+
+test("a grouped program window publishes every drawn unit as one merged range", async () => {
+  const { mergeProgramPopoutThemeWindowRanges } = await import(
+    "./.compiled-button-system/button/windows/programPopoutThemeScreenRange.js"
+  );
+  const first = programPopoutThemeWindowRange("Blender", placements, geometry);
+  const second = { ...first, minimumY: 900, maximumY: 1000 };
+  assert.deepEqual(mergeProgramPopoutThemeWindowRanges([first, undefined, second]), {
+    programName: "blender", monitorKey: "1920,-300,2560,1400", minimumY: 130, maximumY: 1000
+  });
+  assert.equal(mergeProgramPopoutThemeWindowRanges([undefined]), undefined);
+});

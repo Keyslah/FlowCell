@@ -7,10 +7,11 @@ import {
 import type {
   ButtonPlacement,
   ButtonRecord,
+  ButtonSkin,
   ButtonStateDocument,
   ButtonSurface
 } from "../types.js";
-import { CHIPPED_CONCRETE_BUTTON_SKIN_ID } from "../skins/chippedConcreteButtonSkin.js";
+import { getMainKeyButtonSkin, MAIN_KEY_BUTTON_SKIN_ID } from "../skins/mainKeyButtonSkin.js";
 
 export const FLOWCELL_MAIN_PAGE_PROGRAM = "FlowCell Main Page";
 
@@ -392,7 +393,7 @@ export function ensureFlowCellMainPageButtons(
         width: entry.button.width,
         height: entry.button.height,
         zIndex: document.surfaces[targetSurfaceId].placementIds.length,
-        skinOverrideId: CHIPPED_CONCRETE_BUTTON_SKIN_ID,
+        skinOverrideId: MAIN_KEY_BUTTON_SKIN_ID,
         textFitMode: "shrink",
         textAlignment: "skin",
         textOffsetX: 0,
@@ -528,6 +529,40 @@ export function resolveFlowCellMainPagePresentation(
     ? document.skins[placement.skinOverrideId ?? button.defaultSkinId]
     : null;
   return button && placement && skin ? { button, placement, skin } : null;
+}
+
+/** Main's minimize, maximize and close controls wear the Pop control's saved skin and size. */
+export function resolveFlowCellMainPagePopLook(
+  document: ButtonStateDocument | null
+): { skin: ButtonSkin; width: number; height: number } | null {
+  const button = document?.buttons[buttonId("buttons-pop-selection")];
+  const placement = document?.placements[placementId("buttons-pop-selection")];
+  const skin = document && button && placement
+    ? document.skins[placement.skinOverrideId ?? button.defaultSkinId]
+    : undefined;
+  return placement && skin ? { skin, width: placement.width, height: placement.height } : null;
+}
+
+/**
+ * How every window other than Main draws Main's minimize, maximize or close control: exactly as Main does,
+ * with the Pop control's saved skin and size and the control's symbol at 24 px. Null for every other Button.
+ */
+export function resolveFlowCellMainPageWindowControl(
+  document: ButtonStateDocument,
+  button: ButtonRecord,
+  placement: ButtonPlacement
+): { button: ButtonRecord; placement: ButtonPlacement; skin: ButtonSkin } | null {
+  const control = staticButtons.find((entry) =>
+    entry.groupId === "top-right-actions" && buttonId(entry.id) === button.id);
+  if (!control) return null;
+  const pop = resolveFlowCellMainPagePopLook(document);
+  const width = pop?.width ?? placement.width;
+  const height = pop?.height ?? placement.height;
+  return {
+    button: { ...button, label: control.label },
+    placement: { ...placement, width, height, textSizeOverride: 24 },
+    skin: pop?.skin ?? getMainKeyButtonSkin("Pop", width)
+  };
 }
 
 export function resolveFlowCellMainPageButtonLayout(

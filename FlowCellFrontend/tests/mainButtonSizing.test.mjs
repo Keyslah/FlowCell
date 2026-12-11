@@ -73,8 +73,8 @@ function fallbackHostHarness() {
       if (name === "react") return { useState: initial => [initial, () => {}], useCallback: callback => callback };
       if (name === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }) };
       if (name === "../../button/ButtonHost") return { ButtonHost: "ButtonHost" };
-      if (name === "../../button/skins/chippedConcreteButtonSkin") {
-        return { getChippedConcreteButtonSkin: (label, preferredWidth) => ({ id: `bundled:${label}`, preferredWidth }) };
+      if (name === "../../button/skins/mainKeyButtonSkin") {
+        return { getMainKeyButtonSkin: (label, preferredWidth) => ({ id: `bundled:${label}`, preferredWidth }) };
       }
       if (name === "./mainLayout") return { rails };
       if (name === "../../button/skins/useMainKeyMaterial") return { useMainKeyMaterial: () => undefined };
@@ -97,7 +97,7 @@ test("Main grid reserves measured Button cores while retaining each saved render
       if (name === "react") return { useState: () => [state, update => { state = update(state); }], useCallback: fn => fn };
       if (name === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }) };
       if (name === "../../button/ButtonHost") return { ButtonHost: "ButtonHost" };
-      if (name === "../../button/skins/chippedConcreteButtonSkin") return { getChippedConcreteButtonSkin: () => ({}) };
+      if (name === "../../button/skins/mainKeyButtonSkin") return { getMainKeyButtonSkin: () => ({}) };
       if (name === "./mainLayout") return { rails };
       if (name === "../../button/skins/useMainKeyMaterial") return { useMainKeyMaterial: () => undefined };
       throw new Error(`Unexpected dependency ${name}`);

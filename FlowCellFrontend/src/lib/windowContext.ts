@@ -43,6 +43,41 @@ export interface ButtonFanWindowContext {
   restoreBounds?: FlowCellBounds;
 }
 
+export interface ButtonProgramGroupWindowEntry {
+  kind: "button-popout" | "button-fan";
+  programName: string;
+  panelName?: string;
+  popoutUnitId?: string;
+  ownerButtonId?: string;
+  fanSetupId?: string;
+  panelOwnerButtonId?: string;
+  displayMode?: "collapsed" | "expanded";
+  bounds: FlowCellBounds;
+  closeControlOffset?: { x: number; y: number };
+  /** Closed by its toggle (hotkey, Main page, owner Button) but kept in the group so reopening keeps its place. */
+  hidden?: boolean;
+  /**
+   * A Main settings-backed Pop: its Buttons come from Main's draft session for this settings
+   * file and choice, exactly as its own window would get them.
+   */
+  settingsBacked?: ButtonProgramGroupSettingsBackedEntry;
+}
+
+export interface ButtonProgramGroupSettingsBackedEntry {
+  draftSessionId: string;
+  panelOwnerButtonId: string;
+  settingsPath: string;
+  choiceId: string;
+}
+
+export interface ButtonProgramGroupWindowContext {
+  kind: "button-program-group";
+  schemaVersion: typeof BUTTON_WINDOW_CONTEXT_SCHEMA_VERSION;
+  programName: string;
+  monitorKey: string;
+  entries: ButtonProgramGroupWindowEntry[];
+}
+
 export interface ButtonAnimationWindowContext {
   kind: "button-animation";
   schemaVersion: typeof BUTTON_WINDOW_CONTEXT_SCHEMA_VERSION;
@@ -119,6 +154,7 @@ export type FlowCellWindowContext =
   | ButtonEditorWindowContext
   | ButtonPopoutWindowContext
   | ButtonFanWindowContext
+  | ButtonProgramGroupWindowContext
   | ButtonAnimationWindowContext
   | BindsWindowContext
   | { kind: "update-blender" }
@@ -232,6 +268,56 @@ function parseWindowContext(value: unknown): FlowCellWindowContext {
       initialBounds: optionalFlowCellBounds(parsed.initialBounds),
       restoreBounds: optionalFlowCellBounds(parsed.restoreBounds)
     };
+  }
+  if (
+    parsed.kind === "button-program-group" &&
+    parsed.schemaVersion === BUTTON_WINDOW_CONTEXT_SCHEMA_VERSION &&
+    typeof parsed.programName === "string" &&
+    typeof parsed.monitorKey === "string" &&
+    Array.isArray(parsed.entries)
+  ) {
+    const entries = parsed.entries.flatMap((entry): ButtonProgramGroupWindowEntry[] => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+      const value = entry as Record<string, unknown>;
+      if (value.kind !== "button-popout" && value.kind !== "button-fan") return [];
+      const bounds = optionalFlowCellBounds(value.bounds);
+      if (!bounds || typeof value.programName !== "string") return [];
+      if (value.kind === "button-popout" && typeof value.popoutUnitId !== "string") return [];
+      if (value.kind === "button-fan" && (typeof value.fanSetupId !== "string" || typeof value.panelOwnerButtonId !== "string")) return [];
+      const settingsBacked = value.settingsBacked && typeof value.settingsBacked === "object" && !Array.isArray(value.settingsBacked)
+        ? value.settingsBacked as Record<string, unknown> : undefined;
+      if (settingsBacked && (value.kind !== "button-popout" ||
+        !["draftSessionId", "panelOwnerButtonId", "settingsPath", "choiceId"]
+          .every((field) => typeof settingsBacked[field] === "string" && (settingsBacked[field] as string).length > 0))) return [];
+      return [{
+        kind: value.kind,
+        programName: value.programName,
+        panelName: optionalString(value.panelName),
+        popoutUnitId: optionalString(value.popoutUnitId),
+        ownerButtonId: optionalString(value.ownerButtonId),
+        fanSetupId: optionalString(value.fanSetupId),
+        panelOwnerButtonId: optionalString(value.panelOwnerButtonId),
+        displayMode: value.displayMode === "collapsed" || value.displayMode === "expanded" ? value.displayMode : undefined,
+        bounds,
+        closeControlOffset: value.closeControlOffset && typeof value.closeControlOffset === "object" && !Array.isArray(value.closeControlOffset)
+          ? { x: Number((value.closeControlOffset as Record<string, unknown>).x), y: Number((value.closeControlOffset as Record<string, unknown>).y) }
+          : undefined,
+        hidden: value.hidden === true ? true : undefined,
+        settingsBacked: settingsBacked ? {
+          draftSessionId: settingsBacked.draftSessionId as string,
+          panelOwnerButtonId: settingsBacked.panelOwnerButtonId as string,
+          settingsPath: settingsBacked.settingsPath as string,
+          choiceId: settingsBacked.choiceId as string
+        } : undefined
+      }];
+    });
+    return entries.length > 0 ? {
+      kind: "button-program-group",
+      schemaVersion: BUTTON_WINDOW_CONTEXT_SCHEMA_VERSION,
+      programName: parsed.programName,
+      monitorKey: parsed.monitorKey,
+      entries
+    } : { kind: "main" };
   }
   if (
     parsed.kind === "button-animation" &&

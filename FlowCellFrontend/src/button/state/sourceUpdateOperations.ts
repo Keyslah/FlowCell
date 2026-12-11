@@ -16,6 +16,7 @@ import { cloneButtonDocument } from "./buttonDefaults.js";
 import { validateInstalledButtonLayout } from "./installedButtonLayoutValidation.js";
 import { resolveInstalledToolFields } from "./installedToolFields.js";
 import { assignInstalledToolSetSkins } from "./installedToolSetSkins.js";
+import { normalizeGridToolSetPaintOrder } from "./toolsetLayoutOrder.js";
 import { hideThemeContributionOwner } from "./buttonDocumentOperations.js";
 import { DEFAULT_BUTTON_SKIN, getDefaultButtonSize } from "../skins/defaultButtonSkin.js";
 
@@ -212,6 +213,12 @@ export function applyInstalledSourceUpdate(
   if (appendMissingSlots) {
     appendMissingToolSetChildren(document, owner, unit, installed, childIdBySlot);
   }
+  normalizeGridToolSetPaintOrder(
+    unit.childPlacementIds
+      .map((placementId) => document.placements[placementId])
+      .filter((placement): placement is ButtonPlacement => Boolean(placement)),
+    layout?.mode
+  );
 
   owner.sourceIdentity = installed.sourceIdentity;
   owner.executionTarget = null;

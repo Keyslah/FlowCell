@@ -1818,7 +1818,7 @@ test("FlowCell page registry round-trips Main background and individual rail tok
 });
 
 test("Main presets draw rendered rails and leave Buttons and Default unchanged", () => {
-  assert.deepEqual(MAIN_THEME_PRESETS.map((preset) => preset.label), ["Concrete Moss", "Nordic Moss", "Icelandic lava sand", "Shrubland Australian Ground Fine Gravel Dry 02"]);
+  assert.deepEqual(MAIN_THEME_PRESETS.map((preset) => preset.label), ["Nordic Moss", "Icelandic lava sand", "Shrubland Australian Ground Fine Gravel Dry 02"]);
   assert.equal(mainThemePresetAppearance("missing"), null);
   assert.equal(mainThemePresetAppearance("concrete"), null);
   for (const preset of MAIN_THEME_PRESETS) {
@@ -1856,7 +1856,7 @@ test("Main presets draw rendered rails and leave Buttons and Default unchanged",
   assert.equal(renderedMainTheme(defaultAsset)?.label, "Shrubland Australian Ground Fine Gravel Dry 02");
   defaultAsset.tokens["background-color"] = "#9db678";
   assert.equal(renderedMainTheme(defaultAsset)?.label, "Shrubland Australian Ground Fine Gravel Dry 02");
-  assert.equal(renderedMainTheme(mainThemePresetAppearance("concrete-moss"))?.label, "Concrete Moss");
+  assert.equal(renderedMainTheme(mainThemePresetAppearance("nordic-moss"))?.label, "Nordic Moss");
   const custom = structuredClone(stock);
   custom.assets["background-image"] = { mode: "custom", path: "C:/image.png" };
   assert.equal(renderedMainTheme(custom), null);
@@ -1875,14 +1875,14 @@ test("Main presets draw rendered rails and leave Buttons and Default unchanged",
       assert.equal(defaultThemePageAppearance(pageId).assets[asset.id].mode, "default");
     }
   }
-  // Existing saved appearances using the retired concrete mode remain valid.
+  // Existing saved appearances using a retired look remain valid and draw the default look.
   const concrete = structuredClone(stock);
   concrete.assets["background-image"] = { mode: "concrete", path: null };
   assert.equal(isThemePageAppearance(concrete), true);
   const concreteWithPath = structuredClone(concrete);
   concreteWithPath.assets["background-image"].path = "C:\\Themes\\concrete.jpg";
   assert.equal(isThemePageAppearance(concreteWithPath), false);
-  for (const mode of ["chipped-concrete", "plastered-wall-03"]) {
+  for (const mode of ["concrete", "concrete-moss", "chipped-concrete", "plastered-wall-03"]) {
     const saved = structuredClone(stock);
     saved.assets["background-image"] = { mode, path: null };
     saved.tokens["chrome-background"] = "#123456";
@@ -1894,9 +1894,9 @@ test("Main presets draw rendered rails and leave Buttons and Default unchanged",
     assert.equal(isThemePageAppearance(saved), false);
     assert.equal(mainThemePresetAppearance(mode), null);
   }
-  // Concrete Moss remains available and, like every preset, moves no Button.
-  const moss = mainThemePresetAppearance("concrete-moss");
-  assert.deepEqual(moss.assets["background-image"], { mode: "concrete-moss", path: null });
+  // Nordic Moss, like every preset, moves no Button.
+  const moss = mainThemePresetAppearance("nordic-moss");
+  assert.deepEqual(moss.assets["background-image"], { mode: "nordic-moss", path: null });
   assert.notDeepEqual(stock, moss);
   const mossWithPath = structuredClone(moss);
   mossWithPath.assets["background-image"].path = "C:\\Themes\\moss.jpg";
@@ -2291,53 +2291,33 @@ test("invalid legacy Button Section sizes reject without touching layout", () =>
   assert.deepEqual(document, before);
 });
 
-test("Concrete Moss twins: Main draws each Chipped Concrete key as the same key in moss and nothing else", async () => {
-  const { chippedConcreteKeyName, concreteMossKeyTwin } = await import("./.compiled-button-system/button/skins/concreteMossKeyTwin.js");
-  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
-  const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
-  const bundled = getChippedConcreteButtonSkin("Refresh", 100);
-  assert.equal(chippedConcreteKeyName(bundled), "k100");
-  const saved = { ...bundled, id: "skin-chipped-concrete-key-k100b", name: "Chipped Concrete Key 100 b", metadata: {} };
-  assert.equal(chippedConcreteKeyName(saved), "k100b");
-  assert.equal(chippedConcreteKeyName({ ...bundled, id: "skin-family-x", name: "chipped concrete16" }), "k100");
-  // The single sample keys, other skins and anything without the key format are left alone.
-  for (const other of [{ ...bundled, name: "Chipped Concrete" }, { ...bundled, name: "Concrete Moss" }, { ...bundled, base: "" }]) {
-    assert.equal(chippedConcreteKeyName(other), null);
+test("saved Main keys are recognized by name and key format, and every other skin is left alone", async () => {
+  const { renderedKeyName } = await import("./.compiled-button-system/button/skins/renderedKeys.js");
+  const { renderedKeyGroup } = await import("./.compiled-button-system/button/skins/renderedKeyTwin.js");
+  const { getMainKeyButtonSkin, getMainKeySkinForWidth } = await import("./.compiled-button-system/button/skins/mainKeyButtonSkin.js");
+  const bundled = getMainKeyButtonSkin("Refresh", 100);
+  assert.equal(renderedKeyName(bundled), "k100");
+  assert.equal(renderedKeyName({ ...bundled, name: "Main key 100" }), "k100");
+  // Older saves still load: a lettered key keeps its letter, a family name draws its own width.
+  assert.equal(renderedKeyName({ ...bundled, name: "Chipped Concrete Key 100 b" }), "k100b");
+  assert.equal(renderedKeyGroup({ ...bundled, name: "Chipped Concrete Key 100 b" }), "k100");
+  assert.equal(renderedKeyName({ ...bundled, name: "chipped concrete16" }), "k100");
+  assert.equal(renderedKeyName({ ...bundled, name: "skin-1-Main-Key-100" }), "k100");
+  // A tool-set family variant keeps the family's file name; its drawn width comes from the key itself.
+  const wide = getMainKeySkinForWidth(140);
+  assert.equal(renderedKeyName({ ...wide, name: "skin-1-Main-Key-100" }), "k140");
+  assert.equal(renderedKeyName({ ...wide, name: "skin-1-Chipped-Concrete-Key-100-b" }), "k140");
+  for (const other of [{ ...bundled, name: "Concrete Moss" }, { ...bundled, name: "Green Basic" }, { ...bundled, base: "" }]) {
+    assert.equal(renderedKeyName(other), null);
+    assert.equal(renderedKeyGroup(other), null);
   }
-  const keys = {
-    k100: { sprite: "UklGRg==", picture: [-12.5, -13, 143, 83], frames: 12, profile: "6 9 0,0 100,5.5" },
-    k100b: { sprite: "UklGRgB=", picture: [-12.25, -12.75, 142.5, 82.5], frames: 12, profile: "6 9 0,0 100,5.49" }
-  };
-  const twin = concreteMossKeyTwin(saved, keys);
-  assert.notEqual(twin, saved);
-  assert.equal(concreteMossKeyTwin(saved, keys), twin, "the same key always draws the same twin object");
-  assert.equal(twin.id, "skin-chipped-concrete-key-k100b--concrete-moss");
-  assert.equal(twin.name, "Concrete Moss Key 100 b");
-  assert.match(twin.structure, /data:image\/webp;base64,UklGRgB=/);
-  assert.match(twin.structure, /left:-12\.25px;top:-12\.75px;width:142\.5px;height:82\.5px/);
-  assert.doesNotMatch(twin.structure, /rgba\(46,38,31,0\.86\)/);
-  assert.match(twin.structure, /<span data-anim="cl" style="[^"]*color:rgb\(255,246,228\);font-weight:300;text-shadow:[^"]*;mix-blend-mode:plus-lighter">\{\{label\}\}<\/span>/);
-  assert.match(twin.base, /--cc-travel-profile: 6 9 0,0 100,5\.49;/);
-  // Size, sizing policy, states and motion variables are the saved key's own.
-  for (const section of ["hover", "pressed", "held", "release", "disabled", "error", "play", "keyframes"]) {
-    assert.equal(twin[section], saved[section], section);
-  }
-  const withoutProfile = (base) => base.replace(/--cc-travel-profile:[^;]*;/, "");
-  assert.equal(withoutProfile(twin.base), withoutProfile(saved.base));
-  assert.equal(twin.structure.match(/<div data-core style="[^"]*"/)[0], saved.structure.match(/<div data-core style="[^"]*"/)[0]);
-  assert.equal(compileButtonSkin(twin).ok, true);
-  // A variant with no render of its own uses the base key of the same width.
-  const variant = concreteMossKeyTwin({ ...saved, id: "x", name: "Chipped Concrete Key 100 c" }, keys);
-  assert.match(variant.structure, /base64,UklGRg==/);
-  const plain = { ...bundled, name: "Green Basic" };
-  assert.equal(concreteMossKeyTwin(plain, keys), plain);
 });
 
 test("Nordic Moss draws matching keys with white lit labels and each key's own render", async () => {
   const { nordicMossKeyTwin } = await import("./.compiled-button-system/button/skins/nordicMossKeyTwin.js");
-  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { getMainKeyButtonSkin } = await import("./.compiled-button-system/button/skins/mainKeyButtonSkin.js");
   const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
-  const saved = getChippedConcreteButtonSkin("Refresh", 100);
+  const saved = getMainKeyButtonSkin("Refresh", 100);
   const before = structuredClone(saved);
   const key = { sprite: "UklGRg==", picture: [-12.5, -13, 143, 83], frames: 12, profile: "6 9 0,0 100,5.5" };
   const keys = { k100: key, k100b: { ...key, sprite: "UklGRgB=" }, "k100-2": { ...key, sprite: "UklGRgC=" } };
@@ -2370,9 +2350,9 @@ test("Nordic Moss draws matching keys with white lit labels and each key's own r
 
 test("Icelandic lava sand draws matching keys with white lit labels and each key's own render", async () => {
   const { icelandicLavaSandKeyTwin } = await import("./.compiled-button-system/button/skins/icelandicLavaSandKeyTwin.js");
-  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { getMainKeyButtonSkin } = await import("./.compiled-button-system/button/skins/mainKeyButtonSkin.js");
   const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
-  const saved = getChippedConcreteButtonSkin("Refresh", 100);
+  const saved = getMainKeyButtonSkin("Refresh", 100);
   const before = structuredClone(saved);
   const key = { sprite: "UklGRg==", picture: [-12.5, -13, 143, 83], frames: 12, profile: "6 9 0,0 100,5.5" };
   const keys = { k100: key, k100b: { ...key, sprite: "UklGRgB=" }, "k100-2": { ...key, sprite: "UklGRgC=" } };
@@ -2405,9 +2385,9 @@ test("Icelandic lava sand draws matching keys with white lit labels and each key
 
 test("Shrubland gravel keys retain the saved skin while using the approved lit label", async () => {
   const { shrublandAustralianGravelKeyTwin } = await import("./.compiled-button-system/button/skins/shrublandAustralianGravelKeyTwin.js");
-  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { getMainKeyButtonSkin } = await import("./.compiled-button-system/button/skins/mainKeyButtonSkin.js");
   const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
-  const original = getChippedConcreteButtonSkin("Refresh", 100);
+  const original = getMainKeyButtonSkin("Refresh", 100);
   const saved = { ...original, hover: `${original.hover}\n--custom-hover-detail:7px;` };
   const before = structuredClone(saved);
   const profile = `10 16 ${Array.from({ length: 20 }, (_, index) => `${index},${index / 4}`).join(" ")}`;
@@ -2437,10 +2417,10 @@ test("Shrubland gravel keys retain the saved skin while using the approved lit l
 
 test("bundled gravel sprites render from trusted assets without allowing external skin URLs", async () => {
   const { shrublandAustralianGravelKeyTwin } = await import("./.compiled-button-system/button/skins/shrublandAustralianGravelKeyTwin.js");
-  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { getMainKeyButtonSkin } = await import("./.compiled-button-system/button/skins/mainKeyButtonSkin.js");
   const { compileButtonSkin } = await import("./.compiled-button-system/button/skins/skinCompiler.js");
   const { registerBundledKeySprite } = await import("./.compiled-button-system/button/skins/trustedKeySprites.js");
-  const saved = getChippedConcreteButtonSkin("Refresh", 100);
+  const saved = getMainKeyButtonSkin("Refresh", 100);
   const before = structuredClone(saved);
   const profile = `10 16 ${Array.from({ length: 20 }, (_, index) => `${index},${index / 4}`).join(" ")}`;
   const url = "/assets/gravel-test.webp";
@@ -2455,18 +2435,18 @@ test("bundled gravel sprites render from trusted assets without allowing externa
 });
 
 test("Main rendered looks recognize packed program keys without changing custom skins", async () => {
-  const { chippedConcreteKeyName } = await import("./.compiled-button-system/button/skins/concreteMossKeyTwin.js");
+  const { renderedKeyName } = await import("./.compiled-button-system/button/skins/renderedKeys.js");
   const { renderedKeyGroup } = await import("./.compiled-button-system/button/skins/renderedKeyTwin.js");
   const { shrublandAustralianGravelKeyTwin } = await import("./.compiled-button-system/button/skins/shrublandAustralianGravelKeyTwin.js");
-  const { getChippedConcreteButtonSkin } = await import("./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js");
+  const { getMainKeyButtonSkin } = await import("./.compiled-button-system/button/skins/mainKeyButtonSkin.js");
   const { createButtonSkinFromFile } = await import("./.compiled-button-system/button/editor/buttonSkinFiles.js");
   const { BUTTON_SKIN_FILE_EXTENSION, serializeButtonSkinSections } = await import("./.compiled-button-system/button/skins/buttonSkinFormat.js");
-  const key = getChippedConcreteButtonSkin("Refresh", 100);
+  const key = getMainKeyButtonSkin("Refresh", 100);
   const packed = { ...key, id: "flowcell-theme-embedded-0197acea-variant-5", name: "skin-5" };
   const profile = `10 16 ${Array.from({ length: 20 }, (_, index) => `${index},${index / 4}`).join(" ")}`;
   const keys = { k100: { sprite: "UklGRg==", picture: [-12.5, -13, 143, 83], frames: 20, profile } };
   const before = structuredClone(packed);
-  assert.equal(chippedConcreteKeyName(packed), "k100");
+  assert.equal(renderedKeyName(packed), "k100");
   assert.equal(renderedKeyGroup(packed), "k100");
   assert.match(shrublandAustralianGravelKeyTwin(packed, keys).structure, /base64,UklGRg==/);
   assert.deepEqual(packed, before, "the saved program skin stays unchanged");
@@ -2474,14 +2454,14 @@ test("Main rendered looks recognize packed program keys without changing custom 
   const variant = createButtonSkinFromFile(serializeButtonSkinSections(key), `skin-5${BUTTON_SKIN_FILE_EXTENSION}`,
     "flowcell-theme-embedded-0197acea-variant-5");
   assert.equal(variant.name, "skin-5");
-  assert.equal(chippedConcreteKeyName(variant), "k100");
+  assert.equal(renderedKeyName(variant), "k100");
   assert.match(shrublandAustralianGravelKeyTwin(variant, keys).structure, /base64,UklGRg==/);
   for (const custom of [
     { ...packed, id: "my-custom-skin" },
     { ...packed, name: "My Custom Skin" },
     { ...packed, structure: packed.structure.replace("background-size:1200% 100%", "background-size:800% 100%") }
   ]) {
-    assert.equal(chippedConcreteKeyName(custom), null);
+    assert.equal(renderedKeyName(custom), null);
     assert.equal(shrublandAustralianGravelKeyTwin(custom, keys), custom);
   }
 });

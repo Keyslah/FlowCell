@@ -551,6 +551,7 @@ fn seed_supplied_themes(local: &Path, supplied: &Path, selected: Option<&str>) -
     let mut names: std::collections::HashSet<String> = collect_library_themes(local, selected, false)?.iter()
         .filter_map(|entry| entry.get("name").and_then(Value::as_str).map(str::to_lowercase)).collect();
     let journal = safe_theme_path(local, ".supplied-seed-v1", false)?;
+    let deleted = deleted_supplied_theme_names(local)?;
     fs::create_dir_all(&journal).map_err(|error| io_error("Cannot create theme seed journal", &journal, error))?;
     reject_link(&journal)?;
     let staging_root = safe_theme_path(local, ".supplied-seed-staging", false)?;
@@ -563,6 +564,8 @@ fn seed_supplied_themes(local: &Path, supplied: &Path, selected: Option<&str>) -
         let identity = format!("{:x}", Sha256::digest(relative.to_string_lossy().replace('\\', "/").to_lowercase().as_bytes()));
         let marker = journal.join(format!("{identity}.json"));
         if marker.exists() { reject_link(&marker)?; continue; }
+        // A deleted theme stays deleted, even when a later version supplies it again.
+        if deleted.contains(&name) { continue; }
         if !names.contains(&name) {
             let parts: Vec<_> = relative.components().collect();
             let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -644,10 +647,8 @@ fn seed_supplied_themes(local: &Path, supplied: &Path, selected: Option<&str>) -
     Ok(())
 }
 
-#[tauri::command]
-pub(crate) fn list_flowcell_themes(program_name: Option<String>) -> Result<Vec<Value>, String> {
-    let selected = program_name.as_deref().filter(|name| !name.trim().is_empty());
-    let local = resolve_theme_directory(selected)?;
+/// The read-only theme folders a target's library also lists: a program's supplied library, or FlowCell's own.
+fn supplied_theme_roots(selected: Option<&str>) -> Result<Vec<PathBuf>, String> {
     let mut roots = Vec::new();
     if let Some(program) = selected {
         let program = require_registered_program_name(program)?;
@@ -655,20 +656,133 @@ pub(crate) fn list_flowcell_themes(program_name: Option<String>) -> Result<Vec<V
         let manifest = read_json(&root.join("flowcell.program.json"))?;
         if let Some(library) = manifest.get("themeLibrary").and_then(Value::as_str) {
             let supplied = safe_theme_path(&root, library, false)?;
-            if supplied.is_dir() { roots.push((supplied, true)); }
+            if supplied.is_dir() { roots.push(supplied); }
         }
     } else if let Some(resource) = installed_resource_root() {
         let supplied = resource.join("themes").join("main");
-        if supplied.is_dir() { roots.push((supplied, true)); }
+        if supplied.is_dir() { roots.push(supplied); }
     } else if let Some(repo) = resolve_repo_root() {
         let supplied = repo.join("FlowCellFrontend").join("public").join("themes").join("main");
-        if supplied.is_dir() { roots.push((supplied, true)); }
+        if supplied.is_dir() { roots.push(supplied); }
     }
-    for (root, _) in &roots { seed_supplied_themes(&local, root, selected)?; }
+    Ok(roots)
+}
+
+// Deleted supplied themes, by lowercase library name. Supplied folders are read-only, so a deleted supplied theme
+// is hidden here instead and never seeded again.
+const DELETED_SUPPLIED_THEMES: &str = ".deleted-supplied-themes-v1.json";
+
+fn deleted_supplied_theme_names(local: &Path) -> Result<std::collections::HashSet<String>, String> {
+    let path = local.join(DELETED_SUPPLIED_THEMES);
+    if !path.exists() { return Ok(Default::default()); }
+    reject_link(&path)?;
+    Ok(read_json(&path)?.as_array().map(|names| names.iter().filter_map(Value::as_str).map(str::to_lowercase).collect())
+        .unwrap_or_default())
+}
+
+fn remember_deleted_supplied_theme(local: &Path, name: &str) -> Result<(), String> {
+    let mut names: Vec<String> = deleted_supplied_theme_names(local)?.into_iter().collect();
+    let name = name.to_lowercase();
+    if names.contains(&name) { return Ok(()); }
+    names.push(name);
+    names.sort();
+    let path = local.join(DELETED_SUPPLIED_THEMES);
+    let mode = if path.exists() { AtomicWriteMode::Replace } else { AtomicWriteMode::Create };
+    let bytes = serde_json::to_vec_pretty(&names).map_err(|error| error.to_string())?;
+    write_json_file(&path, &bytes, mode)
+}
+
+#[tauri::command]
+pub(crate) fn list_flowcell_themes(program_name: Option<String>) -> Result<Vec<Value>, String> {
+    let selected = program_name.as_deref().filter(|name| !name.trim().is_empty());
+    let local = resolve_theme_directory(selected)?;
+    let roots = supplied_theme_roots(selected)?;
+    for root in &roots { seed_supplied_themes(&local, root, selected)?; }
+    let deleted = deleted_supplied_theme_names(&local)?;
     let mut result = collect_library_themes(&local, selected, false)?;
-    for (root, supplied) in roots { result.extend(collect_library_themes(&root, selected, supplied)?); }
+    for root in roots {
+        result.extend(collect_library_themes(&root, selected, true)?.into_iter().filter(|entry| {
+            !entry.get("name").and_then(Value::as_str).is_some_and(|name| deleted.contains(&name.to_lowercase()))
+        }));
+    }
     result.sort_by_key(|entry| entry.get("name").and_then(Value::as_str).unwrap_or_default().to_ascii_lowercase());
     Ok(result)
+}
+
+/// Delete a library theme. A local theme goes to the Recycle Bin with its asset folder; a supplied theme of the
+/// same name is hidden and never seeded again, so a deleted theme stays deleted.
+#[tauri::command]
+pub(crate) fn delete_flowcell_theme(program_name: Option<String>, path: String) -> Result<(), String> {
+    let selected = program_name.as_deref().filter(|name| !name.trim().is_empty());
+    let local = resolve_theme_directory(selected)?;
+    let target = PathBuf::from(path.trim());
+    reject_link(&target)?;
+    let canonical = target.canonicalize().map_err(|error| io_error("Cannot find theme", &target, error))?;
+    let is_local = local.canonicalize().is_ok_and(|root| canonical.starts_with(root));
+    let is_supplied = supplied_theme_roots(selected)?.iter()
+        .any(|root| root.canonicalize().is_ok_and(|root| canonical.starts_with(root)));
+    if !is_local && !is_supplied { return Err("Only themes in the theme library can be deleted.".into()); }
+    let theme = read_json(&target)?;
+    validate_theme_target(&theme, selected)?;
+    let name = library_theme_name(&theme, &target, selected, !is_local).to_string();
+    if is_local {
+        if let Some(stem) = target.file_stem() {
+            let assets = target.with_file_name(format!("{}.assets", stem.to_string_lossy()));
+            if assets.is_dir() { reject_link(&assets)?; recycle_directory_path(&assets)?; }
+        }
+        recycle_file_path(&target)?;
+    }
+    remember_deleted_supplied_theme(&local, &name)
+}
+
+// FlowCell no longer ships Chipped Concrete, Concrete Moss, glass or the green look. Their Main themes, library
+// skins and Button presets go to the Recycle Bin once, on the first start after the update.
+const RETIRED_CONTENT_MARKER: &str = ".retired-content-v1";
+const RETIRED_MAIN_THEMES: &[&str] = &["chipped concrete", "concrete moss", "glass concrete", "green"];
+const RETIRED_LIBRARY_PATHS: &[&str] = &[
+    "Button editor/Skins/Chipped Concrete",
+    "Button editor/Skins/FirstGlass",
+    "Button editor/Skins/Chipped Concrete.flowcell-button-skin.txt",
+    "Button editor/Skins/Concrete Moss.flowcell-button-skin.txt",
+    "Button editor/Skins/Frosted Glass.flowcell-button-skin.txt",
+    "Button editor/Skins/Liquid Glass.flowcell-button-skin.txt",
+    "Button editor/Skins/Testing Live.flowcell-button-skin.txt",
+    "Button editor/Skins/Skull Live Drag.flowcell-button-skin.txt",
+    "Button editor/Skins/l9veskull.flowcell-button-skin.txt",
+    "Button editor/Skins/Last pill.flowcell-button-skin.txt",
+    "Button editor/Skins/Green Basic.flowcell-button-skin.txt",
+    "Button editor/Skins/greenhighlight.flowcell-button-skin.txt",
+    "Button editor/Skins/Light green, black text, basic.flowcell-button-skin.txt",
+    "Button editor/Blender/Collections/Pop/Blender Collection, green highlight..flowcell-button-settings.json",
+    "Button editor/Blender/Files/Main/Green basic Blender files.flowcell-button-settings.json",
+    "Button editor/Blender/Files/Pop/Blender Files Green Basic.flowcell-button-settings.json",
+    "Button editor/Blender/toolset/Pop/Blender align. Green highlight..flowcell-button-settings.json",
+    "Button editor/Blender/toolset/Pop/Smart access green.flowcell-button-settings.json",
+    "Button editor/FlowCell Main Page/Button Section Rail/Main/Basic green button section..flowcell-button-settings.json",
+    "Button editor/FlowCell Main Page/Panel Rail/Main/Basic green panel rails.flowcell-button-settings.json",
+    "Button editor/FlowCell Main Page/Program Rail/Main/Green highlight program rail..flowcell-button-settings.json",
+    "Button editor/FlowCell Main Page/Program Rail/Main/Program railBasic Green..flowcell-button-settings.json",
+    "Button editor/Illustrator/Layers Builder/Pop/greenlock.flowcell-button-settings.json",
+];
+
+pub(crate) fn retire_old_flowcell_content_on_startup() -> Result<(), String> {
+    let local = resolve_flowcell_local_root()?;
+    let marker = local.join(RETIRED_CONTENT_MARKER);
+    if marker.exists() { return Ok(()); }
+    let themes = resolve_theme_directory(None)?;
+    for entry in collect_library_themes(&themes, None, false)? {
+        let name = entry["name"].as_str().unwrap_or_default().to_lowercase();
+        if !RETIRED_MAIN_THEMES.contains(&name.as_str()) { continue; }
+        recycle_file_path(Path::new(entry["path"].as_str().unwrap_or_default()))?;
+        remember_deleted_supplied_theme(&themes, &name)?;
+    }
+    for relative in RETIRED_LIBRARY_PATHS {
+        let path = local.join(relative);
+        if fs::symlink_metadata(&path).is_err() { continue; }
+        reject_link(&path)?;
+        if path.is_dir() { recycle_directory_path(&path)?; } else if path.is_file() { recycle_file_path(&path)?; }
+    }
+    fs::write(&marker, b"1").map_err(|error| io_error("Cannot record retired content", &marker, error))
 }
 
 #[cfg(test)]
@@ -677,7 +791,7 @@ mod tests {
 
     #[test]
     fn library_names_strip_theme_file_suffixes_without_changing_names() {
-        assert_eq!(theme_display_name("Chipped Concrete.flowtheme.json"), "Chipped Concrete");
+        assert_eq!(theme_display_name("Nordic Moss.flowtheme.json"), "Nordic Moss");
         assert_eq!(theme_display_name("光.flowcell-theme-pack.JSON"), "光");
         assert_eq!(theme_display_name("Concrete.json"), "Concrete");
         assert_eq!(theme_display_name("Concrete.flowtheme collection"), "Concrete.flowtheme collection");
@@ -725,6 +839,22 @@ mod tests {
         seed_supplied_themes(&local, &supplied, Some("Blender")).unwrap();
         assert!(!local.join("Jaguar").exists(), "opening the library must not restore a deleted personal theme");
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn deleted_supplied_themes_are_never_seeded_again() {
+        let root = fixture("deleted-supplied");
+        let local = root.join("local"); let supplied = root.join("supplied");
+        fs::create_dir_all(&local).unwrap(); fs::create_dir_all(&supplied).unwrap();
+        put(&supplied.join("Jaguar/Jaguar.flowcell-theme-pack.json"),
+            &json!({"format":"flowcell-tool-package/blender-theme/v1","name":"Jaguar"}));
+        remember_deleted_supplied_theme(&local, "Jaguar").unwrap();
+        remember_deleted_supplied_theme(&local, "jaguar").unwrap();
+        assert_eq!(read_json(&local.join(DELETED_SUPPLIED_THEMES)).unwrap(), json!(["jaguar"]));
+        seed_supplied_themes(&local, &supplied, Some("Blender")).unwrap();
+        assert!(!local.join("Jaguar").exists(), "a deleted supplied theme is not copied back");
+        fs::remove_dir_all(root).unwrap(); // disposable test fixture
     }
 
     #[test]
@@ -821,7 +951,7 @@ mod tests {
 
     #[test]
     fn bundled_main_looks_keep_their_mode_when_the_theme_is_stored() {
-        for mode in ["chipped-concrete", "concrete-moss", "plastered-wall-03", "nordic-moss", "icelandic-lava-sand", "shrubland-australian-gravel"] {
+        for mode in ["nordic-moss", "icelandic-lava-sand", "shrubland-australian-gravel"] {
             let mut theme = json!({"kind":"FlowCellTheme","version":2,
                 "target":{"kind":"flowcell","page":"main"},
                 "page":{"assets":{"background-image":{"mode":mode,"path":null}}}});

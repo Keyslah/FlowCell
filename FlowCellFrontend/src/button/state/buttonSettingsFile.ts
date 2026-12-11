@@ -28,8 +28,10 @@ import { resolveButtonWindowEnvelope } from "../windows/buttonWindowGeometry.js"
 import { normalizeProgramPopoutColorOverride, normalizeProgramPopoutThemeLock } from "../../theme/programPopoutTheme.js";
 import { BUTTON_PRESENTATION_OVERRIDE_KEYS } from "./buttonPresentation.js";
 import { isButtonTextGlowCurve, isButtonTextGlowSetting } from "../skins/buttonTextGlow.js";
-import { isBundledMainPageConcreteSkin } from "../skins/chippedConcreteButtonSkin.js";
-import { DEFAULT_BUTTON_SKIN } from "../skins/defaultButtonSkin.js";
+import { isBundledMainPageKeySkin } from "../skins/mainKeyButtonSkin.js";
+import { DEFAULT_BUTTON_SKIN, upgradeDefaultGrayLabelMotion } from "../skins/defaultButtonSkin.js";
+import { foldGrayCopiesIntoDefaultGray } from "./buttonSkinCleanup.js";
+import { isButtonSymbolBarSetting } from "../skins/buttonSymbolBar.js";
 
 export const BUTTON_SETTINGS_FILE_FORMAT = "flowcell-button-settings/v1" as const;
 export const BUTTON_SETTINGS_FILE_EXTENSION = ".json" as const;
@@ -254,9 +256,9 @@ export function normalizeButtonSettingsFile(value: unknown): unknown {
       ? entry.buttonId === behavior.panelOwnerButtonId
       : entry.placementId === behavior.ownerPlacementId;
     const contentSkin = entries.find((entry) => isObject(entry) && !isOwner(entry) &&
-      isObject(entry.skin) && !isBundledMainPageConcreteSkin(entry.skin))?.skin ?? DEFAULT_BUTTON_SKIN;
+      isObject(entry.skin) && !isBundledMainPageKeySkin(entry.skin))?.skin ?? DEFAULT_BUTTON_SKIN;
     entries = entries.map((entry) => {
-      if (!isObject(entry) || !isOwner(entry) || !isBundledMainPageConcreteSkin(entry.skin)) return entry;
+      if (!isObject(entry) || !isOwner(entry) || !isBundledMainPageKeySkin(entry.skin)) return entry;
       changed = true;
       return { ...entry, skin: structuredClone(contentSkin) };
     });
@@ -409,13 +411,16 @@ function validatePlacement(
     issues.push(`${path}: Expected a placement settings object.`);
     return;
   }
-  const { presentationOverride, textGlow, textGlowCurve, ...legacyPlacement } = value;
+  const { presentationOverride, textGlow, textGlowCurve, symbolBar, ...legacyPlacement } = value;
   hasExactKeys(legacyPlacement, BUTTON_SETTINGS_PLACEMENT_KEYS, path, issues);
   if (!isButtonTextGlowSetting(textGlow)) {
     issues.push(`${path}.textGlow: Unsupported text glow.`);
   }
   if (!isButtonTextGlowCurve(textGlowCurve)) {
     issues.push(`${path}.textGlowCurve: Unsupported text glow curve.`);
+  }
+  if (!isButtonSymbolBarSetting(symbolBar)) {
+    issues.push(`${path}.symbolBar: Expected left, right, under, over or none.`);
   }
   if (presentationOverride !== undefined && (!isObject(presentationOverride) || Object.keys(presentationOverride).some((key) =>
     !(BUTTON_PRESENTATION_OVERRIDE_KEYS as readonly string[]).includes(key)))) {
@@ -997,8 +1002,10 @@ function uniqueRecordId(records: Record<string, unknown>, preferredId: string, p
 
 function installSettingsSkin(
   document: ButtonStateDocument,
-  skin: ButtonSkin
+  savedSkin: ButtonSkin
 ): string {
+  // A gray skin saved before its text moved with the face moves now, like the same skin in saved Buttons.
+  const skin = (upgradeDefaultGrayLabelMotion({ ...savedSkin }) as ButtonSkin | null) ?? savedSkin;
   const current = document.skins[skin.id];
   if (current && skinsEqual(current, skin)) return skin.id;
   const skinId = current
@@ -1434,7 +1441,9 @@ export function applyButtonSettingsFile(
   }
 
   updateSurfaceOwnerRecords(next, nextSurface, file);
-  const documentValidation = validateButtonStateDocument(next);
+  // Gray copies saved in the file draw plain Default Gray, as on every load.
+  const folded = foldGrayCopiesIntoDefaultGray(next);
+  const documentValidation = validateButtonStateDocument(folded);
   if (!documentValidation.valid) {
     throw new Error(
       documentValidation.issues
@@ -1443,7 +1452,7 @@ export function applyButtonSettingsFile(
         .join("\n")
     );
   }
-  return next;
+  return folded;
 }
 
 function buttonBelongsToPanel(
@@ -1712,7 +1721,9 @@ export function buildTransientButtonPopoutSettingsDocument(
   }
   working.popoutUnits[unit.id] = unit;
 
-  const documentValidation = validateButtonStateDocument(working);
+  // Gray copies saved in the file draw plain Default Gray, as on every load.
+  const folded = foldGrayCopiesIntoDefaultGray(working);
+  const documentValidation = validateButtonStateDocument(folded);
   if (!documentValidation.valid) {
     throw new Error(
       documentValidation.issues
@@ -1722,7 +1733,7 @@ export function buildTransientButtonPopoutSettingsDocument(
     );
   }
   return {
-    document: working,
+    document: folded,
     popoutUnitId: transientUnitId,
     ...(unit.ownerButtonId ? { ownerButtonId: unit.ownerButtonId } : {})
   };

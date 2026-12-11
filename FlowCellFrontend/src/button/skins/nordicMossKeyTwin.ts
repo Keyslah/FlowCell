@@ -1,5 +1,5 @@
 import type { ButtonSkin } from "../types.js";
-import type { ConcreteMossKeySet } from "./concreteMossKeyTwin.js";
+import type { RenderedKeySet } from "./renderedKeys.js";
 import { renderedKeyTwin, type RenderedKeyPick } from "./renderedKeyTwin.js";
 
 export const NORDIC_MOSS_KEY_MATERIAL = "nordic-moss";
@@ -31,6 +31,6 @@ const mossTwin = renderedKeyTwin({ material: NORDIC_MOSS_KEY_MATERIAL, name: "No
  * Draw matching Main keys in moss with white lit labels, without changing their saved skin. Nordic Moss has
  * several renders of every key width, each cut from another part of the moss; `pick` chooses this key's one.
  */
-export function nordicMossKeyTwin(skin: ButtonSkin, keys: ConcreteMossKeySet, pick?: RenderedKeyPick): ButtonSkin {
+export function nordicMossKeyTwin(skin: ButtonSkin, keys: RenderedKeySet, pick?: RenderedKeyPick): ButtonSkin {
   return mossTwin(skin, keys, pick);
 }

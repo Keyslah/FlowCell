@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ThemeTarget } from "../../theme/themeModel.js";
-import { archiveSourceDescriptors, chooseThemeFile, listThemeLibrary, readTheme, type ReadThemeResult, type ThemeLibraryEntry } from "../../theme/themeFile.js";
+import { archiveSourceDescriptors, chooseThemeFile, deleteThemeFromLibrary, listThemeLibrary, readTheme, type ReadThemeResult, type ThemeLibraryEntry } from "../../theme/themeFile.js";
 import { previewPortableThemeImport } from "../../theme/portableThemeService.js";
 
 type ThemeLibrarySource = "supplied" | "local";
@@ -90,6 +90,16 @@ export default function ThemeLibraryDialog({ target, mode, onClose, onApply, onR
   const colors = selected ? [...new Set(JSON.stringify(selected.theme ?? selected.legacy).match(/#[0-9a-f]{6}(?:[0-9a-f]{2})?\b/gi) ?? [])].slice(0, 12) : [];
   const thumbnail = portableThemeThumbnail(selected?.portable);
   const visibleEntries = entries.filter((entry) => entry.supplied === (library === "supplied"));
+  const selectedEntry = mode === "open" && selected ? entries.find((entry) => entry.path === selected.path) : undefined;
+  const deleteSelected = () => {
+    if (!selectedEntry) return;
+    inspection.current += 1;
+    setError("");
+    void deleteThemeFromLibrary(selectedEntry.path, target).then(() => {
+      setSelected(null); setIssues([]); setRequirements([]);
+      return listThemeLibrary(target).then(setEntries);
+    }).catch((reason) => setError(`Theme delete failed: ${String(reason)}`));
+  };
   return <div className="theme-library-backdrop">
     <section className="theme-library-dialog" role="dialog" aria-modal="true" aria-label={mode === "import" ? "Import Theme" : "Open Theme"}>
       <header><h2>{mode === "import" ? "Import Theme" : "Open Theme"}</h2><button type="button" onClick={() => {
@@ -139,7 +149,7 @@ export default function ThemeLibraryDialog({ target, mode, onClose, onApply, onR
           {error && <p role="alert">{error}</p>}
         </div>
       </div>
-      <footer><button type="button" disabled={pending || !selected || issues.length > 0} onClick={() => {
+      <footer>{selectedEntry && <button type="button" disabled={pending} onClick={deleteSelected}>Delete Theme</button>}<button type="button" disabled={pending || !selected || issues.length > 0} onClick={() => {
         if (!selected) return;
         setOperation("applying"); setError("");
         void onApply(selected).then(onClose).catch((reason) => setError(`Theme apply failed: ${String(reason).replace(/FLOWCELL_THEME_(?:OUTCOME_UNKNOWN|NOT_STARTED):\s*/g, "")}`)).finally(() => setOperation(null));

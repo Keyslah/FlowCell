@@ -1,6 +1,8 @@
+import { getMainKeyButtonSkin } from "../../button/skins/mainKeyButtonSkin";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,13 +11,17 @@ import {
 } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
+  availableMonitors,
   getCurrentWindow,
+  monitorFromPoint,
   type Window as TauriWindow
 } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import { CanonicalActionButton } from "../../button/CanonicalActionButton";
 import { useMainKeyMaterialReady } from "../../button/skins/useMainKeyMaterial";
+import { useMainMinimized } from "./useMainMinimized";
+import { layoutButtonIdentity, selectDistinctLayoutButtons, toggleLayoutButtonSelection } from "./layoutSelection";
 import { editButtonInputs, hasEditableButtonInputs } from "../../button/runtime/buttonInputs";
 import { startButtonActivationStateCoordinator } from "../../button/runtime/ButtonActivationStateBus";
 import { addKritaBrushToPanel, startKritaBrushButtonSync } from "../../button/state/kritaBrushButtons";
@@ -46,6 +52,7 @@ import {
 } from "../../lib/programRails";
 import {
   readLastMainPageLayoutDirectory,
+  readProgramGroupWindows,
   readRegisteredLayoutWindow,
   writeLastMainPageLayoutDirectory,
   writeLastSavedMainPageLayoutDirectory
@@ -74,16 +81,22 @@ import {
   buildButtonFanWindowLabel,
   buildButtonPopoutWindowLabel,
   closeButtonFanWindow,
+  isButtonProgramGroupWindowLabel,
   closeManagedButtonWindow,
   closeButtonPopoutWindow,
+  findProgramGroupWindowLabelFor,
+  hideShownProgramGroupEntry,
   openButtonEditorWindow,
   openButtonFanWindow,
   openButtonPopoutWindow,
+  openButtonProgramGroupWindow,
+  programGroupEntryWindowLabel,
   toggleButtonPopoutWindow
 } from "../../button/windows/buttonWindows";
 import { isUsableButtonWindowBounds } from "../../button/windows/buttonWindowGeometry";
 import {
   bootstrapButtonStateDocument,
+  buttonSettingsFileExists,
   getButtonSettingsDirectory,
   loadButtonSettingsFile,
   loadButtonStateDocument,
@@ -158,7 +171,8 @@ import {
 import { showOpenFileDialog } from "../../lib/tauri";
 // The default Main look; the theme runtime normally sets the background before the first paint matters.
 import mainBackground from "../../assets/backgrounds/shrubland-australian-gravel-base-faint-shadow.webp";
-import type { FlowCellBounds, LayoutSnapshot, LayoutSnapshotWindow } from "../../types";
+import type { FlowCellBounds, LayoutSnapshot, LayoutSnapshotWindow, LayoutSnapshotWindowMode } from "../../types";
+import type { ButtonProgramGroupWindowEntry } from "../../lib/windowContext";
 import {
   buttonSpacingPixelsFromMillimeters,
   orderButtonRectsByVisualRows
@@ -180,6 +194,7 @@ import { MainButtonHost, MainControlHost } from "./MainButtonHost";
 import WindowsSetup from "../program-setup/WindowsSetup";
 import {
   resolveFlowCellMainPageButtonLayout,
+  resolveFlowCellMainPagePopLook,
   resolveFlowCellMainPagePresentation,
   setFlowCellMainPageProgramButtonLabel
 } from "../../button/state/mainPageButtonOperations";
@@ -214,7 +229,23 @@ const MAIN_FAN_DIRECTIONS: ReadonlyArray<{ id: ButtonFanExpansionDirection; name
 // Version 7 marks bounds stored in physical desktop pixels, captured exactly
 // as the window sits on its monitor and restored verbatim (position first,
 // then size — see applyWindowBounds / windowing's applyWindowPlacement).
-const LAYOUT_SNAPSHOT_VERSION = 10;
+const LAYOUT_SNAPSHOT_VERSION = 11;
+
+
+function layoutMonitorKeyForWorkArea(workArea: { position: { x: number; y: number }; size: { width: number; height: number } }): string {
+  return [workArea.position.x, workArea.position.y, workArea.size.width, workArea.size.height].join(":");
+}
+
+async function resolveLayoutMonitorKey(bounds: FlowCellBounds): Promise<string> {
+  const monitor = await monitorFromPoint(
+    bounds.Left + bounds.Width / 2,
+    bounds.Top + bounds.Height / 2
+  ).catch(() => null);
+  if (monitor) return layoutMonitorKeyForWorkArea(monitor.workArea);
+  const monitors = await availableMonitors().catch(() => []);
+  const first = monitors[0];
+  return first ? layoutMonitorKeyForWorkArea(first.workArea) : "unknown";
+}
 
 interface MainLastPopChoice {
   path: string;
@@ -236,6 +267,8 @@ interface MainPopOpenOptions {
   reveal?: boolean;
   toggle?: boolean;
   toolSetOwnerButtonId?: string;
+  /** Load Layout closed every earlier window, so the Pop starts a new draft session. */
+  freshSession?: boolean;
 }
 
 interface SettingsBackedPopoutRestoreDescriptor {
@@ -243,6 +276,10 @@ interface SettingsBackedPopoutRestoreDescriptor {
   choice: MainLastPopChoice;
   panelOwnerButtonId: string;
   toolSetOwnerButtonId?: string;
+}
+
+function mainPopDraftSessionId(panelOwnerButtonId: string, choiceId: string): string {
+  return `main-open-pop:${panelOwnerButtonId}:${choiceId}`;
 }
 
 function stableMainPopChoiceId(value: string): string {
@@ -816,6 +853,19 @@ async function captureWindowBounds(target: WindowBoundsTarget): Promise<FlowCell
 }
 
 export default function MainPage() {
+  const mainMinimized = useMainMinimized();
+  const mainScrollPositions = useRef(new Map<string, { top: number; left: number }>());
+  useLayoutEffect(() => {
+    if (mainMinimized) return;
+    for (const element of document.querySelectorAll<HTMLElement>(".main-page [data-main-scroll-key]")) {
+      const key = element.dataset.mainScrollKey;
+      const position = key ? mainScrollPositions.current.get(key) : undefined;
+      if (position) {
+        element.scrollTop = position.top;
+        element.scrollLeft = position.left;
+      }
+    }
+  }, [mainMinimized]);
   const layoutActionPendingRef = useRef(false);
   const preferredPanelSelectionRef = useRef<string | null>(null);
   const preferredSelectedPanelScriptFileNamesRef = useRef<{
@@ -835,6 +885,10 @@ export default function MainPage() {
   const [panelScripts, setPanelScripts] = useState<PanelScriptFileRecord[]>([]);
   const [selectedPanelScriptFileNames, setSelectedPanelScriptFileNames] = useState<string[]>([]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isLayoutSaveOptionsOpen, setIsLayoutSaveOptionsOpen] = useState(false);
+  const [pendingLayoutSnapshot, setPendingLayoutSnapshot] = useState<LayoutSnapshot | null>(null);
+  const [pendingLayoutWindowKeys, setPendingLayoutWindowKeys] = useState<string[]>([]);
+  const [pendingLayoutGroupMode, setPendingLayoutGroupMode] = useState<LayoutSnapshotWindowMode>("individual");
   const [isFanOptionsOpen, setIsFanOptionsOpen] = useState(false);
   const [pendingFanStyleId, setPendingFanStyleId] = useState<string | null>(null);
   const [pendingFanDirection, setPendingFanDirection] = useState<ButtonFanExpansionDirection>(DEFAULT_BUTTON_FAN_DIRECTION);
@@ -1668,10 +1722,10 @@ export default function MainPage() {
     () => orderButtonRectsByVisualRows(allButtons.filter((button) => button.groupId === "top-left-actions")),
     [allButtons]
   );
-  const topRightActionButtons = useMemo(
-    () => orderButtonRectsByVisualRows(allButtons.filter((button) => button.groupId === "top-right-actions")),
-    [allButtons]
-  );
+  // Minimize, maximize and close wear the Pop control's saved skin and size (the Buttons Editor draws them the same way).
+  const popLook = resolveFlowCellMainPagePopLook(buttonDocument);
+  const topRightActionButtons = staticButtons.filter((button) => button.groupId === "top-right-actions")
+    .map((button) => popLook ? { ...button, width: popLook.width, height: popLook.height } : button);
   const independentlyPositionedButtons = useMemo(
     () =>
       orderButtonRectsByVisualRows(allButtons.filter(
@@ -1764,6 +1818,10 @@ export default function MainPage() {
       openWindows
         .filter((windowHandle) => windowHandle.label !== currentWindow.label)
         .map(async (windowHandle) => {
+          if (isButtonProgramGroupWindowLabel(windowHandle.label)) {
+            await closeManagedButtonWindow(windowHandle.label);
+            return;
+          }
           const registeredWindow = readRegisteredLayoutWindow(windowHandle.label);
           if (!registeredWindow) {
             if (closeUnregisteredWindows) {
@@ -1822,13 +1880,38 @@ export default function MainPage() {
     };
   }, [closeManagedLayoutWindows]);
 
-  const captureLayoutSnapshotState = async (): Promise<LayoutSnapshot> => {
+  const captureLayoutSnapshotState = async (windowMode: LayoutSnapshotWindowMode = "individual"): Promise<LayoutSnapshot> => {
     const currentWindow = getCurrentWindow();
     const managedWindows: LayoutSnapshotWindow[] = [];
+    const openWindows = (await WebviewWindow.getAll()).sort((left, right) => left.label.localeCompare(right.label));
+    const openLabels = new Set(openWindows.map((windowHandle) => windowHandle.label));
 
-    for (const windowHandle of (await WebviewWindow.getAll()).sort((left, right) =>
-      left.label.localeCompare(right.label)
-    )) {
+    const registeredProgramGroups = typeof readProgramGroupWindows === "function"
+      ? readProgramGroupWindows() : [];
+    for (const group of registeredProgramGroups) {
+      if (!openLabels.has(group.windowLabel)) continue;
+      for (const entry of group.entries) {
+        // Closed by its toggle: it is not on screen, so the layout does not keep it.
+        if (entry.hidden) continue;
+        managedWindows.push({
+          Kind: entry.kind,
+          WindowMode: "program-monitor",
+          ProgramName: entry.programName,
+          PanelName: entry.panelName,
+          ButtonPopoutUnitId: entry.popoutUnitId,
+          ButtonFanSetupId: entry.fanSetupId,
+          ButtonOwnerId: entry.ownerButtonId ?? entry.panelOwnerButtonId,
+          ButtonDisplayMode: entry.kind === "button-popout" ? entry.displayMode : undefined,
+          ButtonCloseControlOffset: entry.closeControlOffset,
+          PanelOwnerButtonId: entry.settingsBacked?.panelOwnerButtonId,
+          ButtonPopoutSettingsPath: entry.settingsBacked?.settingsPath,
+          ButtonPopoutChoiceId: entry.settingsBacked?.choiceId,
+          Bounds: entry.bounds
+        });
+      }
+    }
+
+    for (const windowHandle of openWindows) {
       if (windowHandle.label === currentWindow.label) {
         continue;
       }
@@ -1858,6 +1941,9 @@ export default function MainPage() {
       }
       managedWindows.push({
         Kind: registeredWindow.kind,
+        WindowMode: registeredWindow.kind === "button-popout" || registeredWindow.kind === "button-fan"
+          ? windowMode === "program-monitor" ? "program-monitor" : "individual"
+          : undefined,
         ProgramName: registeredWindow.programName,
         PanelName: registeredWindow.panelName,
         ButtonPopoutUnitId: registeredWindow.buttonPopoutUnitId,
@@ -1890,6 +1976,21 @@ export default function MainPage() {
       LayoutSnapshotWindow,
       SettingsBackedPopoutRestoreDescriptor
     >();
+    const groupedEntriesByKey = new Map<string, {
+      programName: string;
+      monitorKey: string;
+      entries: ButtonProgramGroupWindowEntry[];
+    }>();
+    const groupedSnapshotEntries = new Set<LayoutSnapshotWindow>();
+    // Pop-outs whose Button settings file was deleted stay closed; the rest of the layout still opens.
+    const leftOutSnapshotEntries = new Set<LayoutSnapshotWindow>();
+    const addProgramGroupEntry = async (entry: ButtonProgramGroupWindowEntry) => {
+      const monitorKey = await resolveLayoutMonitorKey(entry.bounds);
+      const key = `${entry.programName.normalize("NFC").trim().toLocaleLowerCase("en-US")}\u0000${monitorKey}`;
+      const group = groupedEntriesByKey.get(key) ?? { programName: entry.programName, monitorKey, entries: [] };
+      group.entries.push(entry);
+      groupedEntriesByKey.set(key, group);
+    };
     let settingsBackedCanonicalDocument: ButtonStateDocument | null = null;
     for (const windowEntry of snapshot.Windows) {
       if (!isValidFlowCellBounds(windowEntry.Bounds)) {
@@ -1927,6 +2028,11 @@ export default function MainPage() {
           windowEntry.ProgramName,
           windowEntry.PanelName
         );
+        if (!panelPopoutPresetFromPath(settingsPath) && !(await buttonSettingsFileExists(settingsPath))) {
+          console.warn("Load Layout left this Pop-out closed: its Button settings file no longer exists.", settingsPath);
+          leftOutSnapshotEntries.add(windowEntry);
+          continue;
+        }
         const savedOwner = windowEntry.ButtonOwnerId
           ? settingsBackedCanonicalDocument.buttons[windowEntry.ButtonOwnerId] : undefined;
         if (windowEntry.ButtonOwnerId && !savedOwner) {
@@ -1956,9 +2062,48 @@ export default function MainPage() {
           panelOwnerButtonId: windowEntry.PanelOwnerButtonId,
           toolSetOwnerButtonId
         });
+        if (windowEntry.WindowMode === "program-monitor") {
+          // Drawn inside its program window from Main's draft session; openMainPopChoice
+          // below still starts that session and routes the open to the group.
+          await addProgramGroupEntry({
+            kind: "button-popout",
+            programName: windowEntry.ProgramName,
+            panelName: windowEntry.PanelName,
+            popoutUnitId: transient.popoutUnitId,
+            ownerButtonId: transient.document.popoutUnits[transient.popoutUnitId]?.ownerButtonId ?? undefined,
+            displayMode: windowEntry.ButtonDisplayMode,
+            bounds: windowEntry.Bounds,
+            closeControlOffset: windowEntry.ButtonCloseControlOffset,
+            settingsBacked: {
+              draftSessionId: mainPopDraftSessionId(windowEntry.PanelOwnerButtonId, windowEntry.ButtonPopoutChoiceId),
+              panelOwnerButtonId: windowEntry.PanelOwnerButtonId,
+              settingsPath,
+              choiceId: windowEntry.ButtonPopoutChoiceId
+            }
+          });
+        }
         continue;
       }
       if (windowEntry.Kind !== "installed-page") {
+        if (
+          windowEntry.WindowMode === "program-monitor" &&
+          (windowEntry.Kind === "button-popout" || windowEntry.Kind === "button-fan") &&
+          windowEntry.ProgramName
+        ) {
+          await addProgramGroupEntry({
+            kind: windowEntry.Kind,
+            programName: windowEntry.ProgramName,
+            panelName: windowEntry.PanelName,
+            popoutUnitId: windowEntry.ButtonPopoutUnitId,
+            ownerButtonId: windowEntry.ButtonOwnerId,
+            fanSetupId: windowEntry.ButtonFanSetupId,
+            panelOwnerButtonId: windowEntry.Kind === "button-fan" ? windowEntry.ButtonOwnerId : undefined,
+            displayMode: windowEntry.ButtonDisplayMode,
+            bounds: windowEntry.Bounds,
+            closeControlOffset: windowEntry.ButtonCloseControlOffset
+          });
+          groupedSnapshotEntries.add(windowEntry);
+        }
         continue;
       }
       if (
@@ -1980,6 +2125,17 @@ export default function MainPage() {
     }
 
     await closeManagedLayoutWindows();
+    // A grouped unit draws inside its program window. Close any individual copy of it that
+    // is still open (unregistered windows survive closeManagedLayoutWindows) so it is never
+    // shown twice.
+    for (const group of groupedEntriesByKey.values()) {
+      for (const entry of group.entries) {
+        const individualLabel = programGroupEntryWindowLabel(entry);
+        if (individualLabel && await WebviewWindow.getByLabel(individualLabel)) {
+          await closeManagedButtonWindow(individualLabel);
+        }
+      }
+    }
     if (connectPrograms) {
       await connectRunningLayoutPrograms(
         [...new Set(snapshot.Windows.map((entry) => entry.ProgramName?.trim()).filter(
@@ -1987,7 +2143,20 @@ export default function MainPage() {
         ))]
       ).catch((error) => console.warn("Could not connect an open layout program.", error));
     }
+    for (const group of groupedEntriesByKey.values()) {
+      await openButtonProgramGroupWindow({
+        context: {
+          kind: "button-program-group",
+          schemaVersion: 1,
+          programName: group.programName,
+          monitorKey: group.monitorKey,
+          entries: group.entries
+        },
+        reveal: Boolean(false)
+      });
+    }
     for (const windowEntry of snapshot.Windows) {
+      if (groupedSnapshotEntries.has(windowEntry) || leftOutSnapshotEntries.has(windowEntry)) continue;
       switch (windowEntry.Kind) {
         case "button-editor":
           await openButtonEditorWindow({
@@ -2014,7 +2183,8 @@ export default function MainPage() {
                   bounds: windowEntry.Bounds,
                   displayMode: windowEntry.ButtonDisplayMode,
                   closeControlOffset: windowEntry.ButtonCloseControlOffset,
-                  reveal: false
+                  reveal: false,
+                  freshSession: true
                 }
               );
               break;
@@ -2099,7 +2269,51 @@ export default function MainPage() {
 
     layoutActionPendingRef.current = true;
     try {
-      const snapshot = await captureLayoutSnapshotState();
+      const snapshot = await captureLayoutSnapshotState("individual");
+      const snapshotWindows = snapshot.Windows ?? [];
+      if (typeof setPendingLayoutSnapshot !== "function") {
+        const targetPath = await showSaveLayoutDialog(
+          buildSuggestedLayoutName(),
+          readLastMainPageLayoutDirectory() ?? undefined
+        );
+        if (!targetPath) return;
+        const savedPath = await saveLayoutSnapshot(targetPath, snapshot);
+        writeLastMainPageLayoutDirectory(getParentDirectory(savedPath));
+        writeLastSavedMainPageLayoutDirectory(getParentDirectory(savedPath));
+        writeLastLayoutPath(savedPath);
+        return;
+      }
+      const selectableKeys = selectDistinctLayoutButtons(snapshotWindows);
+      setPendingLayoutSnapshot({ ...snapshot, Windows: snapshotWindows });
+      setPendingLayoutWindowKeys(selectableKeys);
+      // Re-saving a grouped layout keeps it grouped unless the user picks otherwise.
+      setPendingLayoutGroupMode(
+        snapshotWindows.some((entry) => entry.WindowMode === "program-monitor") ? "program-monitor" : "individual"
+      );
+      setIsLayoutSaveOptionsOpen(true);
+    } finally {
+      layoutActionPendingRef.current = false;
+    }
+  };
+
+  const handleConfirmSaveLayout = async () => {
+    if (layoutActionPendingRef.current || !pendingLayoutSnapshot) return;
+    layoutActionPendingRef.current = true;
+    try {
+      const selected = new Set(pendingLayoutWindowKeys);
+      const snapshot: LayoutSnapshot = {
+        ...pendingLayoutSnapshot,
+        Windows: pendingLayoutSnapshot.Windows.flatMap((windowEntry, index) => {
+          const isButtonWindow = windowEntry.Kind === "button-popout" || windowEntry.Kind === "button-fan";
+          if (isButtonWindow && !selected.has(String(index))) return [];
+          return [{
+            ...windowEntry,
+            WindowMode: isButtonWindow
+              ? pendingLayoutGroupMode === "program-monitor" ? "program-monitor" : "individual"
+              : undefined
+          }];
+        })
+      };
       const targetPath = await showSaveLayoutDialog(
         buildSuggestedLayoutName(),
         readLastMainPageLayoutDirectory() ?? undefined
@@ -2112,9 +2326,17 @@ export default function MainPage() {
       writeLastMainPageLayoutDirectory(getParentDirectory(savedPath));
       writeLastSavedMainPageLayoutDirectory(getParentDirectory(savedPath));
       writeLastLayoutPath(savedPath);
+      setIsLayoutSaveOptionsOpen(false);
+      setPendingLayoutSnapshot(null);
     } finally {
       layoutActionPendingRef.current = false;
     }
+  };
+
+  const handleCancelSaveLayout = () => {
+    if (layoutActionPendingRef.current) return;
+    setIsLayoutSaveOptionsOpen(false);
+    setPendingLayoutSnapshot(null);
   };
 
   const handleLoadLayout = async () => {
@@ -3092,17 +3314,25 @@ export default function MainPage() {
       choice.choiceId
     );
     const openedUnit = transient.document.popoutUnits[transient.popoutUnitId];
+    const sessionId = mainPopDraftSessionId(panelOwnerButtonId, choice.choiceId);
     if (options.toggle) {
       const existingLabel = buildButtonPopoutWindowLabel({
         popoutUnitId: transient.popoutUnitId, ownerButtonId: openedUnit?.ownerButtonId ?? undefined
       });
+      if (await hideShownProgramGroupEntry(existingLabel, sessionId)) return;
       if (await WebviewWindow.getByLabel(existingLabel)) {
         await closeManagedButtonWindow(existingLabel);
         return;
       }
     }
-    const sessionId = `main-open-pop:${panelOwnerButtonId}:${choice.choiceId}`;
     let session = mainPopDraftSessionsRef.current.get(sessionId);
+    if (session && options.freshSession) {
+      // Its earlier window is gone; a late close event from it must not end the new session,
+      // which may now feed a program group window instead.
+      mainPopDraftSessionsRef.current.delete(sessionId);
+      session.cleanups.splice(0).forEach((cleanup) => cleanup());
+      session = undefined;
+    }
     const createdSession = !session;
     if (!session) {
       session = {
@@ -3174,7 +3404,8 @@ export default function MainPage() {
           session.windowCleanupRegistered = true;
         }
       }
-      await publishButtonDraftToWindow(sessionId, windowLabel, session.document);
+      const groupLabel = await findProgramGroupWindowLabelFor(windowLabel, sessionId);
+      await publishButtonDraftToWindow(sessionId, groupLabel ?? windowLabel, session.document);
     } catch (error) {
       if (createdSession) disposeSession();
       throw error;
@@ -3689,7 +3920,7 @@ export default function MainPage() {
     .flatMap(({ buttons }) => buttons.map((button) => button.id)));
 
   return (
-    <><main
+    <>{!mainMinimized ? <main
       className={[
         "main-page",
         spaceDragActive ? "main-page--space-drag" : "",
@@ -3698,6 +3929,14 @@ export default function MainPage() {
         .filter(Boolean)
         .join(" ")}
       onPointerDownCapture={handleMainShellPointerDown}
+      onScrollCapture={(event) => {
+        const element = event.target;
+        if (!(element instanceof HTMLElement) || !element.dataset.mainScrollKey) return;
+        mainScrollPositions.current.set(element.dataset.mainScrollKey, {
+          top: element.scrollTop,
+          left: element.scrollLeft
+        });
+      }}
       onPointerMove={handleRailHoverPointerMove}
       onPointerLeave={() => {
         setHoveredRailId(null);
@@ -3777,7 +4016,8 @@ export default function MainPage() {
                 resolveFlowCellMainPagePresentation(buttonDocument, button) ? <MainButtonHost
                   key={button.id}
                   button={withConnectionAvailability(button)}
-                  canonicalPresentation={resolveFlowCellMainPagePresentation(buttonDocument, button)!}
+                  canonicalPresentation={{ ...resolveFlowCellMainPagePresentation(buttonDocument, button)!,
+                    skin: popLook?.skin ?? getMainKeyButtonSkin("Pop", button.width) }}
                   onActivate={handleButtonActivate}
                   onRequestContextMenu={handleButtonContextMenu}
                 /> : <MainControlHost
@@ -3796,6 +4036,7 @@ export default function MainPage() {
             const step = Math.max(49.726618, ...buttons.map((button) => button.height + 12.431654));
             const firstY = 125.758993;
             return <section key={rail.id} className="main-page__folder-rail-scroll"
+              data-main-scroll-key={`rail:${rail.id}`}
               aria-label={rail.name + " folders"} tabIndex={0}
               style={{ left: rail.x, top, width: rail.width, height: 640 - top }}>
               <div style={{ position: "relative", height: firstY - top + buttons.length * step }}>
@@ -3809,6 +4050,7 @@ export default function MainPage() {
             <section
               key={canonicalProgramPanelKey(selectedProgramName ?? "", selectedPanelName ?? "")}
               className="main-page__panel-buttons"
+              data-main-scroll-key={`panel:${canonicalProgramPanelKey(selectedProgramName ?? "", selectedPanelName ?? "")}`}
               aria-label="Panel Buttons"
               inert={Boolean(selectedProgramName && !areFolderNamesEqual(readyProgram, selectedProgramName))}
               tabIndex={0}
@@ -4005,6 +4247,68 @@ export default function MainPage() {
               </section>
             </>
           ) : null}
+          {isLayoutSaveOptionsOpen && pendingLayoutSnapshot ? (
+            <>
+              <div className="main-page__settings-backdrop" aria-hidden="true" onMouseDown={handleCancelSaveLayout} />
+              <section
+                className="main-page__settings main-page__layout-save-options"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Save Layout"
+                onMouseDown={(event) => event.stopPropagation()}
+              >
+                <header className="main-page__settings-header">
+                  <h2>Save Layout</h2>
+                  <button type="button" className="main-page__settings-close" aria-label="Close Save Layout"
+                    onClick={handleCancelSaveLayout}>X</button>
+                </header>
+                <p>Choose which Button windows belong in this layout. If a Button is open both grouped and individually, select the position you want to save.</p>
+                <fieldset className="main-page__fan-options-group">
+                  <legend>Button windows</legend>
+                  {pendingLayoutSnapshot.Windows.map((windowEntry, index) => {
+                    const isButtonWindow = windowEntry.Kind === "button-popout" || windowEntry.Kind === "button-fan";
+                    if (!isButtonWindow) return null;
+                    const identity = layoutButtonIdentity(windowEntry);
+                    const duplicate = identity && pendingLayoutSnapshot.Windows.filter((candidate) =>
+                      layoutButtonIdentity(candidate) === identity).length > 1;
+                    const label = [windowEntry.ProgramName, windowEntry.PanelName,
+                      windowEntry.Kind === "button-fan" ? "Fan" : "Pop-out",
+                      duplicate ? windowEntry.WindowMode === "program-monitor" ? "grouped" : "individual" : null
+                    ].filter(Boolean).join(" / ");
+                    const key = String(index);
+                    return (
+                      <label key={key} className="main-page__settings-option">
+                        <input type="checkbox" checked={pendingLayoutWindowKeys.includes(key)}
+                          onChange={() => setPendingLayoutWindowKeys((current) =>
+                            toggleLayoutButtonSelection(pendingLayoutSnapshot.Windows, current, index))} />
+                        <span>{label || "Button window"}</span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
+                <fieldset className="main-page__fan-options-group">
+                  <legend>Window arrangement</legend>
+                  <label className="main-page__settings-option">
+                    <input type="radio" name="layout-window-mode" checked={pendingLayoutGroupMode === "individual"}
+                      onChange={() => setPendingLayoutGroupMode("individual")} />
+                    <span>Keep individual popouts</span>
+                  </label>
+                  <label className="main-page__settings-option">
+                    <input type="radio" name="layout-window-mode" checked={pendingLayoutGroupMode === "program-monitor"}
+                      onChange={() => setPendingLayoutGroupMode("program-monitor")} />
+                    <span>One window per program per monitor (uses less memory for when you have a permanent layout)</span>
+                  </label>
+                </fieldset>
+                <div className="main-page__settings-actions">
+                  <button type="button" className="main-page__fan-apply" onClick={() => void handleConfirmSaveLayout().catch((error) => {
+                    console.error("Failed to save layout.", error);
+                    window.alert(`Layout could not be saved.\n\n${formatErrorMessage(error)}`);
+                  })}>Save Layout</button>
+                  <button type="button" className="main-page__fan-apply" onClick={handleCancelSaveLayout}>Cancel</button>
+                </div>
+              </section>
+            </>
+          ) : null}
           {isSettingsOpen ? (
             <>
               <div
@@ -4059,7 +4363,7 @@ export default function MainPage() {
           ) : null}
         </div>
       </ExactPageFrame>
-    </main>
+    </main> : null}
     {buttonBootstrapReady && windowsSetupPending && mainWindowActive ? (
       <WindowsSetup
         onStartupReady={() => setWindowsSetupComplete(true)}

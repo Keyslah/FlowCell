@@ -3,6 +3,7 @@
 mod button_document_transport;
 mod button_state;
 mod krita_brushes;
+mod main_memory;
 mod commands;
 #[cfg(windows)]
 mod hotkey_input_recovery;
@@ -244,6 +245,7 @@ fn main() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            main_memory::set_main_webview_memory_target,
             set_host_window_topmost,
             register_scoped_window_topmost,
             show_installed_page_without_focus,
@@ -276,6 +278,7 @@ fn main() {
             save_flowcell_theme_file,
             load_flowcell_theme_file,
             list_flowcell_themes,
+            delete_flowcell_theme,
             get_theme_migration_path_map,
             get_theme_tool_descriptors,
             export_flowcell_theme_archive,
@@ -349,6 +352,7 @@ fn main() {
             button_state::load_button_skin_file,
             button_state::load_button_settings_default,
             button_state::load_button_settings_file,
+            button_state::button_settings_file_exists,
             button_state::load_button_placement_file,
             button_state::save_button_settings_file,
             button_state::save_button_placement_file,
@@ -416,6 +420,9 @@ fn main() {
             recover_add_panel_transactions_on_startup().map_err(std::io::Error::other)?;
             if let Err(error) = migrate_theme_libraries_on_startup() {
                 append_flowcell_local_log("themes.log", &format!("Theme migration will resume on next startup: {error}"));
+            }
+            if let Err(error) = retire_old_flowcell_content_on_startup() {
+                append_flowcell_local_log("themes.log", &format!("Retired themes and skins will be removed on next startup: {error}"));
             }
             start_flowcell_backend().map_err(std::io::Error::other)?;
 

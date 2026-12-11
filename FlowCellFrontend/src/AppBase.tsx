@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hideFlowTooltip, showFlowTooltipForElement } from "./lib/flowTooltip";
 import { getWindowContextFromLocation } from "./lib/windowContext";
@@ -7,10 +7,6 @@ import {
   unregisterLayoutWindow,
   writeRegisteredLayoutWindowSnapshotBounds
 } from "./lib/layoutSnapshots";
-import ButtonEditorPage from "./button/editor/ButtonEditorPage";
-import ButtonFanWindowPage from "./button/fan/ButtonFanWindowPage";
-import ButtonPopoutWindowPage from "./button/popout/ButtonPopoutWindowPage";
-import ButtonAnimationWindowPage from "./button/animations/ButtonAnimationWindowPage";
 import { registerButtonCoreAction } from "./button/runtime/ButtonRuntimeAdapter";
 import { registerButtonActivationEffectHandler } from "./button/runtime/buttonActivationEffects";
 import {
@@ -27,21 +23,28 @@ import {
   setHostWindowTopmost,
   unregisterScopedWindowTopmost
 } from "./lib/tauri";
-import BindsWindowPage from "./pages/binds/BindsWindowPage";
-import WindowGridWindowPage from "./pages/window-grid/WindowGridWindowPage";
-import MotionSettingsWindowPage from "./pages/motion-settings/MotionSettingsWindowPage";
-import MacroLabWindowPage from "./pages/macro-lab/MacroLabWindowPage";
-import ThemeEditorPage from "./pages/theme/ThemeEditorPage";
-import MainPage from "./pages/main/MainPage";
-import InstalledPageWindowPage from "./pages/installed-page/InstalledPageWindowPage";
-import UpdateBlenderWindowPage from "./pages/program-setup/UpdateBlenderWindowPage";
-import AddProgramWindowPage from "./pages/program-setup/AddProgramWindowPage";
-import ProgramHostRestartNotice from "./pages/program-setup/ProgramHostRestartNotice";
-import AddPanelWindowPage from "./pages/program-setup/AddPanelWindowPage";
-import TooltipWindowPage from "./pages/tooltip/TooltipWindowPage";
 import { runFrontendMacro } from "./lib/macros";
 import { installThemeRuntime } from "./theme/themeRuntime";
 import { startMonitorButtonLayoutObserver } from "./lib/monitorWindowLayouts";
+
+// A floating Button window should not load every editor and Main-page screen.
+const ButtonEditorPage = lazy(() => import("./button/editor/ButtonEditorPage"));
+const ButtonFanWindowPage = lazy(() => import("./button/fan/ButtonFanWindowPage"));
+const ButtonProgramGroupWindowPage = lazy(() => import("./button/group/ButtonProgramGroupWindowPage"));
+const ButtonPopoutWindowPage = lazy(() => import("./button/popout/ButtonPopoutWindowPage"));
+const ButtonAnimationWindowPage = lazy(() => import("./button/animations/ButtonAnimationWindowPage"));
+const BindsWindowPage = lazy(() => import("./pages/binds/BindsWindowPage"));
+const WindowGridWindowPage = lazy(() => import("./pages/window-grid/WindowGridWindowPage"));
+const MotionSettingsWindowPage = lazy(() => import("./pages/motion-settings/MotionSettingsWindowPage"));
+const MacroLabWindowPage = lazy(() => import("./pages/macro-lab/MacroLabWindowPage"));
+const ThemeEditorPage = lazy(() => import("./pages/theme/ThemeEditorPage"));
+const MainPage = lazy(() => import("./pages/main/MainPage"));
+const InstalledPageWindowPage = lazy(() => import("./pages/installed-page/InstalledPageWindowPage"));
+const UpdateBlenderWindowPage = lazy(() => import("./pages/program-setup/UpdateBlenderWindowPage"));
+const AddProgramWindowPage = lazy(() => import("./pages/program-setup/AddProgramWindowPage"));
+const ProgramHostRestartNotice = lazy(() => import("./pages/program-setup/ProgramHostRestartNotice"));
+const AddPanelWindowPage = lazy(() => import("./pages/program-setup/AddPanelWindowPage"));
+const TooltipWindowPage = lazy(() => import("./pages/tooltip/TooltipWindowPage"));
 
 function resolveScopedTopmostProgramName(
   windowContext: ReturnType<typeof getWindowContextFromLocation>
@@ -79,7 +82,7 @@ function resolveTooltipElement(target: EventTarget | null): HTMLElement | null {
   return element;
 }
 
-export default function App() {
+function AppWindow() {
   const windowContext = getWindowContextFromLocation();
   const programName = resolveScopedTopmostProgramName(windowContext);
   const fixedAlwaysOnTop =
@@ -98,7 +101,7 @@ export default function App() {
     ).__TAURI_INTERNALS__;
     if (
       !tauriInternals?.metadata ||
-      !["main", "button-popout", "button-fan", "installed-page"].includes(windowContext.kind)
+      !["main", "button-popout", "button-fan", "button-program-group", "installed-page"].includes(windowContext.kind)
     ) return;
 
     return installProgramUndoKeys(
@@ -148,6 +151,7 @@ export default function App() {
     if (
       windowContext.kind !== "button-popout" &&
       windowContext.kind !== "button-fan" &&
+      windowContext.kind !== "button-program-group" &&
       windowContext.kind !== "installed-page"
     ) {
       return;
@@ -295,7 +299,7 @@ export default function App() {
     const currentWindow = getCurrentWindow();
     const currentWindowLabel = currentWindow.label;
     const selectiveInput =
-      windowContext.kind === "button-popout" || windowContext.kind === "button-fan";
+      windowContext.kind === "button-popout" || windowContext.kind === "button-fan" || windowContext.kind === "button-program-group";
     let disposed = false;
 
     const applyTopmost = async (
@@ -386,6 +390,9 @@ export default function App() {
   if (windowContext.kind === "button-fan") {
     return <ButtonFanWindowPage context={windowContext} />;
   }
+  if (windowContext.kind === "button-program-group") {
+    return <ButtonProgramGroupWindowPage context={windowContext} />;
+  }
   if (windowContext.kind === "button-animation") {
     return <ButtonAnimationWindowPage context={windowContext} />;
   }
@@ -420,4 +427,8 @@ export default function App() {
   }
 
   return <MainPage />;
+}
+
+export default function App() {
+  return <Suspense fallback={null}><AppWindow /></Suspense>;
 }

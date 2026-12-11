@@ -95,8 +95,11 @@ export type LayoutSnapshotWindowKind =
   | "button-fan"
   | "installed-page";
 
+export type LayoutSnapshotWindowMode = "individual" | "program-monitor";
+
 export interface LayoutSnapshotWindow {
   Kind: LayoutSnapshotWindowKind;
+  WindowMode?: LayoutSnapshotWindowMode;
   ProgramName?: string;
   PanelName?: string;
   ButtonPopoutUnitId?: string;

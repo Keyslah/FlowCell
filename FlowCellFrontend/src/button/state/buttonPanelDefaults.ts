@@ -1,8 +1,8 @@
 import type { ButtonPlacement, ButtonRecord, ButtonStateDocument } from "../types.js";
 import {
-  CHIPPED_CONCRETE_BUTTON_SKIN_ID,
-  getChippedConcreteButtonSize
-} from "../skins/chippedConcreteButtonSkin.js";
+  MAIN_KEY_BUTTON_SKIN_ID,
+  getMainKeyButtonSize
+} from "../skins/mainKeyButtonSkin.js";
 import { PANEL_BUTTON_GAP, panelButtonViewport } from "../../pages/main/mainLayout.js";
 import { resolveButtonPlacementPresentation } from "./buttonPresentation.js";
 import { DEFAULT_BUTTON_SKIN, DEFAULT_BUTTON_SKIN_ID, getDefaultButtonSize } from "../skins/defaultButtonSkin.js";
@@ -17,18 +17,18 @@ export function defaultPanelButtonSize(
 ): { width: number; height: number } {
   const width = placement?.width ?? 160;
   const height = placement?.height ?? initialHeight ?? 44;
-  // A new Main panel occurrence receives Concrete locally; existing occurrences
+  // A new Main panel occurrence receives the Main key locally; existing occurrences
   // (including neutral Pop-outs) use their own effective assignment.
   const skinId = placement ? placement.skinOverrideId ?? button.defaultSkinId
-    : button.defaultSkinId === DEFAULT_BUTTON_SKIN_ID ? CHIPPED_CONCRETE_BUTTON_SKIN_ID : button.defaultSkinId;
+    : button.defaultSkinId === DEFAULT_BUTTON_SKIN_ID ? MAIN_KEY_BUTTON_SKIN_ID : button.defaultSkinId;
   if (placement?.matchHitboxToSkin && document.skins[skinId]?.structure === DEFAULT_BUTTON_SKIN.structure &&
       !["main", "panel"].includes(document.surfaces[placement.surfaceId]?.kind ?? "")) {
     const presentation = resolveButtonPlacementPresentation(button, placement);
     return getDefaultButtonSize(presentation.label, height, width, placement.textSizeOverride ?? undefined);
   }
-  if (skinId !== CHIPPED_CONCRETE_BUTTON_SKIN_ID) return { width, height };
+  if (skinId !== MAIN_KEY_BUTTON_SKIN_ID) return { width, height };
   const presentation = placement ? resolveButtonPlacementPresentation(button, placement) : button;
-  return getChippedConcreteButtonSize(presentation.label, undefined, placement?.textSizeOverride ?? undefined,
+  return getMainKeyButtonSize(presentation.label, undefined, placement?.textSizeOverride ?? undefined,
     placement?.height ?? initialHeight);
 }
 

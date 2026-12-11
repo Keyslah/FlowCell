@@ -78,6 +78,16 @@ export function isProgramPopoutThemeWindowRange(value: unknown): value is Progra
       Math.max(...range.centers.map((point) => point.y)) === range.maximumY));
 }
 
+/** A window that draws several Pop-outs and Fans publishes them as one range. */
+export function mergeProgramPopoutThemeWindowRanges(
+  ranges: readonly (ProgramPopoutThemeWindowRange | undefined)[]
+): ProgramPopoutThemeWindowRange | undefined {
+  const [first, ...rest] = ranges.filter(isProgramPopoutThemeWindowRange);
+  if (!first) return undefined;
+  const box = aggregateProgramPopoutThemeScreenRange(first, rest);
+  return box ? { programName: first.programName, monitorKey: first.monitorKey, ...box } : undefined;
+}
+
 export function aggregateProgramPopoutThemeScreenRange(
   own: ProgramPopoutThemeWindowRange | undefined,
   peers: Iterable<ProgramPopoutThemeWindowRange>

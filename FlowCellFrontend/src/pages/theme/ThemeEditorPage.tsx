@@ -23,6 +23,7 @@ import {
 } from "../../button/state/ButtonDraftBus.js";
 import { cloneButtonDocument } from "../../button/state/buttonDefaults.js";
 import { createButtonSkinFromFile } from "../../button/editor/buttonSkinFiles.js";
+import { buttonSkinNameFromPath } from "../../button/skins/buttonSkinFormat.js";
 import { embedLocalButtonSkinFamilies, type ToolsetSkinLibrary } from "../../button/editor/toolsetPackageExport.js";
 import {
   BUTTON_GLOW_AMOUNT_MAX,
@@ -116,11 +117,6 @@ type ResolvedEditorContext = {
   pageValue: FlowCellThemePageId;
   panelValue: string;
   unavailableTarget: string | null;
-};
-
-type SavedSkinChoice = {
-  path: string;
-  skin: ButtonSkin;
 };
 
 type ThemeEffectAmountField =
@@ -496,7 +492,8 @@ export default function ThemeEditorPage({
   const [draftDocument, setDraftDocument] = useState<ButtonStateDocument | null>(null);
   const [pageAppearances, setPageAppearances] = useState(readAllPageAppearances);
   const [committedPageAppearances, setCommittedPageAppearances] = useState(readAllPageAppearances);
-  const [savedSkins, setSavedSkins] = useState<SavedSkinChoice[]>([]);
+  // Only the skin library's file names; a skin file is read when it is assigned.
+  const [savedSkinPaths, setSavedSkinPaths] = useState<string[]>([]);
   const [selectedPlacementId, setSelectedPlacementId] = useState("");
   const [selectedSavedSkinPath, setSelectedSavedSkinPath] = useState("");
   const [assignEveryButtonInScope, setAssignEveryButtonInScope] = useState(false);
@@ -656,21 +653,10 @@ export default function ThemeEditorPage({
   useEffect(() => {
     let cancelled = false;
     void listButtonSkinFiles()
-      .then(async (paths) => {
-        if (paths.length === 0) return [];
-        const skinDirectory = await getButtonSkinDirectory();
-        return Promise.all(paths.map(async (path) => {
-          const source = await loadButtonSkinFile(path);
-          return {
-            path,
-            skin: createButtonSkinFromFile(source, path, stableSkinId(path, source), skinDirectory)
-          } satisfies SavedSkinChoice;
-        }));
-      })
-      .then((choices) => {
+      .then((paths) => {
         if (cancelled) return;
-        setSavedSkins(choices);
-        setSelectedSavedSkinPath((current) => current || choices[0]?.path || "");
+        setSavedSkinPaths(paths);
+        setSelectedSavedSkinPath((current) => current || paths[0] || "");
       })
       .catch((error) => {
         if (!cancelled) setStatus(`Saved skins could not load: ${errorMessage(error)}`);
@@ -896,13 +882,21 @@ export default function ThemeEditorPage({
     );
   };
 
-  const handleAssignSkin = () => {
+  const handleAssignSkin = async () => {
     if (!draftDocument || !selectedPlacementId) return;
     const selectedPlacement = scopedPlacements.find(
       (placement) => placement.id === selectedPlacementId
     );
-    const saved = savedSkins.find((choice) => choice.path === selectedSavedSkinPath);
-    if (!selectedPlacement || !saved) return;
+    const path = selectedSavedSkinPath;
+    if (!selectedPlacement || !path) return;
+    let saved: { skin: ButtonSkin };
+    try {
+      const [source, skinDirectory] = await Promise.all([loadButtonSkinFile(path), getButtonSkinDirectory()]);
+      saved = { skin: createButtonSkinFromFile(source, path, stableSkinId(path, source), skinDirectory) };
+    } catch (error) {
+      setStatus(`Saved skin could not load: ${errorMessage(error)}`);
+      return;
+    }
     const targetIds = resolveThemeSkinAssignmentPlacementIds(
       scopedPlacements,
       selectedPlacement.id,
@@ -934,7 +928,7 @@ export default function ThemeEditorPage({
   };
 
   // Apply works on this machine, so it keeps local skin family links instead of embedding every family file into
-  // each skin (one Apply on the Chipped Concrete keys used to add ~37 MB to button-state.json). Save Theme embeds,
+  // each skin (one Apply on the Main keys used to add ~37 MB to button-state.json). Save Theme embeds,
   // because a saved or exported theme must carry its variants.
   const captureCompleteTheme = async ({ localApply = false }: { localApply?: boolean } = {}): Promise<PortableTheme> => {
     if (!draftDocument) throw new Error("Button state is not loaded yet.");
@@ -1488,8 +1482,6 @@ export default function ThemeEditorPage({
                             });
                           }}>
                             <option value="default">Default</option>
-                            {current.mode === "concrete" && <option value="concrete">Concrete</option>}
-                            <option value="concrete-moss">Concrete Moss</option>
                             <option value="nordic-moss">Nordic Moss</option>
                             <option value="icelandic-lava-sand">Icelandic lava sand</option>
                             <option value="shrubland-australian-gravel">Shrubland Australian Ground Fine Gravel Dry 02</option>
@@ -1717,12 +1709,12 @@ export default function ThemeEditorPage({
                 <span>Saved skin</span>
                 <select
                   value={selectedSavedSkinPath}
-                  disabled={savedSkins.length === 0}
+                  disabled={savedSkinPaths.length === 0}
                   onChange={(event) => setSelectedSavedSkinPath(event.currentTarget.value)}
                 >
-                  {savedSkins.length === 0 ? <option value="">No saved skin files</option> : null}
-                  {savedSkins.map((choice) => (
-                    <option key={choice.path} value={choice.path}>{choice.skin.name}</option>
+                  {savedSkinPaths.length === 0 ? <option value="">No saved skin files</option> : null}
+                  {savedSkinPaths.map((path) => (
+                    <option key={path} value={path}>{buttonSkinNameFromPath(path) || "Button Skin"}</option>
                   ))}
                 </select>
               </label>
@@ -1734,7 +1726,7 @@ export default function ThemeEditorPage({
               <button
                 type="button"
                 disabled={!selectedPlacement || !selectedSavedSkinPath}
-                onClick={handleAssignSkin}
+                onClick={() => { void handleAssignSkin(); }}
               >
                 Assign Skin
               </button>

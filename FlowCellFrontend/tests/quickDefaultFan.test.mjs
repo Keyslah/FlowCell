@@ -18,7 +18,7 @@ function fixture() {
   const old = ensureFanSetup(args);
   document.surfaces[old.fanSurfaceId].uniformButtonSize = { width: 69, height: 41 };
   for (const id of document.surfaces[old.fanSurfaceId].placementIds) {
-    Object.assign(document.placements[id], { width: 69, height: 41, skinOverrideId: "skin-chipped-concrete-family-default", matchHitboxToSkin: false });
+    Object.assign(document.placements[id], { width: 69, height: 41, skinOverrideId: "skin-main-key-family-default", matchHitboxToSkin: false });
   }
   old.animation = { durationMs: 9000, staggerMs: 700, easing: "linear", spinEnabled: true };
   old.collapsedPanelOwnerBounds = { left: 100, top: 100, width: 69, height: 41 };

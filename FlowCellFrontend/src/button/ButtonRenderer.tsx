@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useMemo,
   useState
 } from "react";
 import type {
@@ -13,6 +14,8 @@ import type {
   JsonValue
 } from "./types";
 import { ButtonHost } from "./ButtonHost";
+import { mainWindowSymbolSkin } from "./skins/mainKeyButtonSkin";
+import { resolveFlowCellMainPageWindowControl } from "./state/mainPageButtonOperations";
 import {
   resolveProgramPopoutThemeOverride,
   type ProgramPopoutThemeScreenGeometry
@@ -93,12 +96,19 @@ export function ButtonRenderer({
   const handleSelectExpandedChange = useCallback((expanded: boolean) => {
     setSelectExpanded(expanded);
   }, []);
+  // Main's minimize, maximize and close draw here exactly as on Main, so the Buttons Editor shows the real header.
+  const mainWindowControl = useMemo(() => {
+    const saved = document.placements[placementId];
+    const owner = saved ? document.buttons[saved.buttonId] : undefined;
+    return saved && owner ? resolveFlowCellMainPageWindowControl(document, owner, saved) : null;
+  }, [document, placementId]);
   const placement = document.placements[placementId];
   if (!placement) return null;
   const button = document.buttons[placement.buttonId];
   if (!button) return null;
   const skin = document.skins[placement.skinOverrideId ?? button.defaultSkinId];
   if (!skin) return null;
+  const drawnPlacement = mainWindowControl?.placement ?? placement;
   const activationHandler = (
     ownerPlacement ||
     button.role === "tool-set-owner" ||
@@ -116,17 +126,18 @@ export function ButtonRenderer({
         position: "absolute",
         left: placement.x,
         top: placement.y,
-        width: placement.width,
-        height: placement.height,
+        width: drawnPlacement.width,
+        height: drawnPlacement.height,
         zIndex: selectExpanded ? 2_147_000_000 : paintZIndex,
         overflow: "visible",
         pointerEvents: "none"
       }}
     >
       <ButtonHost
-        button={button}
-        placement={placement}
-        skin={skin}
+        button={mainWindowControl?.button ?? button}
+        placement={drawnPlacement}
+        skin={mainWindowControl?.skin ?? skin}
+        finishSkin={mainWindowControl ? mainWindowSymbolSkin : undefined}
         themeOverride={resolveProgramPopoutThemeOverride(
           document, placement.id, programPopoutThemeScreenGeometry, undefined, programPopoutThemeSourcePlacementId
         )}

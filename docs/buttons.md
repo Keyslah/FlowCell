@@ -407,7 +407,7 @@ measures the working skin naturally rather than forcing it into the selected
 placement box. Skin authors may put `--flowcell-sizing-default: proportional;`
 and `--flowcell-sizing-responsive: 0;` in the `base` section. These non-visual
 instructions survive skin file export/import. The editor reads them generically:
-Chipped Concrete declares Proportional with Responsive disabled; Default Gray
+The Main key declares Proportional with Responsive disabled; Default Gray
 declares Proportional with Responsive available. Undeclared skins retain Responsive
 as their default and all three options. Existing unchanged bundled skins receive
 their own presets without changing their artwork or saved placement dimensions.
@@ -506,7 +506,34 @@ activation while Play is active still executes but does not restart or queue the
 Play visual. Error and Disabled remain the highest-priority desired visuals and do
 not cut short an already-latched finite presentation. The configured visual also
 remains authoritative when the host is merely selected, so selection does not
-silently replace it with Pressed.
+silently replace it with Pressed. An active Button whose highlight shows rests:
+the highlight alone marks it, and its face and text still move on hover and
+press. Without a visible highlight, or when the placement maps the selected
+state, it keeps latching into its pressed look.
+
+The skin library holds one folder per shipped Main look (`Icelandic lava sand`,
+`Nordic Moss`, `Shrubland Australian Ground Fine Gravel Dry 02`; 133 skins each,
+one per rendered key) plus `DefaultGray button` and `Final Skull`. Saved Button
+documents keep only the skins Buttons use: every load and save drops skins
+nothing uses (the built-in gray and Main key defaults stay) and stores identical
+looks once, unless merging would change a Button's size
+([buttonSkinCleanup.ts](../FlowCellFrontend/src/button/state/buttonSkinCleanup.ts)).
+Saved Main keys carry no picture: every window paints them in the active Main
+look with the render the Main page picked for that Button, so a key looks the
+same on Main, in Pop-outs, Fans and the Button Editor (its canvas and its Skin
+Editor previews). Picks are stored under the saved Button's id, never Main's own
+control ids, which follow screen position. A window loads the active look's key
+pictures only while one of its Buttons draws a Main key
+([useMainKeyMaterial.ts](../FlowCellFrontend/src/button/skins/useMainKeyMaterial.ts)),
+so Fans, Pop-outs and program windows without one load none. Every look keeps
+one 12-frame WebP strip per key at 2x size in `src/assets/main-key-sprites/<look>/`,
+fetched only where that key is drawn; never write key pictures into code.
+Main's minimize, maximize and close
+controls wear the Pop control's saved skin and size with a 24 px white symbol in
+every window, the Button Editor's Header Buttons canvas included
+([mainPageButtonOperations.ts](../FlowCellFrontend/src/button/state/mainPageButtonOperations.ts)
+`resolveFlowCellMainPageWindowControl`); their own saved skins and sizes are not
+drawn.
 
 The deployed host reference is
 [buttonVisualLatch.ts](../FlowCellFrontend/src/button/runtime/buttonVisualLatch.ts)
@@ -1187,3 +1214,8 @@ Original toolset membership editing requires Save New first and refuses existing
 file names. The separate surface shares installed actions, fields and payloads.
 The original remains the canonical source-update and owner/hotkey target. Associated
 settings files update after membership edits; presentation drafts use Save Settings.
+
+A saved layout names each settings-backed Pop-out's settings file by path. Load Layout
+leaves out a Pop-out whose settings file no longer exists (as it does a deleted Fan
+setup) and opens the rest; the layout file itself is not changed. A missing panel
+owner still stops the load before any window closes.

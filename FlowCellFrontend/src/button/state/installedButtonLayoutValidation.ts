@@ -1,4 +1,5 @@
 import { isButtonSkinVariantCount } from "../skins/buttonSkinFamily.js";
+import { isButtonSymbolBarSetting } from "../skins/buttonSymbolBar.js";
 import {
   validateButtonPlacementActivationCycle,
   validateButtonVisualStateMap,
@@ -437,7 +438,10 @@ export function validateInstalledButtonLayout<T>(layout: T, childSlots?: readonl
       if (!isRecord(presentation)) invalid(path, "must be an object.");
       rejectUnknownKeys(presentation, ["textFitMode", "textAlignment", "textOffsetX", "textOffsetY",
         "minimumFontSize", "textSizeOverride", "allowLabelResize", "matchHitboxToSkin",
-        "allowStretching", "highlightOnHover", "activationCycle", "visualStateMap"], path);
+        "allowStretching", "highlightOnHover", "activationCycle", "visualStateMap", "symbolBar"], path);
+      if (!isButtonSymbolBarSetting(presentation.symbolBar)) {
+        invalid(`${path}.symbolBar`, "must be left, right, under, over or null.");
+      }
       if (!["shrink", "stack-whole-words", "shrink-and-stack"].includes(String(presentation.textFitMode))) {
         invalid(`${path}.textFitMode`, "is not supported.");
       }

@@ -11,6 +11,7 @@ import { validateButtonStateDocument } from "./.compiled-button-system/button/st
 import { buildButtonSettingsFile, buildTransientButtonPopoutSettingsDocument } from "./.compiled-button-system/button/state/buttonSettingsFile.js";
 import { createButtonSourceIdentity } from "./.compiled-button-system/button/state/sourceIdentity.js";
 import { mergeLegacyInstallsIntoDocument } from "./.compiled-button-system/button/state/ButtonStateRepository.js";
+import { cleanUpButtonDocumentSkins } from "./.compiled-button-system/button/state/buttonSkinCleanup.js";
 import { applyInstalledSourceUpdate } from "./.compiled-button-system/button/state/sourceUpdateOperations.js";
 import { validateInstalledButtonLayout } from "./.compiled-button-system/button/state/installedButtonLayoutValidation.js";
 import { resolveInstalledToolFields } from "./.compiled-button-system/button/state/installedToolFields.js";
@@ -20,17 +21,19 @@ import { resolveButtonAppearance } from "./.compiled-button-system/button/runtim
 import { BUTTON_SKIN_SECTION_ORDER, serializeButtonSkinSections } from "./.compiled-button-system/button/skins/buttonSkinFormat.js";
 import { getEmbeddedButtonSkinFamilySources, resolveEmbeddedButtonSkinFamilySource } from "./.compiled-button-system/button/skins/buttonSkinFamily.js";
 import { defaultPanelButtonSize, arrangeDefaultPanelButtons } from "./.compiled-button-system/button/state/buttonPanelDefaults.js";
-import { CHIPPED_CONCRETE_BUTTON_SKIN_ID, getChippedConcreteButtonSize } from "./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js";
+import { MAIN_KEY_BUTTON_SKIN_ID, getMainKeyButtonSize } from "./.compiled-button-system/button/skins/mainKeyButtonSkin.js";
 import { panelButtonViewport } from "./.compiled-button-system/pages/main/mainLayout.js";
 import { buttonSpacingPixelsFromMillimeters, createStarterButtonLayout, findFirstAvailableButtonPosition, validateExactButtonLayoutGeometry } from "./.compiled-button-system/button/geometry/buttonGeometry.js";
+import { normalizeGridToolSetPaintOrder } from "./.compiled-button-system/button/state/toolsetLayoutOrder.js";
+import { repairLegacyAlignmentToolSet } from "./.compiled-button-system/button/state/alignmentToolSetLegacyRepair.js";
 
 const editorPath = join(import.meta.dirname, "../src/button/editor/ButtonEditorPage.tsx");
 const parsed = ts.createSourceFile(editorPath, readFileSync(editorPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = ["createButtonRecord", "addPlacement", "createSurface", "addInstalledToolSet"];
 const selected = parsed.statements.filter((node) => ts.isFunctionDeclaration(node) && names.includes(node.name?.text)).map((node) => node.getText(parsed)).join("\n");
 const compiled = ts.transpileModule(selected, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-const dependencies = { DEFAULT_BUTTON_SKIN, DEFAULT_BUTTON_SKIN_ID, getDefaultButtonSize, CHIPPED_CONCRETE_BUTTON_SKIN_ID, cloneButtonDocument, createStableButtonId, validateInstalledButtonLayout, resolveInstalledToolFields, assignInstalledToolSetSkins,
-  buttonSpacingPixelsFromMillimeters, createStarterButtonLayout, findFirstAvailableButtonPosition, validateExactButtonLayoutGeometry, defaultPanelButtonSize };
+const dependencies = { DEFAULT_BUTTON_SKIN, DEFAULT_BUTTON_SKIN_ID, getDefaultButtonSize, MAIN_KEY_BUTTON_SKIN_ID, cloneButtonDocument, createStableButtonId, validateInstalledButtonLayout, resolveInstalledToolFields, assignInstalledToolSetSkins,
+  buttonSpacingPixelsFromMillimeters, createStarterButtonLayout, findFirstAvailableButtonPosition, validateExactButtonLayoutGeometry, defaultPanelButtonSize, normalizeGridToolSetPaintOrder };
 const addInstalledToolSet = new Function(...Object.keys(dependencies), `${compiled}\nreturn addInstalledToolSet;`)(...Object.values(dependencies));
 
 function fixture() {
@@ -158,7 +161,7 @@ test("Smart Axis packages the exact working Final Skull Live skin release", () =
   assert.equal(liveSkinKey, "skin-6-Final-Skull");
   const source = readFileSync(join(toolsetRoot, manifest.appearance.skins[liveSkinKey].file), "utf8");
   assert.equal(createHash("sha256").update(source).digest("hex"),
-    "e41d5b7375fadccd97b12b0d9575c0f827422911dd34a96b059620f7e0072554",
+    "9baec8b866fe638889cc4a64e4e670b643c466ff59eaa26bc6e5690055195c6e",
     "all ten authored sections match the working installed Live skin");
   const skin = parseInstalledToolSetSkin(source, "Live");
   assert.match(skin.release, /--neon-horizontal-width:15px;/);
@@ -239,7 +242,7 @@ test("fresh panel grids use visible family widths and the same 8 CSS px Main gap
   let previous = null;
   for (const placement of placements) {
     const button = document.buttons[placement.buttonId];
-    const natural = getChippedConcreteButtonSize(button.label);
+    const natural = getMainKeyButtonSize(button.label);
     assert.equal(placement.width, natural.width);
     assert.equal(placement.height, natural.height);
     assert.ok(placement.x + placement.width <= 8 + maximumWidth);
@@ -395,10 +398,23 @@ function assertAuthoredLayout(document, install) {
   assert.deepEqual(unit.canonicalBounds, { x: 0, y: 0, width: install.layout.width, height: install.layout.height });
   assert.deepEqual(unit.desktopBoundsEnvelope, unit.canonicalBounds);
   assert.equal(unit.childPlacementIds.length, install.children.length);
+  const orderedGridSlots = install.layout.mode === "grid"
+    ? [...install.children]
+        .sort((left, right) => {
+          const leftRect = install.layout.placements[left.slot];
+          const rightRect = install.layout.placements[right.slot];
+          return leftRect.y - rightRect.y || leftRect.x - rightRect.x || left.slot.localeCompare(right.slot);
+        })
+        .map((child) => child.slot)
+    : [];
   for (const id of unit.childPlacementIds) {
     const placement = document.placements[id];
     const slot = document.buttons[placement.buttonId].metadata.toolSetSlot;
-    assert.deepEqual({ x: placement.x, y: placement.y, width: placement.width, height: placement.height, zIndex: placement.zIndex }, install.layout.placements[slot]);
+    const authored = install.layout.placements[slot];
+    const expected = install.layout.mode === "grid"
+      ? { ...authored, zIndex: orderedGridSlots.indexOf(slot) }
+      : authored;
+    assert.deepEqual({ x: placement.x, y: placement.y, width: placement.width, height: placement.height, zIndex: placement.zIndex }, expected);
   }
   assert.deepEqual(unit.fields, resolveInstalledToolFields(install.layout.fields, install.children));
   return unit;
@@ -468,8 +484,8 @@ const shippedLayouts = [
   ["Illustrator", "ill-align"], ["Illustrator", "rotate"]
 ];
 
-test("all 8 Blender starters install 88 exact assigned skins and preserve them on source updates", () => {
-  const installs = shippedLayouts.filter(([program]) => program === "Blender").map(([programName, folder]) => {
+function shippedBlenderInstalls() {
+  return shippedLayouts.filter(([program]) => program === "Blender").map(([programName, folder]) => {
     const root = join(import.meta.dirname, "../../Programs", programName, `${programName} Git Scripts`, "Toolsets", folder);
     const manifest = JSON.parse(readFileSync(join(root, "flowcell.toolset.json"), "utf8"));
     assert.ok(manifest.appearance, `${manifest.id} must ship its current appearance`);
@@ -490,6 +506,10 @@ test("all 8 Blender starters install 88 exact assigned skins and preserve them o
       layout: { ...structuredClone(manifest.layout), appearance }
     };
   });
+}
+
+test("all 8 Blender starters install 88 exact assigned skins and preserve them on source updates", () => {
+  const installs = shippedBlenderInstalls();
   const document = mergeLegacyInstallsIntoDocument(createButtonStateDocument(), installs);
   let assignments = 0;
   for (const install of installs) {
@@ -521,6 +541,27 @@ test("all 8 Blender starters install 88 exact assigned skins and preserve them o
   }
   assert.deepEqual(document.placements, placements);
   assert.deepEqual(document.skins, skins);
+});
+
+test("fresh Blender tool sets draw every child on plain Default Gray once saved, and Align axis Buttons keep their bar", () => {
+  const installs = shippedBlenderInstalls();
+  const document = cleanUpButtonDocumentSkins(mergeLegacyInstallsIntoDocument(createButtonStateDocument(), installs));
+  const bars = { x_min: "left", x_max: "right", y_min: "under", y_max: "over", z_min: "under", z_max: "over" };
+  let gray = 0;
+  for (const install of installs) {
+    const unit = Object.values(document.popoutUnits).find((candidate) => candidate.ownerButtonId === install.ownerButtonId);
+    const align = install.ownerButtonId === "fresh-blender.alignment-tools";
+    for (const id of unit.childPlacementIds) {
+      const placement = document.placements[id];
+      const slot = document.buttons[placement.buttonId].metadata.toolSetSlot;
+      if (/Final-Skull/.test(install.layout.appearance.children[slot])) continue;
+      assert.equal(placement.skinOverrideId, DEFAULT_BUTTON_SKIN_ID, `${install.ownerButtonId} ${slot}`);
+      assert.equal(placement.symbolBar, align ? bars[slot] : undefined, `${install.ownerButtonId} ${slot}`);
+      gray += 1;
+    }
+  }
+  assert.equal(gray, 79);
+  assert.deepEqual(validateButtonStateDocument(document).issues, []);
 });
 
 for (const [programName, folder] of shippedLayouts) {

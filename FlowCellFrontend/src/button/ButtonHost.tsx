@@ -24,8 +24,11 @@ import type {
   JsonValue
 } from "./types";
 import { ButtonSkinRenderer } from "./skins/ButtonSkinRenderer";
+import { readButtonSkinHighlightOnActive } from "./skins/buttonSkinColors";
 import { useButtonSkinFamily } from "./skins/useButtonSkinFamily";
-import { isBundledChippedConcreteDefaultSkin } from "./skins/chippedConcreteButtonSkin";
+import { isBundledMainKeyDefaultSkin } from "./skins/mainKeyButtonSkin";
+import { useMainKeyMaterial } from "./skins/useMainKeyMaterial";
+import { renderedKeyGroup } from "./skins/renderedKeyTwin";
 import { ButtonSelectFieldFanout } from "./ButtonSelectFieldFanout";
 import {
   executeButtonRecord,
@@ -80,10 +83,13 @@ export interface ButtonHostProps {
   onExecutionResult?: (result: ButtonExecutionResult) => void;
   familySkinCentering?: "both" | "vertical";
   /**
-   * Draw-time skin swap (the Main page's Concrete Moss theme). It runs after the family choice and
-   * never changes which skin is assigned, how the Button is sized and centered, or what is saved.
+   * Draw-time skin swap (the Main page paints its keys in the active Main look and claims their pictures).
+   * It runs after the family choice and never changes which skin is assigned, how the Button is sized and
+   * centered, or what is saved. Without it, Main keys follow the Main page's look and pictures.
    */
   renderSkin?: (skin: ButtonSkin) => ButtonSkin;
+  /** Draw-time restyle after the Main look is painted (Main's window controls show their 24 px white symbol). */
+  finishSkin?: (skin: ButtonSkin) => ButtonSkin;
   onMeasurement?: (measurement: ButtonCoreMeasurement) => void;
   onVisualMeasurement?: (measurement: ButtonVisualMeasurement) => void;
   visualMeasurementSamplingKey?: string | number;
@@ -174,6 +180,7 @@ export function ButtonHost({
   onExecutionResult,
   familySkinCentering = "both",
   renderSkin,
+  finishSkin,
   onMeasurement,
   onVisualMeasurement,
   visualMeasurementSamplingKey,
@@ -182,7 +189,7 @@ export function ButtonHost({
   onNaturalMeasurement
 }: ButtonHostProps) {
   const button = useMemo(() => resolveButtonPlacementPresentation(canonicalButton, placement), [canonicalButton, placement]);
-  const bundledMainHeader = isBundledChippedConcreteDefaultSkin(assignedSkin) &&
+  const bundledMainHeader = isBundledMainKeyDefaultSkin(assignedSkin) &&
     button.metadata.mainPageControl === true && button.metadata.mainPageSection === "Header Buttons" &&
     !placement.matchHitboxToSkin;
   const skin = useButtonSkinFamily(assignedSkin, placement.id, button.label,
@@ -195,7 +202,15 @@ export function ButtonHost({
   const [labelElement, setLabelElement] = useState<HTMLElement | SVGElement | null>(null);
   const [shadowRoot, setShadowRoot] = useState<ShadowRoot | null>(null);
   const [hovered, setHovered] = useState(false);
-  const drawnSkin = useMemo(() => renderSkin ? renderSkin(skin) : skin, [renderSkin, skin]);
+  // Every window paints Main keys in the active Main look with the picture the Main page drew. Only a
+  // Button that draws a Main key asks for that look, so other windows never load its pictures.
+  const drawsMainKey = useMemo(() => !renderSkin && renderedKeyGroup(skin) !== null, [renderSkin, skin]);
+  const followMainLook = useMainKeyMaterial(drawsMainKey ? { id: canonicalButton.id, follow: true } : undefined);
+  const paintSkin = renderSkin ?? followMainLook;
+  const drawnSkin = useMemo(() => {
+    const painted = paintSkin ? paintSkin(skin) : skin;
+    return finishSkin ? finishSkin(painted) : painted;
+  }, [finishSkin, paintSkin, skin]);
   const [pressed, setPressed] = useState(false);
   const [held, setHeld] = useState(false);
   const [play, setPlay] = useState(false);
@@ -251,8 +266,16 @@ export function ButtonHost({
       visualState === "base" || Boolean(skin[visualState].trim())
     ))
   ), [skin]);
-  const visualPressed = pressed || selected;
-  const visualRelease = selected ? false : release;
+  // An active Button whose highlight shows is marked by that highlight alone, so it rests and its
+  // face and text still move on hover and press. Without a visible highlight (or with an authored
+  // selected mapping) the Button keeps latching into its pressed look while selected.
+  const activeHighlightShown = mode === "run" && selected &&
+    Boolean(themeOverride?.activeEnabled ?? readButtonSkinHighlightOnActive(drawnSkin) ?? false);
+  const selectedMappedExplicitly = Boolean(placement.visualStateMap &&
+    Object.values(placement.visualStateMap).some((map) => map.selected !== undefined));
+  const latchedSelected = selected && (!activeHighlightShown || selectedMappedExplicitly);
+  const visualPressed = pressed || latchedSelected;
+  const visualRelease = latchedSelected ? false : release;
   const rawVisualState: ButtonVisualState = {
     hovered,
     pressed: visualPressed,
@@ -274,7 +297,7 @@ export function ButtonHost({
       held,
       play,
       release,
-      selected,
+      selected: latchedSelected,
       disabled: interactionDisabled,
       error
     }
@@ -1329,6 +1352,7 @@ export function ButtonHost({
         textOffsetY={placement.textOffsetY}
         textGlow={placement.textGlow}
         textGlowCurve={placement.textGlowCurve}
+        symbolBar={placement.symbolBar}
         minimumFontSize={placement.minimumFontSize}
         textSizeOverride={placement.textSizeOverride ?? undefined}
         hovered={resolvedAppearance.flags.hovered}

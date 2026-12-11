@@ -78,6 +78,14 @@ the seeding journal prevents later deletions from being silently restored. Save
 Theme opens a file dialog in the local library, allowing the current theme to
 be overwritten or saved under a new name.
 
+**Delete Theme** (Open Theme, with a library theme selected) sends a local theme
+and its `<name>.assets` folder to the Recycle Bin. Supplied folders are read-only,
+so the name is also kept in `.deleted-supplied-themes-v1.json` in the local
+library: a supplied theme of that name is no longer listed or seeded, and a
+deleted theme stays deleted after updates. On its first start after the update
+that retired them, FlowCell recycles the local Chipped Concrete, Concrete Moss,
+Glass Concrete and green Main themes the same way (marker `local/.retired-content-v1`).
+
 Blender release packaging reads its configured current library, rejects missing
 assets and invalid embedded checksums, and includes portable archives in their
 saved folders. Compact version 2 archives are expanded to version 1 where they

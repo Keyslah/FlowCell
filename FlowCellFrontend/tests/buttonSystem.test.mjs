@@ -10,13 +10,17 @@ import {
   LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE
 } from "./.compiled-button-system/button/skins/defaultButtonSkin.js";
 import {
-  mountChippedConcreteKeyTravel,
-  readChippedConcreteKeyTravel
-} from "./.compiled-button-system/button/skins/chippedConcreteKeyTravel.js";
+  mountRenderedKeyTravel,
+  readRenderedKeyTravel
+} from "./.compiled-button-system/button/skins/renderedKeyTravel.js";
 import {
-  CHIPPED_CONCRETE_BUTTON_SKIN,
-  isBundledMainPageConcreteSkin
-} from "./.compiled-button-system/button/skins/chippedConcreteButtonSkin.js";
+  MAIN_KEY_BUTTON_SKIN,
+  getMainKeySkinForWidth,
+  isBundledMainPageKeySkin,
+  mainWindowSymbolSkin
+} from "./.compiled-button-system/button/skins/mainKeyButtonSkin.js";
+import { renderedKeyGroup } from "./.compiled-button-system/button/skins/renderedKeyTwin.js";
+import { cleanUpButtonDocumentSkins } from "./.compiled-button-system/button/state/buttonSkinCleanup.js";
 import {
   applyButtonSettingsFile,
   buildButtonSettingsFile,
@@ -34,10 +38,10 @@ import {
 } from "./.compiled-button-system/button/state/buttonDefaultPopout.js";
 import { buildButtonSettingsScopedDocument } from "./.compiled-button-system/button/editor/buttonEditorSaveScopes.js";
 
-test("Chipped Concrete keys use equal travel speed and preserve the flush release during fast clicks", async () => {
-  const profile = readChippedConcreteKeyTravel("--cc-travel-profile: 2 4 0,0 2,1 5,2.5 8,4 9,4.5 10,5;");
+test("Main keys use equal travel speed and preserve the flush release during fast clicks", async () => {
+  const profile = readRenderedKeyTravel("--cc-travel-profile: 2 4 0,0 2,1 5,2.5 8,4 9,4.5 10,5;");
   assert.ok(profile);
-  assert.equal(readChippedConcreteKeyTravel("--cc-travel-profile: 2 4 0,0 5,1 2,2 8,4 9,4.5 10,5;"), null);
+  assert.equal(readRenderedKeyTravel("--cc-travel-profile: 2 4 0,0 5,1 2,2 8,4 9,4.5 10,5;"), null);
   const moves = [];
   const style = new Map();
   const authoredFilter = "drop-shadow(0 2px 3px #000)";
@@ -57,7 +61,7 @@ test("Chipped Concrete keys use equal travel speed and preserve the flush releas
       return { finished: promise, cancel: reject };
     }
   };
-  const travel = mountChippedConcreteKeyTravel(core, profile);
+  const travel = mountRenderedKeyTravel(core, profile);
   const idle = { hovered: false, pressed: false, released: false, selected: false, disabled: false };
   const hover = { ...idle, hovered: true };
   const update = (state) => travel.update({ ...hover, ...state });
@@ -149,6 +153,56 @@ test("exact pill face upgrade leaves custom geometry and custom face formulas al
     )
   };
   assert.equal(normalizeLoadedButtonStateDocument(document), document);
+});
+
+test("saved gray skins dip their text like the Align axis buttons, once, keeping colors and custom motion", () => {
+  const document = createButtonStateDocument();
+  const previous = (structure) => structure.replace(
+    "transition:transform var(--fc-skeuo-label-duration,250ms) ease;", "transition:transform 250ms ease;");
+  const stock = {
+    hover: DEFAULT_BUTTON_SKIN.hover.replace("translateY(0.125em) scale(0.975)", "scale(0.975)"),
+    pressed: "--fc-skeuo-inner-transform: scale(0.975);",
+    held: "--fc-skeuo-inner-transform: scale(0.975);"
+  };
+  document.skins["skin-saved-green"] = {
+    ...structuredClone(DEFAULT_BUTTON_SKIN), ...stock, id: "skin-saved-green",
+    structure: previous(DEFAULT_BUTTON_SKIN.structure),
+    base: DEFAULT_BUTTON_SKIN.base.replace("--flowcell-button-color-surface:#E6E6E6;", "--flowcell-button-color-surface:#8FDB0A;")
+  };
+  document.skins["skin-saved-gradient"] = {
+    ...structuredClone(DEFAULT_BUTTON_SKIN), ...stock, id: "skin-saved-gradient",
+    structure: previous(LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE),
+    base: DEFAULT_BUTTON_SKIN.base.replace(
+      "--flowcell-button-shade-surface-face-light:var(--flowcell-button-color-surface,#E6E6E6);",
+      "--flowcell-button-shade-surface-face-light:#112233;"
+    )
+  };
+  document.skins["skin-saved-own-motion"] = {
+    ...structuredClone(DEFAULT_BUTTON_SKIN), id: "skin-saved-own-motion",
+    structure: previous(DEFAULT_BUTTON_SKIN.structure),
+    hover: "--fc-skeuo-label-transform: rotate(2deg);",
+    pressed: "--fc-skeuo-label-transform: scale(0.9);",
+    held: ""
+  };
+  const before = structuredClone(document);
+  const normalized = normalizeLoadedButtonStateDocument(document);
+  assert.deepEqual(document, before, "normalization must not mutate the loaded snapshot");
+  const green = normalized.skins["skin-saved-green"];
+  for (const section of ["structure", "hover", "pressed", "held"]) {
+    assert.equal(green[section], DEFAULT_BUTTON_SKIN[section], `${section} matches the built-in gray skin`);
+  }
+  assert.equal(green.base, before.skins["skin-saved-green"].base, "colors stay");
+  assert.equal(green.compileCache, null);
+  const gradient = normalized.skins["skin-saved-gradient"];
+  assert.equal(gradient.structure, LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE, "a custom gradient face stays");
+  assert.equal(gradient.pressed, DEFAULT_BUTTON_SKIN.pressed);
+  const own = normalized.skins["skin-saved-own-motion"];
+  assert.deepEqual([own.structure, own.hover, own.pressed, own.held], [
+    DEFAULT_BUTTON_SKIN.structure, "--fc-skeuo-label-transform: rotate(2deg);", "--fc-skeuo-label-transform: scale(0.9);", ""
+  ]);
+  assert.equal(normalizeLoadedButtonStateDocument(normalized), normalized, "upgrade is idempotent");
+  assert.equal(compileButtonSkin(green).ok, true);
+  assert.match(DEFAULT_BUTTON_SKIN.structure, /transition:transform var\(--fc-skeuo-label-duration,250ms\) ease;/);
 });
 
 const frontendRoot = join(import.meta.dirname, "..");
@@ -401,8 +455,13 @@ import {
   buttonCoreContainsClientPoint
 } from "./.compiled-button-system/button/windows/buttonCoreHitTest.js";
 import {
+  readProgramGroupWindow,
+  readProgramGroupWindows,
   readRegisteredLayoutWindow,
-  registerLayoutWindow
+  registerLayoutWindow,
+  registerProgramGroupWindow,
+  unregisterLayoutWindow,
+  writeRegisteredLayoutWindowSnapshotBounds
 } from "./.compiled-button-system/lib/layoutSnapshots.js";
 import {
   buildButtonEditorButtonOptions,
@@ -996,6 +1055,43 @@ test("fixed Button canvas broad phase rejects unrelated transparent space", () =
   assert.equal(buttonWindowRectContainsPoint(null, { x: 400, y: 200 }), false);
 });
 
+test("layout registry keeps one storage key per window so concurrent windows never drop each other", () => {
+  const values = new Map();
+  const writes = [];
+  const originalWindow = globalThis.window;
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => { writes.push(key); values.set(key, String(value)); },
+      removeItem: (key) => values.delete(key),
+      get length() { return values.size; },
+      key: (index) => [...values.keys()][index] ?? null
+    }
+  };
+  try {
+    registerLayoutWindow({ windowLabel: "button-popout-a", kind: "button-popout", programName: "Blender", buttonPopoutUnitId: "a" });
+    registerLayoutWindow({ windowLabel: "button-fan-b", kind: "button-fan", programName: "Blender", buttonFanSetupId: "b", buttonOwnerId: "owner-b" });
+    writes.length = 0;
+    const bounds = { Left: 10, Top: 20, Width: 300, Height: 200 };
+    writeRegisteredLayoutWindowSnapshotBounds("button-popout-a", bounds);
+    assert.deepEqual(writes, ["flowcell.button-layout-window.v3:button-popout-a"], "a window rewrites only its own record");
+    assert.deepEqual(readRegisteredLayoutWindow("button-popout-a")?.snapshotBounds, bounds);
+    unregisterLayoutWindow("button-popout-a");
+    assert.equal(readRegisteredLayoutWindow("button-popout-a") ?? null, null);
+    assert.equal(readRegisteredLayoutWindow("button-fan-b")?.buttonFanSetupId, "b");
+
+    const entry = { kind: "button-popout", programName: "Blender", popoutUnitId: "a", bounds };
+    registerProgramGroupWindow({ windowLabel: "button-program-group-1", programName: "Blender", monitorKey: "0:0:1920:1040", entries: [entry] });
+    registerProgramGroupWindow({ windowLabel: "button-program-group-2", programName: "Krita", monitorKey: "0:0:1920:1040", entries: [{ ...entry, programName: "Krita", hidden: true }] });
+    assert.deepEqual(readProgramGroupWindows().map((group) => group.windowLabel).sort(), ["button-program-group-1", "button-program-group-2"]);
+    assert.equal(readProgramGroupWindow("button-program-group-2")?.entries[0].hidden, true, "a toggled-off grouped unit keeps its place");
+    assert.equal(readProgramGroupWindow("button-program-group-1")?.entries[0].hidden, undefined);
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
+
 test("Button Editor bounds reject Windows minimized sentinels and discard stale snapshots", () => {
   const normalBounds = { Left: -1920, Top: 80, Width: 1240, Height: 860 };
   const minimizedBounds = { Left: -32000, Top: -32000, Width: 160, Height: 28 };
@@ -1008,16 +1104,17 @@ test("Button Editor bounds reject Windows minimized sentinels and discard stale 
     localStorage: {
       getItem: (key) => values.get(key) ?? null,
       setItem: (key, value) => values.set(key, String(value)),
-      removeItem: (key) => values.delete(key)
+      removeItem: (key) => values.delete(key),
+      get length() { return values.size; },
+      key: (index) => [...values.keys()][index] ?? null
     }
   };
+  const registryKey = (label) => `flowcell.button-layout-window.v3:${label}`;
   try {
-    values.set("flowcell.button-layout-windows.v2", JSON.stringify({
-      "flowcell-button-editor": {
-        windowLabel: "flowcell-button-editor",
-        kind: "button-editor",
-        snapshotBounds: minimizedBounds
-      }
+    values.set(registryKey("flowcell-button-editor"), JSON.stringify({
+      windowLabel: "flowcell-button-editor",
+      kind: "button-editor",
+      snapshotBounds: minimizedBounds
     }));
     assert.equal(
       readRegisteredLayoutWindow("flowcell-button-editor")?.snapshotBounds,
@@ -1049,7 +1146,7 @@ test("Button Editor bounds reject Windows minimized sentinels and discard stale 
       buttonPopoutSettingsPath: "C:/FlowCell/layers.flowcell-button-settings.json",
       buttonPopoutChoiceId: "layers-choice"
     });
-    const persisted = JSON.parse(values.get("flowcell.button-layout-windows.v2"));
+    const persisted = new Proxy({}, { get: (_target, label) => JSON.parse(values.get(registryKey(label))) });
     assert.equal(persisted["flowcell-button-editor"].snapshotBounds, undefined);
     const registeredPage = readRegisteredLayoutWindow("flowcell-installed-page-owner-1");
     assert.equal(registeredPage?.windowLabel, "flowcell-installed-page-owner-1");
@@ -2685,8 +2782,10 @@ test("selection uses the authored pressed state while Main and native input stay
     "utf8"
   );
 
-  assert.match(buttonHost, /const visualPressed = pressed \|\| selected;/);
-  assert.match(buttonHost, /const visualRelease = selected \? false : release;/);
+  // An active Button whose highlight shows rests and still moves on hover and press; otherwise selection latches pressed.
+  assert.match(buttonHost, /const latchedSelected = selected && \(!activeHighlightShown \|\| selectedMappedExplicitly\);/);
+  assert.match(buttonHost, /const visualPressed = pressed \|\| latchedSelected;/);
+  assert.match(buttonHost, /const visualRelease = latchedSelected \? false : release;/);
   assert.match(buttonHost, /pointerPressed=\{pressed\}/);
   assert.match(buttonHost, /const interactionElement = coreElement;/);
   assert.doesNotMatch(buttonHost, /button-system-host--selected|coreElement\.focus/);
@@ -3338,9 +3437,9 @@ test("FlowCell Main Page exposes each live rail control individually without scr
     FLOWCELL_MAIN_PAGE_PROGRAM,
     "Header Buttons"
   ).map((option) => option.label);
-  assert.equal(headerLabels.includes("min"), true);
-  assert.equal(headerLabels.includes("max"), true);
-  assert.equal(headerLabels.includes("close"), true);
+  assert.equal(headerLabels.includes("−"), true);
+  assert.equal(headerLabels.includes("□"), true);
+  assert.equal(headerLabels.includes("×"), true);
 
   const blenderProgramOption = programOptions.find((option) => option.label === "Blender");
   const illustratorProgramOption = programOptions.find((option) => option.label === "Illustrator");
@@ -7645,7 +7744,7 @@ test("new Pop-out Fan owners use their content appearance without copying Main o
     document.surfaces[unit.surfaceId].uniformButtonSize = null;
     for (const placement of Object.values(document.placements)) {
       if (["main", "panel"].includes(document.surfaces[placement.surfaceId]?.kind)) {
-        placement.skinOverrideId = "skin-chipped-concrete-family-default";
+        placement.skinOverrideId = "skin-main-key-family-default";
         placement.textOffsetX = 17;
         placement.presentationOverride = { label: "Main-only label" };
       }
@@ -7702,7 +7801,7 @@ test("new Pop-out Fan owners use their content appearance without copying Main o
     assert.deepEqual(document.buttons, recordsBefore);
     assert.deepEqual(member, memberBefore);
     assert.deepEqual(mainBefore.map((placement) => document.placements[placement.id]), mainBefore);
-    owner.skinOverrideId = "skin-chipped-concrete-family-default";
+    owner.skinOverrideId = "skin-main-key-family-default";
     owner.width = 99;
     owner.presentationOverride = { label: "Authored owner" };
     const authoredOwner = structuredClone(owner);
@@ -7723,8 +7822,8 @@ test("loading old Concrete Fan owners repairs every owner path without changing 
     const ownerId = kind === "legacy-fan" ? resolvePanelOwnerFanPlacement(document, unit.id).id
       : setButtonPopoutFanMode({ document, surfaceId, enabled: true, ...context }).ownerPlacementId;
     const owner = document.placements[ownerId];
-    const alias = "settings-skin-settings-skin-skin-chipped-concrete-family-default-2";
-    document.skins[alias] = { ...structuredClone(CHIPPED_CONCRETE_BUTTON_SKIN), id: alias };
+    const alias = "settings-skin-settings-skin-skin-main-key-family-default-2";
+    document.skins[alias] = { ...structuredClone(MAIN_KEY_BUTTON_SKIN), id: alias };
     owner.skinOverrideId = alias;
     const before = structuredClone(document);
     const loaded = normalizeLoadedButtonStateDocument(document);
@@ -7754,11 +7853,11 @@ test("loading old Concrete Fan owners repairs every owner path without changing 
     }
     // A named custom skin, edited source, or changed embedded variant is authored data.
     for (const skin of [
-      { ...structuredClone(CHIPPED_CONCRETE_BUTTON_SKIN), id: "my-custom-concrete" },
-      { ...structuredClone(CHIPPED_CONCRETE_BUTTON_SKIN), base: `${CHIPPED_CONCRETE_BUTTON_SKIN.base}\n--custom:1;` },
-      { ...structuredClone(CHIPPED_CONCRETE_BUTTON_SKIN), metadata: { bundled: true, buttonSkinEmbeddedVariants: {} } }
+      { ...structuredClone(MAIN_KEY_BUTTON_SKIN), id: "my-custom-concrete" },
+      { ...structuredClone(MAIN_KEY_BUTTON_SKIN), base: `${MAIN_KEY_BUTTON_SKIN.base}\n--custom:1;` },
+      { ...structuredClone(MAIN_KEY_BUTTON_SKIN), metadata: { bundled: true, buttonSkinEmbeddedVariants: {} } }
     ]) {
-      assert.equal(isBundledMainPageConcreteSkin(skin), false);
+      assert.equal(isBundledMainPageKeySkin(skin), false);
       const custom = structuredClone(document);
       custom.skins[skin.id] = skin;
       custom.placements[ownerId].skinOverrideId = skin.id;
@@ -7776,7 +7875,7 @@ test("new neutral Fan owners measure their own label and cannot inherit Main's d
   const member = document.placements[unit.memberPlacementIds[0]];
   member.width = 70;
   member.height = 44;
-  member.skinOverrideId = CHIPPED_CONCRETE_BUTTON_SKIN.id;
+  member.skinOverrideId = MAIN_KEY_BUTTON_SKIN.id;
   const priorDocument = globalThis.document;
   const measuredLabels = [];
   globalThis.document = {
@@ -7797,7 +7896,7 @@ test("new neutral Fan owners measure their own label and cannot inherit Main's d
     assert.equal(result.placement.width, (48 + label.length * 8) * 44 / 52);
     assert.notEqual(result.placement.width, member.width);
     assert.equal(result.placement.skinOverrideId, "skin-default-neutral");
-    assert.equal(member.skinOverrideId, CHIPPED_CONCRETE_BUTTON_SKIN.id, "authored content remains untouched");
+    assert.equal(member.skinOverrideId, MAIN_KEY_BUTTON_SKIN.id, "authored content remains untouched");
   } finally {
     if (priorDocument === undefined) delete globalThis.document;
     else globalThis.document = priorDocument;
@@ -9214,7 +9313,7 @@ test("theme contribution synchronization retains its owner and settings without 
   const result = reconcileBundledProgramSources(document, [descriptor]);
   assert.deepEqual(result.buttons.theme, { ...originalOwner, metadata: { ...originalOwner.metadata, themeContributionOnly: true } });
   assert.deepEqual(result.placements["placement-panel-other"], {
-    ...otherPlacement, skinOverrideId: "skin-chipped-concrete-family-default"
+    ...otherPlacement, skinOverrideId: "skin-main-key-family-default"
   });
   assert.deepEqual(result.surfaces.panel.placementIds, ["placement-panel-other"]);
   assert.equal(result.placements["placement-panel-theme"], undefined);
@@ -9649,4 +9748,101 @@ test("draft-only default popout can be materialized without unrelated draft edit
   hydrateEditorPopout(document, draft, unit.surfaceId);
   assert.notEqual(document.buttons["scope-script"].label, "Keep in editor only");
   assertValidScopeFixture(document);
+});
+
+// custom: a skin of its own (not a recolored Default Gray, which folds into Default Gray).
+function cleanupLook(id, name, color = null, custom = false) {
+  return {
+    ...structuredClone(DEFAULT_BUTTON_SKIN), id, name,
+    ...(custom ? { hover: `${DEFAULT_BUTTON_SKIN.hover}\r\n--cleanup-custom: 1;` } : {}),
+    base: color
+      ? DEFAULT_BUTTON_SKIN.base.replace("--flowcell-button-color-surface:#E6E6E6;", `--flowcell-button-color-surface:${color};`)
+      : DEFAULT_BUTTON_SKIN.base
+  };
+}
+
+function cleanupPlacement(id, buttonId) {
+  return { id, buttonId, surfaceId: "surface-button-editor-main", skinOverrideId: null };
+}
+
+test("saved skins keep only what Buttons use, each look stored once", () => {
+  const document = createButtonStateDocument();
+  for (const skin of [
+    cleanupLook("skin-gray-copy", "Gray copy"),
+    cleanupLook("skin-green-copy", "Green gray copy", "#8FDB0A"),
+    cleanupLook("skin-gold", "Gold", "#FDC82B", true),
+    cleanupLook("skin-gold-copy", "Gold pill copy", "#FDC82B", true),
+    cleanupLook("skin-unused", "Unused", "#123456", true)
+  ]) document.skins[skin.id] = skin;
+  for (const [id, skinId] of [["b-gray", "skin-gray-copy"], ["b-green", "skin-green-copy"], ["b-gold-1", "skin-gold-copy"], ["b-gold-2", "skin-gold-copy"], ["b-gold-3", "skin-gold"]]) {
+    document.buttons[id] = { ...button(id, "single-script"), defaultSkinId: skinId };
+  }
+  document.placements["p-green"] = cleanupPlacement("p-green", "b-green");
+  const before = structuredClone(document);
+  const cleaned = cleanUpButtonDocumentSkins(document);
+  assert.deepEqual(document, before, "cleanup must not change the document it was given");
+  assert.deepEqual(Object.keys(cleaned.skins).sort(), ["skin-default-neutral", "skin-gold-copy", "skin-main-key-family-default"]);
+  assert.equal(cleaned.buttons["b-gray"].defaultSkinId, "skin-default-neutral", "a copy of a built-in skin uses the built-in skin");
+  assert.equal(cleaned.buttons["b-green"].defaultSkinId, "skin-default-neutral", "a recolored gray copy draws Default Gray");
+  assert.equal(cleaned.themeOverrides["p-green"], undefined, "the copy's green does not move onto the Button");
+  assert.equal(cleaned.buttons["b-gold-3"].defaultSkinId, "skin-gold-copy", "the look most Buttons use keeps its record");
+  assert.deepEqual(Object.keys(cleaned), Object.keys(document), "the saved file keeps its order");
+  assert.equal(cleanUpButtonDocumentSkins(cleaned), cleaned, "cleanup is idempotent");
+});
+
+test("identical skins that size a Button differently stay apart", () => {
+  const document = createButtonStateDocument();
+  const stale = cleanupLook("skin-b", "B", "#FDC82B", true);
+  stale.metadata = { ...stale.metadata, buttonSkinFamilyBaseline: { "placement-1": 6 } };
+  document.skins["skin-a"] = cleanupLook("skin-a", "A", "#FDC82B", true);
+  document.skins["skin-b"] = stale;
+  document.buttons["b-1"] = { ...button("b-1", "single-script"), defaultSkinId: "skin-a" };
+  document.buttons["b-2"] = { ...button("b-2", "single-script"), defaultSkinId: "skin-b" };
+  document.placements["placement-1"] = cleanupPlacement("placement-1", "b-1");
+  document.placements["placement-2"] = cleanupPlacement("placement-2", "b-2");
+  const kept = cleanUpButtonDocumentSkins(document);
+  assert.deepEqual([kept.buttons["b-1"].defaultSkinId, kept.buttons["b-2"].defaultSkinId], ["skin-a", "skin-b"],
+    "merging would size placement-1 by skin B's remembered label");
+  stale.metadata = { ...stale.metadata, buttonSkinFamilyBaseline: { "placement-2": 6 } };
+  const merged = cleanUpButtonDocumentSkins(document);
+  assert.equal(merged.buttons["b-2"].defaultSkinId, "skin-a");
+  assert.deepEqual(merged.skins["skin-a"].metadata.buttonSkinFamilyBaseline, { "placement-2": 6 });
+  assert.equal(merged.skins["skin-b"], undefined);
+});
+
+test("old Chipped Concrete keys load as picture-free Main keys and keep their Buttons' sizes", () => {
+  const document = createButtonStateDocument();
+  const key = getMainKeySkinForWidth(100);
+  const legacy = {
+    ...structuredClone(key), id: "skin-chipped-concrete-key-k100b", name: "Chipped Concrete Key 100 b", metadata: {},
+    structure: key.structure.replace(/data:image\/webp;base64,[A-Za-z0-9+/=]+/, "data:image/webp;base64,UklGRgB=")
+  };
+  document.skins[legacy.id] = legacy;
+  document.buttons["b-key"] = { ...button("b-key", "single-script"), label: "Refresh", defaultSkinId: legacy.id };
+  document.placements["placement-key"] = cleanupPlacement("placement-key", "b-key");
+  const cleaned = cleanUpButtonDocumentSkins(document);
+  const id = cleaned.buttons["b-key"].defaultSkinId;
+  assert.equal(id, "skin-main-key-k100b");
+  assert.equal(cleaned.skins[legacy.id], undefined);
+  const upgraded = cleaned.skins[id];
+  assert.equal(upgraded.name, "Main key 100");
+  assert.equal(upgraded.metadata.buttonSkinFamily, "Main key");
+  assert.doesNotMatch(upgraded.structure, /UklGRgB=/, "the old picture is not stored");
+  assert.equal(renderedKeyGroup(upgraded), "k100", "every window still paints it as a Main key");
+  assert.deepEqual(upgraded.metadata.buttonSkinFamilyBaseline, { "placement-key": 7 }, "the Button keeps its size until its label changes");
+  assert.equal(cleanUpButtonDocumentSkins(cleaned), cleaned, "cleanup is idempotent");
+});
+
+test("Main's window controls show a plain 24 px white symbol on their key", () => {
+  const key = getMainKeySkinForWidth(48);
+  assert.ok(key);
+  const label = (skin) => skin.structure.match(/<span data-anim="cl" style="([^"]*)"/)?.[1] ?? "";
+  assert.match(label(key), /color:rgba\(46,38,31,0\.86\)/);
+  const symbol = mainWindowSymbolSkin({ ...key, compileCache: { stale: true } });
+  assert.equal(symbol.compileCache, null);
+  assert.match(label(symbol), /;font-size:24px;line-height:1;padding:0;color:#fff$/);
+  assert.doesNotMatch(label(symbol), /rgba\(46,38,31|padding:0 7px/);
+  assert.match(label(symbol), /^position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center/);
+  assert.equal(mainWindowSymbolSkin(symbol).structure, symbol.structure);
+  assert.equal(symbol.structure.replace(/<span data-anim="cl" style="[^"]*"/, ""), key.structure.replace(/<span data-anim="cl" style="[^"]*"/, ""));
 });

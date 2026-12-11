@@ -1,7 +1,8 @@
 use crate::*;
 use std::collections::HashSet;
 
-const LAYOUT_SNAPSHOT_VERSION: u64 = 10;
+const LAYOUT_SNAPSHOT_VERSION: u64 = 11;
+const PREVIOUS_LAYOUT_SNAPSHOT_VERSION: u64 = 10;
 const LEGACY_LAYOUT_SNAPSHOT_VERSION: u64 = 9;
 const LAYOUT_SNAPSHOT_KIND: &str = "FlowCellWindowLayout";
 
@@ -31,6 +32,13 @@ pub(crate) enum LayoutSnapshotButtonDisplayMode {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum LayoutSnapshotWindowMode {
+    Individual,
+    ProgramMonitor,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 pub(crate) struct LayoutSnapshotWindow {
     kind: LayoutSnapshotWindowKind,
@@ -41,6 +49,7 @@ pub(crate) struct LayoutSnapshotWindow {
     button_owner_id: Option<String>,
     panel_owner_button_id: Option<String>,
     button_display_mode: Option<LayoutSnapshotButtonDisplayMode>,
+    window_mode: Option<LayoutSnapshotWindowMode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     button_close_control_offset: Option<LayoutCloseControlOffset>,
     button_popout_settings_path: Option<String>,
@@ -82,6 +91,7 @@ fn validate_layout_bounds(bounds: &LayoutSnapshotBounds) -> bool {
 
 fn validate_layout_snapshot(snapshot: &LayoutSnapshotFile) -> Result<(), String> {
     if snapshot.version != LAYOUT_SNAPSHOT_VERSION
+        && snapshot.version != PREVIOUS_LAYOUT_SNAPSHOT_VERSION
         && snapshot.version != LEGACY_LAYOUT_SNAPSHOT_VERSION
     {
         return Err(format!(
@@ -133,6 +143,7 @@ fn validate_layout_snapshot(snapshot: &LayoutSnapshotFile) -> Result<(), String>
                     || window.button_popout_choice_id.is_some()
                     || window.installed_page_file_name.is_some()
                     || window.installed_page_id.is_some()
+                    || matches!(window.window_mode, Some(LayoutSnapshotWindowMode::ProgramMonitor))
                 {
                     return Err(
                         "FlowCell layout contains fields that do not belong to a Button Editor."
@@ -187,7 +198,9 @@ fn validate_layout_snapshot(snapshot: &LayoutSnapshotFile) -> Result<(), String>
                 }
                 if window.button_popout_unit_id.is_some()
                     || window.button_display_mode.is_some()
-                    || window.panel_owner_button_id.is_some()
+                    || (window.panel_owner_button_id.is_some()
+                        && !(snapshot.version == LAYOUT_SNAPSHOT_VERSION
+                            && window.panel_owner_button_id == window.button_owner_id))
                     || window.button_popout_settings_path.is_some()
                     || window.button_popout_choice_id.is_some()
                     || window.installed_page_file_name.is_some()
@@ -217,6 +230,7 @@ fn validate_layout_snapshot(snapshot: &LayoutSnapshotFile) -> Result<(), String>
                     || window.panel_owner_button_id.is_some()
                     || window.button_popout_settings_path.is_some()
                     || window.button_popout_choice_id.is_some()
+                    || matches!(window.window_mode, Some(LayoutSnapshotWindowMode::ProgramMonitor))
                 {
                     return Err(
                         "FlowCell layout contains fields that do not belong to an installed Page."
@@ -822,6 +836,49 @@ mod tests {
         let snapshot = serde_json::from_str::<LayoutSnapshotFile>(current_layout_json())
             .expect("current layout should deserialize");
         assert!(validate_layout_snapshot(&snapshot).is_ok());
+    }
+
+    #[test]
+    fn layout_accepts_accidental_individual_mode_on_editor_and_installed_page() {
+        let mut value: serde_json::Value = serde_json::from_str(current_layout_json()).unwrap();
+        value["Version"] = serde_json::json!(11);
+        for index in [0, 4] {
+            value["Windows"][index]["WindowMode"] = serde_json::json!("individual");
+        }
+        let snapshot: LayoutSnapshotFile = serde_json::from_value(value.clone()).unwrap();
+        assert!(validate_layout_snapshot(&snapshot).is_ok());
+        for index in [0, 4] {
+            let mut invalid = value.clone();
+            invalid["Windows"][index]["WindowMode"] = serde_json::json!("program-monitor");
+            let snapshot: LayoutSnapshotFile = serde_json::from_value(invalid).unwrap();
+            assert!(validate_layout_snapshot(&snapshot).is_err());
+        }
+    }
+
+    #[test]
+    fn grouped_fan_accepts_matching_legacy_duplicate_owner_but_rejects_conflicts() {
+        let mut value: serde_json::Value = serde_json::from_str(current_layout_json()).unwrap();
+        value["Version"] = serde_json::json!(11);
+        value["Windows"][2]["WindowMode"] = serde_json::json!("program-monitor");
+        value["Windows"][2]["PanelOwnerButtonId"] = serde_json::json!("owner-1");
+        let snapshot: LayoutSnapshotFile = serde_json::from_value(value.clone()).unwrap();
+        assert!(validate_layout_snapshot(&snapshot).is_ok());
+        value["Windows"][2]["PanelOwnerButtonId"] = serde_json::json!("wrong-owner");
+        let snapshot: LayoutSnapshotFile = serde_json::from_value(value).unwrap();
+        assert!(validate_layout_snapshot(&snapshot).is_err());
+    }
+
+    #[test]
+    fn grouped_layout_with_fan_popout_and_installed_page_round_trips() {
+        let mut value: serde_json::Value = serde_json::from_str(current_layout_json()).unwrap();
+        value["Version"] = serde_json::json!(11);
+        value["Windows"][1]["WindowMode"] = serde_json::json!("program-monitor");
+        value["Windows"][2]["WindowMode"] = serde_json::json!("program-monitor");
+        let snapshot: LayoutSnapshotFile = serde_json::from_value(value).unwrap();
+        assert!(validate_layout_snapshot(&snapshot).is_ok());
+        let saved = serde_json::to_string(&snapshot).unwrap();
+        let restored: LayoutSnapshotFile = serde_json::from_str(&saved).unwrap();
+        assert!(validate_layout_snapshot(&restored).is_ok());
     }
 
     #[test]

@@ -19,6 +19,7 @@ function fixture() {
   const source = "saved skin asset ".repeat(800);
   for (const skin of Object.values(document.skins)) {
     skin.metadata.transportFixture = { first: source, second: source, nested: [null, source] };
+    skin.metadata.buttonSkinEmbeddedVariants = { 0: source, 1: source };
   }
   return document;
 }

@@ -329,8 +329,8 @@ background: transparent;
 
 Store each label-length skin family in its own folder directly inside `Button editor/Skins`.
 Use the folder's name followed immediately by the number of label characters, including spaces,
-and the canonical extension. For example, the `Chipped Concrete` folder contains
-`chipped concrete7.flowcell-button-skin.txt` and `chipped concrete8.flowcell-button-skin.txt`.
+and the canonical extension. For example, a `Pill` folder contains
+`pill7.flowcell-button-skin.txt` and `pill8.flowcell-button-skin.txt`.
 Assigning a numbered member enables automatic selection by the saved Button label. Use the
 nearest available count when an exact member is missing. Keep alternate artwork that does not
 represent a distinct count outside the numbered family. Keep individual skins at the library root.

@@ -137,7 +137,7 @@
 --neon-vertical-height:15px;
 
 === hover ===
---anim-line-arm:fc-final-skull-outline-arm 1s linear 0.06s infinite;
+--anim-line-arm:fc-final-skull-outline-arm 0.001s linear 0.06s 1 forwards;
 
 === play ===
 
@@ -154,7 +154,7 @@
 --neon-fill-bottom:50%;
 --neon-horizontal-width:100%;
 --neon-vertical-height:100%;
---anim-line-arm:fc-final-skull-outline-arm 1s linear 0.06s infinite;
+--anim-line-arm:fc-final-skull-outline-arm 0.001s linear 0.06s 1 forwards;
 --anim-state-snap:fc-final-skull-snap-active calc((200cqw - 163.33cqh) / 400cqh * 1s) steps(1,end) 0s 1 forwards;
 --anim-skull-shift:fc-final-skull-drag-right calc((100cqw - 99.33cqh) / 400cqh * 1s) linear calc((100cqw - 64cqh) / 400cqh * 1s) 1 both;
 --anim-arm-sweep:fc-final-skull-reach-on calc((100cqw - 64cqh) / 400cqh * 1s) linear 0s 1 forwards,fc-final-skull-withdraw-on 0.088325s linear calc((200cqw - 163.33cqh) / 400cqh * 1s) 1 forwards;

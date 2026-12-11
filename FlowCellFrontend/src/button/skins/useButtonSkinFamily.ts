@@ -4,12 +4,18 @@ import { getButtonSkinDirectory, listButtonSkinFiles, loadButtonSkinFile } from 
 import type { ButtonSkin } from "../types";
 import {
   buttonSkinFamilyVariantPath,
+  buttonSkinLabelCharacterCount,
   nearestButtonSkinFamilyPath,
   resolveEmbeddedButtonSkinFamilySource
 } from "./buttonSkinFamily";
 import { BUTTON_SKIN_FILE_EXTENSION } from "./buttonSkinFormat";
 import { validateButtonSkin } from "./skinValidator";
-import { isBundledChippedConcreteDefaultSkin, getChippedConcreteButtonSkin } from "./chippedConcreteButtonSkin";
+import {
+  MAIN_KEY_FAMILY_NAME,
+  getMainKeyButtonSkin,
+  isBundledMainKeyDefaultSkin,
+  mainKeyFamilySource
+} from "./mainKeyButtonSkin";
 
 const pendingVariants = new Map<string, Promise<ButtonSkin | null>>();
 
@@ -38,6 +44,18 @@ function loadFamilyVariant(relativePath: string): Promise<ButtonSkin | null> {
   return request;
 }
 
+/** Saved Main keys name the bundled Main key family: same label-length rules as a library family, no files. */
+function bundledButtonSkinFamilySource(
+  skin: ButtonSkin,
+  placementId: string,
+  label: string
+): { count: number; source: string } | null {
+  if (skin.metadata.buttonSkinFamily !== MAIN_KEY_FAMILY_NAME) return null;
+  // The same baseline rule keeps each assignment's exact key at its original label length.
+  if (!buttonSkinFamilyVariantPath(skin, placementId, label)) return null;
+  return mainKeyFamilySource(buttonSkinLabelCharacterCount(label));
+}
+
 function embeddedButtonSkinVariant(
   skin: ButtonSkin,
   placementId: string,
@@ -45,10 +63,11 @@ function embeddedButtonSkinVariant(
   preferredWidth?: number,
   textSizeOverride?: number
 ): ButtonSkin | null {
-  if (isBundledChippedConcreteDefaultSkin(skin)) {
-    return getChippedConcreteButtonSkin(label, preferredWidth, textSizeOverride);
+  if (isBundledMainKeyDefaultSkin(skin)) {
+    return getMainKeyButtonSkin(label, preferredWidth, textSizeOverride);
   }
-  const variant = resolveEmbeddedButtonSkinFamilySource(skin, placementId, label);
+  const variant = resolveEmbeddedButtonSkinFamilySource(skin, placementId, label) ??
+    bundledButtonSkinFamilySource(skin, placementId, label);
   if (!variant) return null;
   try {
     const rendered = createButtonSkinFromFile(
@@ -71,7 +90,7 @@ export async function resolveButtonSkinFamilyForTextSize(
 ): Promise<ButtonSkin> {
   const embedded = embeddedButtonSkinVariant(skin, placementId, label, undefined, textSizeOverride);
   if (embedded) return embedded;
-  const path = buttonSkinFamilyVariantPath(skin, placementId, label);
+  const path = skin.metadata.buttonSkinFamily === MAIN_KEY_FAMILY_NAME ? null : buttonSkinFamilyVariantPath(skin, placementId, label);
   return (path ? await loadFamilyVariant(path) : null) ?? skin;
 }
 
@@ -82,7 +101,7 @@ export function useButtonSkinFamily(
   preferredWidth?: number,
   textSizeOverride?: number
 ): ButtonSkin {
-  const path = buttonSkinFamilyVariantPath(skin, placementId, label);
+  const path = skin.metadata.buttonSkinFamily === MAIN_KEY_FAMILY_NAME ? null : buttonSkinFamilyVariantPath(skin, placementId, label);
   const embedded = useMemo(
     () => embeddedButtonSkinVariant(skin, placementId, label, preferredWidth, textSizeOverride),
     [skin, placementId, label, preferredWidth, textSizeOverride]

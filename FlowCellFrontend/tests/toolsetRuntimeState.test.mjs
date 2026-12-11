@@ -10,6 +10,11 @@ import {
 import {
   validateInstalledButtonLayout
 } from "./.compiled-button-system/button/state/installedButtonLayoutValidation.js";
+import { createButtonStateDocument } from "./.compiled-button-system/button/state/buttonDefaults.js";
+import { createButtonSourceIdentity } from "./.compiled-button-system/button/state/sourceIdentity.js";
+import { mergeLegacyInstallsIntoDocument } from "./.compiled-button-system/button/state/ButtonStateRepository.js";
+import { repairLegacyAlignmentToolSet } from "./.compiled-button-system/button/state/alignmentToolSetLegacyRepair.js";
+import { validateButtonStateDocument } from "./.compiled-button-system/button/state/buttonStateValidation.js";
 
 const frontendRoot = join(import.meta.dirname, "..");
 
@@ -220,6 +225,49 @@ test("Align manifest keeps separate limits and equal bottom controls", () => {
   broken.childBehaviors.x_min = { labelField: "missing" };
   assert.throws(() => validateInstalledButtonLayout(broken), /unknown field/);
   assert.deepEqual(manifest.layout.childBehaviors.group, { toggleFields: ["group"], execute: false });
+});
+
+test("legacy Blender Align repairs axis labels, bar sides and grid paint order in place without making skins", () => {
+  const manifest = JSON.parse(readFileSync(join(frontendRoot, "..", "Programs", "Blender", "Blender Git Scripts", "Toolsets", "alignment-tools", "flowcell.toolset.json"), "utf8"));
+  const oldLabels = { x_min: "│X", x_max: "X│", y_min: "Y̲", y_max: "Y̅", z_min: "Z̲", z_max: "Z̅" };
+  const bars = { x_min: "left", x_max: "right", y_min: "under", y_max: "over", z_min: "under", z_max: "over" };
+  const layout = structuredClone(manifest.layout);
+  layout.placements.x_surface.zIndex = 8;
+  layout.placements.y_surface.zIndex = 3;
+  layout.placements.group.zIndex = 0;
+  const install = {
+    ownerButtonId: "button-migrated-align-repair-test",
+    sourceIdentity: createButtonSourceIdentity("Blender", "toolset", "button-migrated-align-repair-test.flowcell-source.json"),
+    executionTarget: null,
+    label: "align",
+    tooltip: manifest.tooltip,
+    children: manifest.children.map((child) => ({
+      ...child,
+      label: oldLabels[child.slot] ?? child.label,
+      executionTarget: {
+        kind: "tool-set-action", programName: "Blender", panelName: "toolset",
+        ownerFileName: "button-migrated-align-repair-test.flowcell-source.json",
+        command: child.payload.command, payload: child.payload
+      }
+    })),
+    layout
+  };
+  const document = mergeLegacyInstallsIntoDocument(createButtonStateDocument(), [install]);
+  const skinsBefore = structuredClone(document.skins);
+  assert.equal(repairLegacyAlignmentToolSet(document), true);
+  const unit = Object.values(document.popoutUnits).find(candidate => candidate.ownerButtonId === install.ownerButtonId);
+  const rows = unit.childPlacementIds.map(id => {
+    const placement = document.placements[id];
+    const button = document.buttons[placement.buttonId];
+    return { command: button.executionTarget.command, label: button.label, zIndex: placement.zIndex, bar: placement.symbolBar };
+  });
+  assert.deepEqual(rows.map(row => row.zIndex), Array.from({ length: 18 }, (_, index) => index));
+  assert.deepEqual(rows.filter(row => oldLabels[row.command]).map(row => row.label), ["X", "X", "Y", "Y", "Z", "Z"]);
+  // Each axis Button keeps its skin and gets its own bar; the rest get none, and no skin is made.
+  for (const row of rows) assert.equal(row.bar, bars[row.command], row.command);
+  assert.deepEqual(document.skins, skinsBefore);
+  assert.equal(repairLegacyAlignmentToolSet(document), false, "the repair is stable");
+  assert.deepEqual(validateButtonStateDocument(document).issues, []);
 });
 
 

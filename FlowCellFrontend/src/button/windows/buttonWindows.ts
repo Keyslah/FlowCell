@@ -16,9 +16,14 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { webviewBrowserOptions } from "../../lib/webviewBrowserOptions";
 import type { FlowCellBounds } from "../../types";
 import {
+  readProgramGroupWindow,
+  readProgramGroupWindows,
   registerLayoutWindow,
+  registerProgramGroupWindow,
   unregisterLayoutWindow,
-  writeRegisteredLayoutWindowSnapshotBounds
+  unregisterProgramGroupWindow,
+  writeRegisteredLayoutWindowSnapshotBounds,
+  type RegisteredProgramGroupWindow
 } from "../../lib/layoutSnapshots";
 import {
   registerScopedWindowTopmost,
@@ -32,7 +37,9 @@ import {
   BUTTON_WINDOW_CONTEXT_SCHEMA_VERSION,
   type ButtonEditorWindowContext,
   type ButtonFanWindowContext,
-  type ButtonPopoutWindowContext
+  type ButtonPopoutWindowContext,
+  type ButtonProgramGroupWindowContext,
+  type ButtonProgramGroupWindowEntry
 } from "../../lib/windowContext";
 import {
   confineButtonWindowBoundsToWorkArea,
@@ -62,7 +69,8 @@ const DEFAULT_FAN_HEIGHT = 56;
 export type ManagedButtonWindowContext =
   | ButtonEditorWindowContext
   | ButtonPopoutWindowContext
-  | ButtonFanWindowContext;
+  | ButtonFanWindowContext
+  | ButtonProgramGroupWindowContext;
 
 type ButtonWindowContextUpdate = {
   windowLabel: string;
@@ -139,6 +147,14 @@ export function buildButtonPopoutWindowLabel(args: {
 
 export function buildButtonFanWindowLabel(panelOwnerButtonId: string): string {
   return `button-fan-${stableWindowToken(panelOwnerButtonId)}`;
+}
+
+export function buildButtonProgramGroupWindowLabel(programName: string, monitorKey: string): string {
+  return `button-program-group-${stableWindowToken(`${programName}\u0000${monitorKey}`)}`;
+}
+
+export function isButtonProgramGroupWindowLabel(label: string): boolean {
+  return label.startsWith("button-program-group-");
 }
 
 function placementPosition(
@@ -325,10 +341,11 @@ async function resolveButtonContentBounds(
 }
 
 async function resolveButtonCanvasPlacement(
-  contentBounds: FlowCellBounds
+  contentBounds: FlowCellBounds,
+  monitorAnchorBounds: FlowCellBounds = contentBounds
 ): Promise<{ placement: WindowPlacement; scaleFactor: number; monitorWorkArea: FlowCellBounds | null }> {
-  const centerX = contentBounds.Left + contentBounds.Width / 2;
-  const centerY = contentBounds.Top + contentBounds.Height / 2;
+  const centerX = monitorAnchorBounds.Left + monitorAnchorBounds.Width / 2;
+  const centerY = monitorAnchorBounds.Top + monitorAnchorBounds.Height / 2;
   const [monitor, currentNativeScaleFactor] = await Promise.all([
     monitorFromPoint(centerX, centerY)
       .catch(() => null)
@@ -476,6 +493,102 @@ async function emitContextUpdate(
   } satisfies ButtonWindowContextUpdate);
 }
 
+/** The individual window label a grouped entry stands in for. */
+export function programGroupEntryWindowLabel(entry: ButtonProgramGroupWindowEntry): string | null {
+  if (entry.kind === "button-fan") {
+    return entry.panelOwnerButtonId ? buildButtonFanWindowLabel(entry.panelOwnerButtonId) : null;
+  }
+  return entry.popoutUnitId
+    ? buildButtonPopoutWindowLabel({ popoutUnitId: entry.popoutUnitId, ownerButtonId: entry.ownerButtonId })
+    : null;
+}
+
+type ProgramGroupEntryFilter = (entry: ButtonProgramGroupWindowEntry) => boolean;
+
+/** Canonical opens match canonical entries; a Main settings-backed Pop matches by its draft session. */
+function programGroupEntryForSession(draftSessionId: string | undefined): ProgramGroupEntryFilter {
+  return (entry) => entry.settingsBacked?.draftSessionId === draftSessionId;
+}
+
+async function findOpenProgramGroupForWindowLabel(
+  windowLabel: string,
+  accepts: ProgramGroupEntryFilter = () => true
+): Promise<RegisteredProgramGroupWindow | null> {
+  for (const group of readProgramGroupWindows()) {
+    if (!group.entries.some((entry) => programGroupEntryWindowLabel(entry) === windowLabel && accepts(entry))) continue;
+    const pendingOpen = pendingButtonWindowOpens.get(group.windowLabel);
+    if (pendingOpen) await pendingOpen.catch(() => {});
+    if (await WebviewWindow.getByLabel(group.windowLabel).catch(() => null)) return group;
+  }
+  return null;
+}
+
+/**
+ * A grouped Pop-out or Fan has no window of its own. Its hotkey, owner Button and the
+ * Main page show or hide it inside the open program window, so it keeps its place and
+ * never gains a duplicate individual window.
+ */
+async function updateProgramGroupEntryVisibility(
+  windowLabel: string,
+  hide: (entry: ButtonProgramGroupWindowEntry) => boolean,
+  reveal: boolean,
+  accepts: ProgramGroupEntryFilter = () => true
+): Promise<boolean> {
+  const openGroup = await findOpenProgramGroupForWindowLabel(windowLabel, accepts);
+  if (!openGroup) return false;
+  const group = readProgramGroupWindow(openGroup.windowLabel) ?? openGroup;
+  let shown = false;
+  const entries = group.entries.map((entry) => {
+    if (programGroupEntryWindowLabel(entry) !== windowLabel || !accepts(entry)) return entry;
+    const hidden = hide(entry);
+    if (!hidden) shown = true;
+    const { hidden: _previous, ...visibleEntry } = entry;
+    return hidden ? { ...visibleEntry, hidden: true } : visibleEntry;
+  });
+  registerProgramGroupWindow({ ...group, entries });
+  await emitContextUpdate(group.windowLabel, {
+    kind: "button-program-group",
+    schemaVersion: BUTTON_WINDOW_CONTEXT_SCHEMA_VERSION,
+    programName: group.programName,
+    monitorKey: group.monitorKey,
+    entries
+  });
+  if (pendingButtonWindowOpens.has(windowLabel) || await WebviewWindow.getByLabel(windowLabel).catch(() => null)) {
+    await closeManagedButtonWindow(windowLabel);
+  }
+  if (shown && reveal) {
+    await refreshScopedWindowTopmost(group.windowLabel, true, true).catch(() => {});
+  }
+  return true;
+}
+
+function routeButtonWindowOpenToProgramGroup(
+  windowLabel: string,
+  draftSessionId: string | undefined,
+  reveal: boolean | undefined
+): Promise<boolean> {
+  // Editor and quick-Fan draft previews keep their own window; only the grouped entry's
+  // own session (a Main settings-backed Pop) draws in the group.
+  return updateProgramGroupEntryVisibility(
+    windowLabel, () => false, reveal !== false, programGroupEntryForSession(draftSessionId)
+  );
+}
+
+/** Hides a grouped entry that is on screen; false when it is not drawn in an open group. */
+export async function hideShownProgramGroupEntry(windowLabel: string, draftSessionId?: string): Promise<boolean> {
+  const accepts = programGroupEntryForSession(draftSessionId);
+  const group = await findOpenProgramGroupForWindowLabel(windowLabel, accepts);
+  const shown = group?.entries.some((entry) =>
+    programGroupEntryWindowLabel(entry) === windowLabel && accepts(entry) && !entry.hidden);
+  return shown ? updateProgramGroupEntryVisibility(windowLabel, () => true, false, accepts) : false;
+}
+
+/** The open program window that draws this Pop or Fan (for this draft session), if it is grouped. */
+export async function findProgramGroupWindowLabelFor(windowLabel: string, draftSessionId?: string): Promise<string | null> {
+  return (await findOpenProgramGroupForWindowLabel(windowLabel, programGroupEntryForSession(draftSessionId)))
+    ?.windowLabel ?? null;
+}
+
 function cleanupManagedButtonWindowState(
   windowLabel: string,
   generation: ManagedWindowGeneration
@@ -486,6 +599,7 @@ function cleanupManagedButtonWindowState(
   const cleanupPromise = (async () => {
     if (managedButtonWindowGenerations.current(windowLabel) !== generation) return;
     unregisterLayoutWindow(windowLabel);
+    if (isButtonProgramGroupWindowLabel(windowLabel)) unregisterProgramGroupWindow(windowLabel);
     await Promise.all([
       unregisterScopedWindowTopmost(windowLabel).catch(() => {}),
       setHostWindowTopmost(windowLabel, false).catch(() => {})
@@ -591,7 +705,8 @@ export function listenForButtonWindowContextUpdates(
       if (
         context?.kind !== "button-editor" &&
         context?.kind !== "button-popout" &&
-        context?.kind !== "button-fan"
+        context?.kind !== "button-fan" &&
+        context?.kind !== "button-program-group"
       ) {
         return;
       }
@@ -616,12 +731,16 @@ export async function applyCurrentButtonWindowPhysicalBounds(
 }
 
 export async function applyCurrentButtonCanvasForContentBounds(
-  bounds: FlowCellBounds
+  bounds: FlowCellBounds,
+  monitorAnchorBounds?: FlowCellBounds
 ): Promise<AppliedButtonCanvas> {
   if (!isUsableBounds(bounds)) {
     throw new Error("Button content bounds must be finite positive physical pixels.");
   }
-  const resolved = await resolveButtonCanvasPlacement(bounds);
+  const resolved = await resolveButtonCanvasPlacement(
+    bounds,
+    isUsableBounds(monitorAnchorBounds) ? monitorAnchorBounds : bounds
+  );
   const placement = resolved.placement;
   await applyWindowPlacement(getCurrentWindow(), placement);
   return {
@@ -763,6 +882,9 @@ export async function openButtonPopoutWindow(args: {
   };
 }): Promise<void> {
   const windowLabel = buildButtonPopoutWindowLabel(args);
+  if (await routeButtonWindowOpenToProgramGroup(windowLabel, args.draftSessionId, args.reveal)) {
+    return;
+  }
   const pendingRetirement =
     pendingButtonWindowCloses.get(windowLabel) ?? pendingButtonWindowCleanups.get(windowLabel);
   if (pendingRetirement) {
@@ -867,7 +989,9 @@ export async function closeButtonPopoutWindow(args: {
   popoutUnitId: string;
   ownerButtonId?: string;
 }): Promise<void> {
-  await closeManagedButtonWindow(buildButtonPopoutWindowLabel(args));
+  const windowLabel = buildButtonPopoutWindowLabel(args);
+  if (await updateProgramGroupEntryVisibility(windowLabel, () => true, false)) return;
+  await closeManagedButtonWindow(windowLabel);
 }
 
 export async function toggleButtonPopoutWindow(args: {
@@ -881,6 +1005,11 @@ export async function toggleButtonPopoutWindow(args: {
   reveal?: boolean;
 }): Promise<void> {
   const windowLabel = buildButtonPopoutWindowLabel(args);
+  if (await updateProgramGroupEntryVisibility(
+    windowLabel, (entry) => !entry.hidden, args.reveal !== false, programGroupEntryForSession(args.draftSessionId)
+  )) {
+    return;
+  }
   const pendingRetirement =
     pendingButtonWindowCloses.get(windowLabel) ?? pendingButtonWindowCleanups.get(windowLabel);
   if (pendingRetirement) {
@@ -926,6 +1055,9 @@ export async function openButtonFanWindow(args: {
   registerInLayout?: boolean;
 }): Promise<void> {
   const windowLabel = buildButtonFanWindowLabel(args.panelOwnerButtonId);
+  if (await routeButtonWindowOpenToProgramGroup(windowLabel, args.draftSessionId, args.reveal)) {
+    return;
+  }
   const pendingRetirement =
     pendingButtonWindowCloses.get(windowLabel) ?? pendingButtonWindowCleanups.get(windowLabel);
   if (pendingRetirement) {
@@ -1018,5 +1150,101 @@ export async function openButtonFanWindow(args: {
 }
 
 export async function closeButtonFanWindow(panelOwnerButtonId: string): Promise<void> {
-  await closeManagedButtonWindow(buildButtonFanWindowLabel(panelOwnerButtonId));
+  const windowLabel = buildButtonFanWindowLabel(panelOwnerButtonId);
+  if (await updateProgramGroupEntryVisibility(windowLabel, () => true, false)) return;
+  await closeManagedButtonWindow(windowLabel);
+}
+
+function unionButtonBounds(bounds: FlowCellBounds[]): FlowCellBounds {
+  const left = Math.min(...bounds.map((entry) => entry.Left));
+  const top = Math.min(...bounds.map((entry) => entry.Top));
+  const right = Math.max(...bounds.map((entry) => entry.Left + entry.Width));
+  const bottom = Math.max(...bounds.map((entry) => entry.Top + entry.Height));
+  return { Left: left, Top: top, Width: right - left, Height: bottom - top };
+}
+
+export async function openButtonProgramGroupWindow(args: {
+  context: ButtonProgramGroupWindowContext;
+  reveal?: boolean;
+}): Promise<void> {
+  const firstEntry = args.context.entries[0];
+  if (!firstEntry) throw new Error("A grouped Button window requires at least one entry.");
+  const windowLabel = buildButtonProgramGroupWindowLabel(args.context.programName, args.context.monitorKey);
+  const pendingRetirement =
+    pendingButtonWindowCloses.get(windowLabel) ?? pendingButtonWindowCleanups.get(windowLabel);
+  if (pendingRetirement) {
+    await pendingRetirement;
+    return openButtonProgramGroupWindow(args);
+  }
+  const pendingOpen = pendingButtonWindowOpens.get(windowLabel);
+  if (pendingOpen) {
+    await pendingOpen;
+    return openButtonProgramGroupWindow(args);
+  }
+
+  const openPromise = (async () => {
+    // The canvas covers every entry, anchored to the group's own monitor so its DPI never
+    // follows an entry that overhangs onto a neighbouring screen.
+    const placement = (await resolveButtonCanvasPlacement(
+      unionButtonBounds(args.context.entries.map((entry) => entry.bounds)),
+      firstEntry.bounds
+    )).placement;
+    registerProgramGroupWindow({
+      windowLabel,
+      programName: args.context.programName,
+      monitorKey: args.context.monitorKey,
+      entries: args.context.entries
+    });
+    let target = await WebviewWindow.getByLabel(windowLabel);
+    const existed = Boolean(target);
+    let shown = false;
+    try {
+      if (!target) {
+        target = new WebviewWindow(windowLabel, {
+          url: buildWindowContextUrl(args.context),
+          title: `FlowCell - ${args.context.programName}`,
+          width: placement.width,
+          height: placement.height,
+          resizable: false,
+          decorations: false,
+          transparent: true,
+          shadow: false,
+          visible: false,
+          focus: false,
+          alwaysOnTop: false,
+          ...webviewBrowserOptions
+        });
+        await waitForWindowCreated(target);
+        await bindDestroyedCleanup(target, windowLabel);
+      }
+      const transparent = true;
+      await applyButtonWindowChrome(target, transparent, !existed);
+      await applyProgramScopedTopmost(windowLabel, args.context.programName);
+      await applyWindowPlacement(target, placement);
+      await showWindow(target, args.reveal === true);
+      shown = true;
+      const explicitReveal = true;
+      await refreshScopedWindowTopmost(windowLabel, args.reveal !== false, explicitReveal);
+      if (existed) {
+        await emitContextUpdate(windowLabel, args.context);
+      }
+    } catch (error) {
+      if (!existed && !shown && target) {
+        await cleanupFailedNewButtonWindow(target, windowLabel);
+        unregisterProgramGroupWindow(windowLabel);
+      }
+      throw error;
+    }
+  })().finally(() => {
+    if (pendingButtonWindowOpens.get(windowLabel) === openPromise) {
+      pendingButtonWindowOpens.delete(windowLabel);
+    }
+  });
+
+  pendingButtonWindowOpens.set(windowLabel, openPromise);
+  return openPromise;
+}
+
+export async function closeButtonProgramGroupWindow(programName: string, monitorKey: string): Promise<void> {
+  await closeManagedButtonWindow(buildButtonProgramGroupWindowLabel(programName, monitorKey));
 }

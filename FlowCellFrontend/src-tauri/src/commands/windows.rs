@@ -1764,7 +1764,10 @@ pub(crate) async fn set_button_fan_expanded(
     registry: State<'_, ScopedTopmostRegistry>,
 ) -> Result<(), String> {
     let label = window.label();
-    if !label.starts_with("button-fan-") { return Err("Only a Button Fan can set fan stacking.".to_string()); }
+    // A grouped program window draws its Fans itself, so it raises as one window.
+    if !label.starts_with("button-fan-") && !label.starts_with("button-program-group-") {
+        return Err("Only a Button Fan can set fan stacking.".to_string());
+    }
     #[cfg(windows)]
     let _apply_guard = registry.apply_lock.lock().map_err(|_| "Scoped topmost apply lock failed.")?;
     let snapshot = {

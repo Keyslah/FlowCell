@@ -73,6 +73,7 @@ import {
   type InstallButtonSourceResult
 } from "../state/ButtonStateRepository";
 import { assignInstalledToolSetSkins } from "../state/installedToolSetSkins";
+import { normalizeGridToolSetPaintOrder } from "../state/toolsetLayoutOrder";
 import { captureToolsetPackage } from "./toolsetPackageExport";
 import { useButtonEditorStore, type ButtonEditorNavigation } from "../state/ButtonEditorStore";
 import {
@@ -94,7 +95,7 @@ import {
 } from "../state/buttonDocumentOperations";
 import { arrangeDefaultPanelButtons, defaultPanelButtonSize } from "../state/buttonPanelDefaults";
 import { applyPanelPopoutPreset, availablePanelPopoutPresets, type PanelPopoutPresetId } from "../state/buttonPanelPopoutPresets";
-import { CHIPPED_CONCRETE_BUTTON_SKIN_ID } from "../skins/chippedConcreteButtonSkin";
+import { MAIN_KEY_BUTTON_SKIN_ID } from "../skins/mainKeyButtonSkin";
 import { DEFAULT_BUTTON_SKIN, getDefaultButtonSize } from "../skins/defaultButtonSkin";
 import { setButtonPopoutFanMode } from "../state/buttonPopoutInteractionOperations";
 import {
@@ -418,7 +419,7 @@ function addPlacement(
     surfaceId,
     ...available,
     zIndex: desired?.zIndex ?? surface.placementIds.length,
-    skinOverrideId: surface.kind === "panel" || surface.kind === "main" ? CHIPPED_CONCRETE_BUTTON_SKIN_ID : null,
+    skinOverrideId: surface.kind === "panel" || surface.kind === "main" ? MAIN_KEY_BUTTON_SKIN_ID : null,
     textFitMode: document.buttons[buttonId]?.defaultTextFitMode ?? "shrink",
     textAlignment: "skin",
     minimumFontSize: document.settings.defaultMinimumFontSize,
@@ -541,6 +542,7 @@ function addInstalledToolSet(
   const ownerPlacement = addPlacement(document, result.ownerButtonId, ownerSurfaceId);
   const skinAssignments = [{ placement: ownerPlacement, skinKey: layout?.appearance?.owner }];
   const childButtonIds: string[] = [];
+  const childPlacements: ButtonPlacement[] = [];
   for (const child of result.children) {
     const childId = createStableButtonId("button-child");
     childButtonIds.push(childId);
@@ -557,8 +559,10 @@ function addInstalledToolSet(
     const exact = childRects[child.slot];
     const placement = addPlacement(document, childId, surface.id, exact);
     Object.assign(placement, cloneButtonDocument(layout?.placementPresentation?.[child.slot] ?? {}));
+    childPlacements.push(placement);
     skinAssignments.push({ placement, skinKey: layout?.appearance?.children?.[child.slot] });
   }
+  normalizeGridToolSetPaintOrder(childPlacements, layout?.mode);
   assignInstalledToolSetSkins(document, layout?.appearance, skinAssignments);
   const unitId = createStableButtonId("popout");
   document.popoutUnits[unitId] = {

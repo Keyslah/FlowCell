@@ -21,8 +21,13 @@ import {
 import { BUTTON_SKIN_SECTION_ORDER } from "../skins/buttonSkinFormat.js";
 import { validateButtonSkin } from "../skins/skinValidator.js";
 import { isButtonTextGlowCurve, isButtonTextGlowSetting } from "../skins/buttonTextGlow.js";
-import { DEFAULT_BUTTON_SKIN, LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE } from "../skins/defaultButtonSkin.js";
-import { isBundledMainPageConcreteSkin } from "../skins/chippedConcreteButtonSkin.js";
+import { isButtonSymbolBarSetting } from "../skins/buttonSymbolBar.js";
+import {
+  DEFAULT_BUTTON_SKIN,
+  LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE,
+  upgradeDefaultGrayLabelMotion
+} from "../skins/defaultButtonSkin.js";
+import { isBundledMainPageKeySkin } from "../skins/mainKeyButtonSkin.js";
 import {
   normalizeButtonGlowAmount,
   normalizeButtonHighlightAmount,
@@ -642,11 +647,15 @@ export function normalizeLoadedButtonStateDocument(value: unknown): unknown {
   const skins = isObject(value.skins) ? { ...value.skins } : value.skins;
   if (isObject(skins)) {
     for (const [id, candidate] of Object.entries(skins)) {
-      if (!isObject(candidate) || candidate.structure !== LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE ||
-          typeof candidate.base !== "string" || !candidate.base.includes(
-            "--flowcell-button-shade-surface-face-light:var(--flowcell-button-color-surface,#E6E6E6);"
-          )) continue;
-      skins[id] = { ...candidate, structure: DEFAULT_BUTTON_SKIN.structure, compileCache: null };
+      if (!isObject(candidate)) continue;
+      // Every gray skin's label dips with the face, like the Align axis buttons.
+      let skin = upgradeDefaultGrayLabelMotion(candidate) ?? candidate;
+      if (skin.structure === LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE && typeof skin.base === "string" &&
+          skin.base.includes("--flowcell-button-shade-surface-face-light:var(--flowcell-button-color-surface,#E6E6E6);")) {
+        skin = { ...skin, structure: DEFAULT_BUTTON_SKIN.structure, compileCache: null };
+      }
+      if (skin === candidate) continue;
+      skins[id] = skin;
       changed = true;
     }
   }
@@ -790,7 +799,7 @@ export function normalizeLoadedButtonStateDocument(value: unknown): unknown {
       if (!isObject(owner) || owner.surfaceId !== surfaceId) return;
       const button = typeof owner.buttonId === "string" ? buttons[owner.buttonId] : null;
       const skinId = owner.skinOverrideId ?? (isObject(button) ? button.defaultSkinId : null);
-      if (typeof skinId !== "string" || !isBundledMainPageConcreteSkin(skins[skinId])) return;
+      if (typeof skinId !== "string" || !isBundledMainPageKeySkin(skins[skinId])) return;
       // The old owner clone carried Main's exact default. Preserve its anchor,
       // size and authored behavior while borrowing the Pop-out's skin only.
       const contentSkinId = (Array.isArray(memberIds) ? memberIds : []).map((id) => {
@@ -799,7 +808,7 @@ export function normalizeLoadedButtonStateDocument(value: unknown): unknown {
         const memberButton = typeof member.buttonId === "string" ? buttons[member.buttonId] : null;
         const candidateId = member.skinOverrideId ?? (isObject(memberButton) ? memberButton.defaultSkinId : null);
         return typeof candidateId === "string" && isObject(skins[candidateId]) &&
-          !isBundledMainPageConcreteSkin(skins[candidateId]) ? candidateId : null;
+          !isBundledMainPageKeySkin(skins[candidateId]) ? candidateId : null;
       }).find((id): id is string => Boolean(id));
       if (!contentSkinId && !isObject(skins[DEFAULT_BUTTON_SKIN.id])) {
         skins[DEFAULT_BUTTON_SKIN.id] = structuredClone(DEFAULT_BUTTON_SKIN);
@@ -982,6 +991,9 @@ export function validateButtonStateDocument(value: unknown): ButtonStateValidati
     }
     if (!isButtonTextGlowCurve(placement.textGlowCurve)) {
       addIssue(issues, `${path}.textGlowCurve`, "Placement text glow curve is invalid.");
+    }
+    if (!isButtonSymbolBarSetting(placement.symbolBar)) {
+      addIssue(issues, `${path}.symbolBar`, "Placement symbol bar must be left, right, under, over or none.");
     }
     if (!isFiniteNumber(placement.minimumFontSize) || placement.minimumFontSize <= 0) {
       addIssue(issues, `${path}.minimumFontSize`, "Minimum font size must be finite and positive.");

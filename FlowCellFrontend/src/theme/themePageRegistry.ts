@@ -26,7 +26,9 @@ export interface ThemePageAssetDefinition {
 export interface ThemePageAssetValue {
   /**
    * Bundled modes select built-in textures; only "custom" carries a path.
-   * Rendered Main looks also use slab artwork and may draw Chipped Concrete keys in a matching material.
+   * Rendered Main looks also use slab artwork and paint the Main keys in a matching material.
+   * "concrete", "chipped-concrete", "concrete-moss" and "plastered-wall-03" are retired looks that old saves
+   * may still name; they draw as the page's default look.
    */
   mode: "default" | "none" | "custom" | "concrete" | "chipped-concrete" | "concrete-moss" | "plastered-wall-03" | "nordic-moss" | "icelandic-lava-sand" | "shrubland-australian-gravel";
   path: string | null;
@@ -417,7 +419,9 @@ export function effectiveThemePageAssetMode(
 ): ThemePageAssetValue["mode"] {
   const mode = value?.mode ?? "default";
   // Keep old saved themes readable without restoring removed artwork.
-  if (mode === "chipped-concrete" || mode === "plastered-wall-03") return definition.defaultMode ?? "default";
+  if (mode === "concrete" || mode === "chipped-concrete" || mode === "concrete-moss" || mode === "plastered-wall-03") {
+    return definition.defaultMode ?? "default";
+  }
   return mode === "default" && definition.defaultMode ? definition.defaultMode : mode;
 }
 
@@ -434,17 +438,6 @@ export interface MainThemePreset {
 }
 
 export const MAIN_THEME_PRESETS: readonly MainThemePreset[] = [
-  {
-    // The same base, rails and keys rendered in Key Studio's Concrete Moss (BlenderKit, Poly Haven), worn
-    // in long gradual stretches instead of chips; key text is lit from inside the cut.
-    id: "concrete-moss",
-    label: "Concrete Moss",
-    renderKind: "rendered",
-    backgroundColor: "#2E2A09",
-    backgroundImageMode: "concrete-moss",
-    railBackground: "transparent",
-    railBorder: "transparent"
-  },
   {
     // Quixel Megascans moss under white light: Nordic Moss se4rwei keys (lit white labels), Mossy Ground rails and
     // a very dark Mossy Forest Floor page, each matched to its Fab preview sphere.

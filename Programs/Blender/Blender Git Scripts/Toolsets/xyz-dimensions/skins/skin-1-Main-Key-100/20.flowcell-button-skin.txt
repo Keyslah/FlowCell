@@ -1,0 +1,27 @@
+=== structure ===
+<div data-core style="position:relative;display:block;box-sizing:border-box;width:116px;height:37.295px;font-family:'Segoe UI',sans-serif;font-weight:700;font-size:15px;line-height:1.2"><span data-anim="cc" style="position:absolute;left:-12.098px;top:-12.853px;width:158.196px;height:82.559px;pointer-events:none;background-image:url('data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==');background-repeat:no-repeat;background-size:1200% 100%;background-position:var(--cc-motion-frame,0%) 0"></span><span data-anim="cl" style="position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 7px;color:rgba(46,38,31,0.86);text-shadow:0 -1px 0 rgba(24,17,10,0.3);white-space:nowrap;pointer-events:none;transform:translateY(var(--cc-motion-label-y,0px))">{{label}}</span></div>
+=== keyframes ===
+
+=== base ===
+--flowcell-sizing-default: proportional;
+--flowcell-sizing-responsive: 0;
+--cc-travel-profile: 6 9 0,0 1.674818,0.098 6.69845,0.393 15.071718,0.883 26.794621,1.568 41.866339,2.445 50,2.917 60.287692,3.513 82.05868,4.769 91.02934,5.284 95.51467,5.541 100,5.798;
+--cc-motion-frame: 0%;
+--cc-motion-label-y: 0px;
+=== hover ===
+--cc-motion-frame: 54.54545454545454%;
+--cc-motion-label-y: 2.917px;
+=== play ===
+
+=== pressed ===
+--cc-motion-frame: 100%;
+--cc-motion-label-y: 5.798px;
+=== held ===
+--cc-motion-frame: 100%;
+--cc-motion-label-y: 5.798px;
+=== release ===
+--cc-motion-frame: 81.81818181818183%;
+--cc-motion-label-y: 5.284px;
+=== disabled ===
+
+=== error ===

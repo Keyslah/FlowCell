@@ -7,7 +7,7 @@ import vm from "node:vm";
 import ts from "typescript";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
-const familyPath = path.join(root, "button/skins/chippedConcreteFamily.ts");
+const familyPath = path.join(root, "button/skins/mainKeyFamily.ts");
 const familyText = readFileSync(familyPath, "utf8");
 const family = JSON.parse(familyText.slice(familyText.indexOf(" = ") + 3).trim().replace(/;$/, ""));
 const widest = Math.max(...Object.values(family).map((variant) => variant.width));
@@ -23,7 +23,7 @@ function transpile(file) {
 }
 
 function sourceModules(globals = {}, overrides = new Map()) {
-  const cache = new Map([[familyPath, { chippedConcreteFamilySources: family }]]);
+  const cache = new Map([[familyPath, { mainKeyFamilySources: family }]]);
   const load = (file) => {
     if (overrides.has(file)) return overrides.get(file);
     if (cache.has(file)) return cache.get(file);
@@ -97,9 +97,9 @@ function domFixture(measureAt15 = (label) => [...label].reduce((width, char) => 
 }
 
 const coreWidth = (skin) => Number(skin.structure.match(/width:([\d.]+)px/)[1]);
-const sizingPath = path.join(root, "button/skins/chippedConcreteButtonSkin.ts");
+const sizingPath = path.join(root, "button/skins/mainKeyButtonSkin.ts");
 
-test("new Main imports retain the panel height and measured Concrete width through first render", () => {
+test("new Main imports retain the panel height and measured Main key width through first render", () => {
   const load = sourceModules(domFixture());
   const sizing = load(sizingPath);
   const { defaultPanelButtonSize } = load(path.join(root, "button/state/buttonPanelDefaults.ts"));
@@ -111,7 +111,7 @@ test("new Main imports retain the panel height and measured Concrete width throu
     surfaces: { panel: { id: "panel", kind: "panel", width: 1000, height: 500, placementIds: ["later", "first"] } },
     placements: { later: { x: 200, y: 100, width: 100, height: 48 }, first: { x: 0, y: 0, width: 100, height: 37.294964 } },
     settings: { gridSize: 8, defaultSurfacePadding: 8, buttonSpacingMm: 0, defaultMinimumFontSize: 8 } };
-  const sandbox = { ...geometry, defaultPanelButtonSize, CHIPPED_CONCRETE_BUTTON_SKIN_ID: sizing.CHIPPED_CONCRETE_BUTTON_SKIN_ID,
+  const sandbox = { ...geometry, defaultPanelButtonSize, MAIN_KEY_BUTTON_SKIN_ID: sizing.MAIN_KEY_BUTTON_SKIN_ID,
     createStableButtonId: () => "new-placement", naturalCoreMeasurementsRef: { current: new Map() },
     freshPlacementsRef: { current: new Set(["new-placement"]) },
     store: { current: () => document, transact: () => assert.fail("already committed Main dimensions must not change on measurement") } };
@@ -130,8 +130,8 @@ test("new Main imports retain the panel height and measured Concrete width throu
   const empty = defaultPanelButtonSize(document, document.buttons.new);
   assert.equal(empty.height, 37.295, "an empty panel uses the skin's authored height");
   for (const label of ["iiiiii", "WWWWWW", "A longer label"]) {
-    const natural = sizing.getChippedConcreteButtonSize(label);
-    const row = sizing.getChippedConcreteButtonSize(label, undefined, undefined, placement.height);
+    const natural = sizing.getMainKeyButtonSize(label);
+    const row = sizing.getMainKeyButtonSize(label, undefined, undefined, placement.height);
     assert.equal(row.height, placement.height);
     assert.ok(Math.abs(row.width / natural.width - row.height / natural.height) < 1e-12,
       "changing the label preserves a uniform font scale and authored side padding");
@@ -142,11 +142,11 @@ test("bundled defaults measure equal-character wide/narrow labels and preserve l
   const dom = domFixture();
   const load = sourceModules(dom);
   const sizing = load(sizingPath);
-  assert.equal(sizing.getChippedConcreteButtonSize("WWWWWW").width, 104);
-  assert.equal(sizing.getChippedConcreteButtonSize("iiiiii").width, 48);
+  assert.equal(sizing.getMainKeyButtonSize("WWWWWW").width, 104);
+  assert.equal(sizing.getMainKeyButtonSize("iiiiii").width, 48);
   for (const label of ["WWWWWW", "iiiiii"]) {
-    const skin = sizing.getChippedConcreteButtonSkin(label);
-    const size = sizing.getChippedConcreteButtonSize(label);
+    const skin = sizing.getMainKeyButtonSkin(label);
+    const size = sizing.getMainKeyButtonSize(label);
     assert.equal(coreWidth(skin), size.width);
     const count = Number(skin.id.split("-").at(-1));
     const { parseButtonSkinPaste } = load(path.join(root, "button/skins/skinPasteParser.ts"));
@@ -164,26 +164,26 @@ test("bundled defaults measure equal-character wide/narrow labels and preserve l
 test("bundled width selection includes 14 CSS px of authored padding and exact boundaries", () => {
   const dom = domFixture((label) => label === "boundary" ? 50 : 50.01);
   const sizing = sourceModules(dom)(sizingPath);
-  assert.equal(sizing.getChippedConcreteButtonSize("boundary").width, 64);
-  assert.equal(sizing.getChippedConcreteButtonSize("over boundary").width, 68);
+  assert.equal(sizing.getMainKeyButtonSize("boundary").width, 64);
+  assert.equal(sizing.getMainKeyButtonSize("over boundary").width, 68);
   assert.equal(dom.probes.size, 0);
 });
 
 test("bundled label measurement honors explicit font size and caps at the widest authored source", () => {
   const dom = domFixture();
   const sizing = sourceModules(dom)(sizingPath);
-  assert.equal(sizing.getChippedConcreteButtonSize("WW").width, 48);
-  assert.equal(sizing.getChippedConcreteButtonSize("WW", undefined, 30).width, 76);
-  assert.equal(sizing.getChippedConcreteButtonSize("W".repeat(100)).width, widest);
+  assert.equal(sizing.getMainKeyButtonSize("WW").width, 48);
+  assert.equal(sizing.getMainKeyButtonSize("WW", undefined, 30).width, 76);
+  assert.equal(sizing.getMainKeyButtonSize("W".repeat(100)).width, widest);
   assert.deepEqual(dom.measured.map(({ fontSize }) => fontSize), [15, 30, 15]);
 });
 
 test("non-DOM defaults avoid character-count guesses while header preferences retain authored widths", () => {
   const sizing = sourceModules()(sizingPath);
-  assert.equal(sizing.getChippedConcreteButtonSize("i").width, widest);
-  assert.equal(coreWidth(sizing.getChippedConcreteButtonSkin("i")), widest);
-  assert.equal(sizing.getChippedConcreteButtonSize("Load Layout", 100).width, 100);
-  assert.equal(coreWidth(sizing.getChippedConcreteButtonSkin("Load Layout", 100)), 100);
+  assert.equal(sizing.getMainKeyButtonSize("i").width, widest);
+  assert.equal(coreWidth(sizing.getMainKeyButtonSkin("i")), widest);
+  assert.equal(sizing.getMainKeyButtonSize("Load Layout", 100).width, 100);
+  assert.equal(coreWidth(sizing.getMainKeyButtonSkin("Load Layout", 100)), 100);
 });
 
 test("canonical default-family routing uses measured widths while custom family baselines remain intact", () => {
@@ -199,7 +199,7 @@ test("canonical default-family routing uses measured widths while custom family 
   const load = sourceModules(dom, overrides);
   const sizing = load(sizingPath);
   const { useButtonSkinFamily } = load(path.join(root, "button/skins/useButtonSkinFamily.ts"));
-  const bundled = sizing.CHIPPED_CONCRETE_BUTTON_SKIN;
+  const bundled = sizing.MAIN_KEY_BUTTON_SKIN;
   assert.equal(coreWidth(useButtonSkinFamily(bundled, "new", "WWWWWW")), 104);
   assert.equal(coreWidth(useButtonSkinFamily(bundled, "header", "WWWWWW", 100)), 100);
   const custom = { ...bundled, id: "custom-family", metadata: {
@@ -212,7 +212,7 @@ test("canonical default-family routing uses measured widths while custom family 
     const editedDefault = { ...bundled, [section]: `${bundled[section]}\ncustom edit`, metadata: {
       ...bundled.metadata, buttonSkinFamilyBaseline: { saved: 6 }
     } };
-    assert.equal(sizing.isBundledChippedConcreteDefaultSkin(editedDefault), false);
+    assert.equal(sizing.isBundledMainKeyDefaultSkin(editedDefault), false);
     assert.equal(useButtonSkinFamily(editedDefault, "saved", "WWWWWW"), editedDefault,
       `an edited ${section} section keeps its original assignment even with the bundled ID`);
   }
@@ -220,12 +220,12 @@ test("canonical default-family routing uses measured widths while custom family 
     buttonSkinFamilyBaseline: { saved: 6 },
     buttonSkinEmbeddedVariants: { ...bundled.metadata.buttonSkinEmbeddedVariants, 6: `${family[6].source}\n` }
   } };
-  assert.equal(sizing.isBundledChippedConcreteDefaultSkin(editedFamily), false);
+  assert.equal(sizing.isBundledMainKeyDefaultSkin(editedFamily), false);
   assert.equal(useButtonSkinFamily(editedFamily, "saved", "WWWWWW"), editedFamily);
   assert.equal(dom.measured.length, 1, "custom character-count families are not remeasured");
 });
 
-test("unchanged legacy Chipped Concrete defaults use text and padding instead of character count", () => {
+test("unchanged family-named Main key defaults use text and padding instead of character count", () => {
   const dom = domFixture();
   const overrides = new Map([
     ["react", { useMemo: (callback) => callback(), useState: () => [null, () => {}], useEffect: () => {} }]
@@ -237,49 +237,49 @@ test("unchanged legacy Chipped Concrete defaults use text and padding instead of
   const { useButtonSkinFamily } = load(path.join(root, "button/skins/useButtonSkinFamily.ts"));
   const { BUTTON_SKIN_SECTION_ORDER } = load(path.join(root, "button/skins/buttonSkinFormat.ts"));
   const legacy = {
-    ...sizing.getChippedConcreteButtonSkin("", 156),
-    id: sizing.CHIPPED_CONCRETE_BUTTON_SKIN_ID,
-    name: "Chipped Concrete",
-    metadata: { buttonSkinFamily: "Chipped Concrete" }
+    ...sizing.getMainKeyButtonSkin("", 156),
+    id: sizing.MAIN_KEY_BUTTON_SKIN_ID,
+    name: "Main key",
+    metadata: { buttonSkinFamily: "Main key" }
   };
   legacy.base = legacy.base.replace(/--flowcell-sizing-(?:default|responsive):[^;]+;\s*/g, "");
-  assert.equal(sizing.isBundledChippedConcreteDefaultSkin(legacy), true);
-  assert.equal(sizing.isBundledMainPageConcreteSkin(legacy), false, "legacy width compatibility must not trigger Main-theme cleanup of existing popout assignments");
+  assert.equal(sizing.isBundledMainKeyDefaultSkin(legacy), true);
+  assert.equal(sizing.isBundledMainPageKeySkin(legacy), false, "legacy width compatibility must not trigger Main-theme cleanup of existing popout assignments");
   assert.equal(coreWidth(useButtonSkinFamily(legacy, "new", "WWWWWW")), 104);
   assert.equal(coreWidth(useButtonSkinFamily(legacy, "new", "iiiiii")), 48);
   assert.equal(coreWidth(useButtonSkinFamily(legacy, "new", "Screenshots")), 104,
     "fixture text width 88 px plus 14 px padding selects the 104 px authored variant, not the 80 px character-count variant");
   assert.equal(coreWidth(legacy), 156, "the saved source is not rewritten");
   for (const section of BUTTON_SKIN_SECTION_ORDER) {
-    assert.equal(sizing.isBundledChippedConcreteDefaultSkin({ ...legacy, [section]: `${legacy[section]}\ncustom edit` }), false);
+    assert.equal(sizing.isBundledMainKeyDefaultSkin({ ...legacy, [section]: `${legacy[section]}\ncustom edit` }), false);
   }
-  assert.equal(sizing.isBundledChippedConcreteDefaultSkin({ ...legacy, id: "custom-concrete" }), false);
-  assert.equal(sizing.isBundledChippedConcreteDefaultSkin({ ...legacy, metadata: { buttonSkinFamily: "Another Skin" } }), false);
+  assert.equal(sizing.isBundledMainKeyDefaultSkin({ ...legacy, id: "custom-main-key" }), false);
+  assert.equal(sizing.isBundledMainKeyDefaultSkin({ ...legacy, metadata: { buttonSkinFamily: "Another Skin" } }), false);
 });
 
-test("skin-owned sizing presets support existing Concrete, Gray, and arbitrary future skins", () => {
+test("skin-owned sizing presets support existing Main key, Gray, and arbitrary future skins", () => {
   const load = sourceModules();
-  const concrete = load(sizingPath);
+  const mainKey = load(sizingPath);
   const gray = load(path.join(root, "button/skins/defaultButtonSkin.ts"));
   const policy = load(path.join(root, "button/skins/buttonSkinSizing.ts"));
   const shape = value => JSON.parse(JSON.stringify(value));
-  assert.deepEqual(shape(policy.readButtonSkinSizing(concrete.CHIPPED_CONCRETE_BUTTON_SKIN)), { defaultMode: "proportional", supportsResponsive: false });
+  assert.deepEqual(shape(policy.readButtonSkinSizing(mainKey.MAIN_KEY_BUTTON_SKIN)), { defaultMode: "proportional", supportsResponsive: false });
   assert.deepEqual(shape(policy.readButtonSkinSizing(gray.DEFAULT_BUTTON_SKIN)), { defaultMode: "proportional", supportsResponsive: true });
-  assert.equal(policy.resolveButtonSkinSizingMode(concrete.CHIPPED_CONCRETE_BUTTON_SKIN, "responsive"), "proportional");
+  assert.equal(policy.resolveButtonSkinSizingMode(mainKey.MAIN_KEY_BUTTON_SKIN, "responsive"), "proportional");
   assert.equal(policy.resolveButtonSkinSizingMode(gray.DEFAULT_BUTTON_SKIN, "responsive"), "responsive");
   assert.deepEqual(shape(policy.readButtonSkinSizing({ base: "--flowcell-sizing-default:stretch;--flowcell-sizing-responsive:0;" })), { defaultMode: "stretch", supportsResponsive: false });
   assert.deepEqual(shape(policy.readButtonSkinSizing({ base: "" })), { defaultMode: "responsive", supportsResponsive: true });
   assert.equal(policy.readButtonSkinSizing({ base: "--flowcell-sizing-default:invalid;/* --flowcell-sizing-responsive:0; */" }).supportsResponsive, true);
 
-  const oldConcrete = { ...concrete.getChippedConcreteButtonSkin("", 112), base: "" };
-  oldConcrete.base = concrete.getChippedConcreteButtonSkin("", 112).base.replace(/--flowcell-sizing-(?:default|responsive):[^;]+;\s*/g, "");
-  const artwork = oldConcrete.structure;
-  assert.equal(concrete.applyChippedConcreteSizingPreset(oldConcrete), true);
-  assert.equal(oldConcrete.structure, artwork);
-  assert.equal(concrete.applyChippedConcreteSizingPreset(oldConcrete), false, "migration is idempotent");
-  assert.equal(policy.readButtonSkinSizing(oldConcrete).supportsResponsive, false);
-  const edited = { ...oldConcrete, structure: artwork + "custom edit", base: oldConcrete.base.replace(/--flowcell-sizing-(?:default|responsive):[^;]+;\s*/g, "") };
-  assert.equal(concrete.applyChippedConcreteSizingPreset(edited), false);
+  const oldMainKey = { ...mainKey.getMainKeyButtonSkin("", 112), base: "" };
+  oldMainKey.base = mainKey.getMainKeyButtonSkin("", 112).base.replace(/--flowcell-sizing-(?:default|responsive):[^;]+;\s*/g, "");
+  const artwork = oldMainKey.structure;
+  assert.equal(mainKey.applyMainKeySizingPreset(oldMainKey), true);
+  assert.equal(oldMainKey.structure, artwork);
+  assert.equal(mainKey.applyMainKeySizingPreset(oldMainKey), false, "migration is idempotent");
+  assert.equal(policy.readButtonSkinSizing(oldMainKey).supportsResponsive, false);
+  const edited = { ...oldMainKey, structure: artwork + "custom edit", base: oldMainKey.base.replace(/--flowcell-sizing-(?:default|responsive):[^;]+;\s*/g, "") };
+  assert.equal(mainKey.applyMainKeySizingPreset(edited), false);
   const oldGray = { ...gray.DEFAULT_BUTTON_SKIN, base: gray.DEFAULT_BUTTON_SKIN.base.replace(/--flowcell-sizing-default:[^;]+;\s*/g, "") };
   assert.equal(gray.applyDefaultGraySizingPreset(oldGray), true);
   assert.deepEqual(shape(policy.readButtonSkinSizing(oldGray)), { defaultMode: "proportional", supportsResponsive: true });
@@ -297,12 +297,12 @@ test("Main header routing retains responsive policy without changing custom or o
   for (const header of [true, false]) {
     for (const bundled of [true, false]) {
       const placement = { id: "saved", width: 100, height: 37.294964, matchHitboxToSkin: false, textSizeOverride: 17 };
-      const assignedSkin = bundled ? sizing.CHIPPED_CONCRETE_BUTTON_SKIN : { id: "custom-family" };
+      const assignedSkin = bundled ? sizing.MAIN_KEY_BUTTON_SKIN : { id: "custom-family" };
       const canonicalButton = { label: "Load Layout", metadata: { mainPageControl: true, mainPageSection: header ? "Header Buttons" : "Program Rail" } };
       const calls = [];
       const context = {
         placement, assignedSkin, canonicalButton,
-        isBundledChippedConcreteDefaultSkin: sizing.isBundledChippedConcreteDefaultSkin,
+        isBundledMainKeyDefaultSkin: sizing.isBundledMainKeyDefaultSkin,
         resolveButtonPlacementPresentation: (button) => button,
         useMemo: (callback) => callback(),
         useButtonSkinFamily: (...args) => { calls.push(args); return { id: "resolved-variant" }; }
@@ -321,7 +321,7 @@ test("unavailable or failed DOM text measurements use the safe fallback and rele
   for (const measure of [() => 0, () => { throw new Error("measurement unavailable"); }]) {
     const dom = domFixture(measure);
     const sizing = sourceModules(dom)(sizingPath);
-    assert.equal(sizing.getChippedConcreteButtonSize("visible label").width, widest);
+    assert.equal(sizing.getMainKeyButtonSize("visible label").width, widest);
     assert.equal(dom.probes.size, 0);
   }
 });

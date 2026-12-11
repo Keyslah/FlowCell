@@ -618,7 +618,7 @@ test("a saved toolset template assigned to another owner opens all of the target
   const source = readSource("src", "pages", "main", "MainPage.tsx");
   const parsed = ts.createSourceFile("MainPage.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const helpers = parsed.statements.filter((node) => ts.isFunctionDeclaration(node) &&
-    ["loadMainPopSettingsFile", "sourceIdentityMatchesFolderScope"].includes(node.name?.text))
+    ["loadMainPopSettingsFile", "mainPopDraftSessionId", "sourceIdentityMatchesFolderScope"].includes(node.name?.text))
     .map((node) => node.getText(parsed)).join("\n");
   const activationStart = source.indexOf("const activateToolSetOwner = useCallback");
   const activation = source.slice(activationStart, source.indexOf("\n  useEffect(", activationStart));
@@ -638,6 +638,7 @@ test("a saved toolset template assigned to another owner opens all of the target
     buildButtonPopoutWindowLabel: ({ popoutUnitId, ownerButtonId }) => `pop:${ownerButtonId ?? popoutUnitId}`,
     registerButtonDraftResponder: async () => () => {}, subscribeButtonDrafts: async () => () => {},
     WebviewWindow: { getByLabel: async () => null },
+    findProgramGroupWindowLabelFor: async () => null, hideShownProgramGroupEntry: async () => false,
     openButtonPopoutWindow: async (args) => opened.push(args),
     publishButtonDraftToWindow: async (_session, _label, draft) => published.push(draft),
     toggleButtonPopoutWindow: async () => assert.fail("the assigned saved file must be used") };
@@ -660,7 +661,7 @@ test("a saved toolset template assigned to another owner opens all of the target
 
 test("Main Pop opens only highlighted Project even when another multi-Button Pop already exists", async () => {
   const fixture = mainPopFixture();
-  fixture.document.placements["main-Project"].skinOverrideId = "skin-chipped-concrete-family-default";
+  fixture.document.placements["main-Project"].skinOverrideId = "skin-main-key-family-default";
   const previous = ensureRegularPopout(fixture.document, fixture.ids.map((id) => fixture.document.buttons[id]));
   const original = structuredClone(fixture.document);
   const harness = mainPopHarness(fixture, ["Project"]);
@@ -683,7 +684,7 @@ test("Main Pop opens only highlighted Project even when another multi-Button Pop
   assert.deepEqual(harness.document.placements["main-Project"], source);
   Object.assign(placement, {
     x: 28, y: 20, width: 116, height: 40, textOffsetX: 9,
-    skinOverrideId: "skin-chipped-concrete-family-default"
+    skinOverrideId: "skin-main-key-family-default"
   });
   const popupBeforeReopen = structuredClone({
     placement, unit, surface: harness.document.surfaces[unit.surfaceId]
@@ -879,6 +880,44 @@ test("layout restore skips deleted Fan setup IDs without changing saved Pop entr
   assert.deepEqual(snapshot, before);
 });
 
+test("layout restore leaves out a Pop-out whose Button settings file was deleted and opens the rest", async () => {
+  const source = readSource("src", "pages", "main", "MainPage.tsx");
+  const start = source.indexOf("const restoreLayoutSnapshotState =");
+  const end = source.indexOf("const handleSaveLayout =", start);
+  const compiled = ts.transpileModule(source.slice(start, end) + "\nglobalThis.restore = restoreLayoutSnapshotState;", {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const deletedPath = "C:/saved/Blender Files Green Basic.flowcell-button-settings.json";
+  const events = [], warnings = [];
+  const sandbox = {
+    console: { warn: (...args) => warnings.push(args) },
+    isValidFlowCellBounds: () => true,
+    loadButtonStateDocument: async () => ({ fanSetups: {} }),
+    resolvePanelOwnerMainPlacement: () => ({ buttonId: "files-owner" }),
+    resolveButtonSettingsFilePath: async (value) => value,
+    panelPopoutPresetFromPath: () => null,
+    buttonSettingsFileExists: async (path) => path !== deletedPath,
+    loadButtonSettingsFile: async () => assert.fail("a deleted settings file is never read"),
+    closeManagedLayoutWindows: async () => events.push("close"),
+    openMainPopChoice: async () => assert.fail("a Pop-out whose settings file is gone never opens"),
+    openButtonPopoutWindow: async (args) => events.push(["pop", args.popoutUnitId])
+  };
+  vm.runInNewContext(compiled, sandbox);
+  const bounds = { Left: 10, Top: 20, Width: 300, Height: 100 };
+  const snapshot = { Windows: [
+    { Kind: "button-popout", ProgramName: "Blender", PanelName: "Files", PanelOwnerButtonId: "files-owner",
+      ButtonPopoutSettingsPath: deletedPath, ButtonPopoutChoiceId: "green-choice", ButtonPopoutUnitId: "green-unit", Bounds: bounds },
+    { Kind: "button-popout", ProgramName: "Blender", PanelName: "Files", ButtonPopoutUnitId: "custom-pop", Bounds: bounds }
+  ] };
+  const before = structuredClone(snapshot);
+  await sandbox.restore(snapshot, false);
+  assert.deepEqual(events, ["close", ["pop", "custom-pop"]]);
+  assert.equal(warnings.length, 1);
+  assert.match(String(warnings[0][0]), /Button settings file no longer exists/);
+  assert.equal(warnings[0][1], deletedPath);
+  assert.deepEqual(snapshot, before, "the saved layout file is never changed");
+});
+
 test("settings-backed layout restore retains regular script owners and rejects missing owners before closing windows", async () => {
   const fixture = mainPopFixture(), document = fixture.document;
   const fan = ensureFanSetup({ document, programName: "Windows", panelName: "Files",
@@ -914,7 +953,8 @@ test("settings-backed layout restore retains regular script owners and rejects m
     globalThis.restore = restoreLayoutSnapshotState;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const events = [];
   const sandbox = { isValidFlowCellBounds: () => true, loadButtonStateDocument: async () => document,
-    resolvePanelOwnerMainPlacement, panelPopoutPresetFromPath: () => null, loadButtonSettingsFile: async () => file,
+    resolvePanelOwnerMainPlacement, panelPopoutPresetFromPath: () => null, buttonSettingsFileExists: async () => true,
+    loadButtonSettingsFile: async () => file,
     resolveButtonSettingsFilePath: async (value) => value, buildTransientButtonPopoutSettingsDocument,
     applyButtonSettingsFile, buildButtonSettingsFile,
     areFolderNamesEqual: (a, b) => a?.trim().toLowerCase() === b?.trim().toLowerCase(),
@@ -933,6 +973,95 @@ test("settings-backed layout restore retains regular script owners and rejects m
   events.length = 0;
   await assert.rejects(() => sandbox.restore(snapshot, false), /owner is no longer installed/);
   assert.deepEqual(events, [], "missing owner fails preflight before existing windows are closed");
+});
+
+test("a grouped settings-backed Pop-out restores inside its program window and still starts Main's draft session", async () => {
+  const fixture = mainPopFixture(), document = fixture.document;
+  const fan = ensureFanSetup({ document, programName: "Windows", panelName: "Files",
+    buttons: fixture.ids.map((id) => document.buttons[id]) });
+  document.surfaces["owner-main"] = { ...structuredClone(fixture.panel), id: "owner-main", kind: "main",
+    placementIds: ["owner-main-placement"] };
+  document.placements["owner-main-placement"] = { ...structuredClone(document.placements["main-Project"]),
+    id: "owner-main-placement", buttonId: fan.panelOwnerButtonId, surfaceId: "owner-main" };
+  const unit = ensureRegularPopout(document, [document.buttons["Other 1"], document.buttons["Other 2"]]);
+  const file = buildButtonSettingsFile(document, unit.surfaceId, { programName: "Windows", panelName: "Files" });
+  const choiceId = "grouped-files";
+  const transient = buildTransientButtonPopoutSettingsDocument(document, file,
+    { programName: "Windows", panelName: "Files" }, choiceId);
+  const bounds = { Left: 10, Top: 20, Width: 350, Height: 120 };
+  const snapshot = { Windows: [{ Kind: "button-popout", WindowMode: "program-monitor", ProgramName: "Windows", PanelName: "Files",
+    PanelOwnerButtonId: fan.panelOwnerButtonId, ButtonPopoutSettingsPath: "C:/saved/Files.json", ButtonPopoutChoiceId: choiceId,
+    ButtonPopoutUnitId: transient.popoutUnitId, ButtonDisplayMode: "expanded", Bounds: bounds }] };
+  const source = readSource("src", "pages", "main", "MainPage.tsx");
+  const parsed = ts.createSourceFile("MainPage.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const helpers = parsed.statements.filter((node) => ts.isFunctionDeclaration(node) &&
+    ["loadMainPopSettingsFile", "mainPopDraftSessionId", "sourceIdentityMatchesFolderScope"].includes(node.name?.text))
+    .map((node) => node.getText(parsed)).join("\n");
+  const start = source.indexOf("const restoreLayoutSnapshotState =");
+  const compiled = ts.transpileModule(`${helpers}\n${source.slice(start, source.indexOf("const handleSaveLayout =", start))}
+    globalThis.restore = restoreLayoutSnapshotState;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const events = [];
+  const sandbox = { isValidFlowCellBounds: () => true, loadButtonStateDocument: async () => document,
+    resolvePanelOwnerMainPlacement, panelPopoutPresetFromPath: () => null, buttonSettingsFileExists: async () => true,
+    loadButtonSettingsFile: async () => file,
+    resolveButtonSettingsFilePath: async (value) => value, buildTransientButtonPopoutSettingsDocument,
+    applyButtonSettingsFile, buildButtonSettingsFile,
+    areFolderNamesEqual: (a, b) => a?.trim().toLowerCase() === b?.trim().toLowerCase(),
+    resolveLayoutMonitorKey: async () => "0:0:1920:1040",
+    programGroupEntryWindowLabel: (entry) => `pop:${entry.popoutUnitId}`,
+    WebviewWindow: { getByLabel: async () => null }, closeManagedButtonWindow: async () => {},
+    closeManagedLayoutWindows: async () => events.push("close"),
+    openButtonProgramGroupWindow: async ({ context }) => events.push({ group: context }),
+    openMainPopChoice: async (choice, _document, panelOwner, options) => events.push({ choice, panelOwner, options }) };
+  vm.runInNewContext(compiled, sandbox);
+  await sandbox.restore(snapshot, false);
+  assert.equal(events.length, 3);
+  assert.equal(events[0], "close");
+  const [entry] = events[1].group.entries;
+  assert.equal(events[1].group.entries.length, 1);
+  assert.equal(entry.popoutUnitId, transient.popoutUnitId);
+  assert.equal(entry.ownerButtonId, transient.document.popoutUnits[transient.popoutUnitId].ownerButtonId ?? undefined);
+  assert.deepEqual(entry.bounds, bounds);
+  assert.deepEqual(JSON.parse(JSON.stringify(entry.settingsBacked)), {
+    draftSessionId: `main-open-pop:${fan.panelOwnerButtonId}:${choiceId}`,
+    panelOwnerButtonId: fan.panelOwnerButtonId, settingsPath: "C:/saved/Files.json", choiceId
+  });
+  assert.equal(events[2].panelOwner, fan.panelOwnerButtonId, "Main still opens the Pop after its group window exists");
+  assert.equal(events[2].choice.choiceId, choiceId);
+  assert.equal(events[2].options.freshSession, true, "a restored Pop never reuses a session its closed window could end");
+  assert.deepEqual(events[2].options.bounds, bounds);
+});
+
+test("grouped settings-backed Pop-out capture keeps its settings identity", async () => {
+  const source = readSource("src", "pages", "main", "MainPage.tsx");
+  const start = source.indexOf("const captureLayoutSnapshotState =");
+  const end = source.indexOf("const restoreLayoutSnapshotState =", start);
+  const compiled = ts.transpileModule(source.slice(start, end) + "\nglobalThis.capture = captureLayoutSnapshotState;", {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  const bounds = { Left: 10, Top: 20, Width: 100, Height: 50 };
+  const settingsBacked = { draftSessionId: "main-open-pop:owner-files:files", panelOwnerButtonId: "owner-files",
+    settingsPath: "C:/saved/Files.json", choiceId: "files" };
+  const sandbox = {
+    getCurrentWindow: () => ({ label: "main" }),
+    WebviewWindow: { getAll: async () => [{ label: "main" }, { label: "button-program-group-live" }] },
+    readRegisteredLayoutWindow: () => null,
+    readProgramGroupWindows: () => [{ windowLabel: "button-program-group-live", entries: [
+      { kind: "button-popout", programName: "Blender", panelName: "Files", popoutUnitId: "pop-unit-files", ownerButtonId: "owner-pop",
+        displayMode: "expanded", bounds, settingsBacked },
+      { kind: "button-popout", programName: "Blender", panelName: "Files", popoutUnitId: "pop-unit-hidden", bounds, hidden: true,
+        settingsBacked: { ...settingsBacked, choiceId: "hidden" } }
+    ] }],
+    LAYOUT_SNAPSHOT_VERSION: 11
+  };
+  vm.runInNewContext(compiled, sandbox);
+  const snapshot = JSON.parse(JSON.stringify(await sandbox.capture("program-monitor")));
+  assert.equal(snapshot.Windows.length, 1, "a Pop closed by its toggle is not saved");
+  assert.deepEqual(snapshot.Windows[0], {
+    Kind: "button-popout", WindowMode: "program-monitor", ProgramName: "Blender", PanelName: "Files",
+    ButtonPopoutUnitId: "pop-unit-files", ButtonOwnerId: "owner-pop", ButtonDisplayMode: "expanded",
+    PanelOwnerButtonId: "owner-files", ButtonPopoutSettingsPath: "C:/saved/Files.json", ButtonPopoutChoiceId: "files", Bounds: bounds
+  });
 });
 
 for (const unavailable of [false, true]) {
@@ -1310,6 +1439,133 @@ test("layout capture omits live Fan display mode but keeps Pop-out mode and sema
     assert.equal(snapshot.Windows.find(entry => entry.Kind === "button-popout").ButtonDisplayMode, "collapsed");
     assert.equal(registry.fan.buttonDisplayMode, mode, "live palette state must remain available");
   }
+});
+
+test("grouped Fan and Pop capture keep their owner without adding settings-only fields", async () => {
+  const source = readSource("src", "pages", "main", "MainPage.tsx");
+  const start = source.indexOf("const captureLayoutSnapshotState =");
+  const end = source.indexOf("const restoreLayoutSnapshotState =", start);
+  const compiled = ts.transpileModule(source.slice(start, end) + "\nglobalThis.capture = captureLayoutSnapshotState;", {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  const bounds = { Left: 10, Top: 20, Width: 100, Height: 50 };
+  const sandbox = {
+    getCurrentWindow: () => ({ label: "main" }),
+    WebviewWindow: { getAll: async () => [{ label: "main" }, { label: "button-program-group-live" }] },
+    readRegisteredLayoutWindow: () => null,
+    readProgramGroupWindows: () => [{ windowLabel: "button-program-group-live", entries: [
+      { kind: "button-fan", programName: "Blender", panelName: "Tools", fanSetupId: "fan-1", panelOwnerButtonId: "owner-1", bounds },
+      { kind: "button-popout", programName: "Blender", panelName: "Tools", popoutUnitId: "pop-1", ownerButtonId: "owner-2", displayMode: "expanded", bounds }
+    ] }],
+    LAYOUT_SNAPSHOT_VERSION: 11
+  };
+  vm.runInNewContext(compiled, sandbox);
+  const snapshot = JSON.parse(JSON.stringify(await sandbox.capture("program-monitor")));
+  assert.equal(snapshot.Windows.length, 2);
+  assert.equal(snapshot.Windows[0].ButtonOwnerId, "owner-1");
+  assert.equal(snapshot.Windows[1].ButtonOwnerId, "owner-2");
+  for (const entry of snapshot.Windows) {
+    assert.equal(Object.hasOwn(entry, "PanelOwnerButtonId"), false);
+    assert.equal(entry.WindowMode, "program-monitor");
+  }
+});
+
+test("layout capture ignores closed groups while retaining both live positions for selection", async () => {
+  const source = readSource("src", "pages", "main", "MainPage.tsx");
+  const start = source.indexOf("const captureLayoutSnapshotState =");
+  const end = source.indexOf("const restoreLayoutSnapshotState =", start);
+  const compiled = ts.transpileModule(source.slice(start, end) + "\nglobalThis.capture = captureLayoutSnapshotState;", {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  const bounds = { Left: 10, Top: 20, Width: 100, Height: 50 };
+  const entries = [
+    { kind: "button-fan", programName: "Blender", panelName: "Tools", fanSetupId: "fan-1", panelOwnerButtonId: "owner-1", bounds },
+    { kind: "button-popout", programName: "Blender", panelName: "Tools", popoutUnitId: "pop-1", ownerButtonId: "owner-2", displayMode: "expanded", bounds },
+    { kind: "button-popout", programName: "Blender", panelName: "Tools", popoutUnitId: "pop-distinct", displayMode: "expanded", bounds }
+  ];
+  const registry = {
+    fan: { kind: "button-fan", programName: "Blender", panelName: "Tools", buttonFanSetupId: "fan-1", buttonOwnerId: "owner-1", snapshotBounds: bounds },
+    pop: { kind: "button-popout", programName: "Blender", panelName: "Tools", buttonPopoutUnitId: "pop-1", buttonOwnerId: "owner-2", buttonDisplayMode: "expanded", snapshotBounds: bounds }
+  };
+  const sandbox = {
+    getCurrentWindow: () => ({ label: "main" }),
+    WebviewWindow: { getAll: async () => ["main", "button-program-group-live", "fan", "pop"].map(label => ({ label })) },
+    readRegisteredLayoutWindow: label => registry[label],
+    readProgramGroupWindows: () => [
+      { windowLabel: "button-program-group-live", entries },
+      { windowLabel: "button-program-group-closed", entries: [
+        { kind: "button-fan", programName: "Blender", panelName: "Old", fanSetupId: "old-fan", panelOwnerButtonId: "old-owner", bounds }
+      ] }
+    ],
+    captureWindowBounds: () => { throw new Error("Unexpected native bounds capture"); },
+    isValidFlowCellBounds: value => Boolean(value?.Width > 0 && value?.Height > 0),
+    LAYOUT_SNAPSHOT_VERSION: 11
+  };
+  vm.runInNewContext(compiled, sandbox);
+  const snapshot = JSON.parse(JSON.stringify(await sandbox.capture("program-monitor")));
+  assert.equal(snapshot.Windows.length, 5);
+  assert.equal(snapshot.Windows.filter(entry => entry.Kind === "button-fan" && entry.ButtonOwnerId === "owner-1").length, 2);
+  assert.equal(snapshot.Windows.filter(entry => entry.Kind === "button-popout" && entry.ButtonOwnerId === "owner-2").length, 2);
+  assert.equal(snapshot.Windows.filter(entry => entry.ButtonPopoutUnitId === "pop-distinct").length, 1);
+  assert.equal(snapshot.Windows.some(entry => entry.ButtonOwnerId === "old-owner"), false);
+});
+
+test("layout selection saves only one of two live positions and lets the user switch", () => {
+  const source = readSource("src", "pages", "main", "layoutSelection.ts");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  const sandbox = { exports: {} };
+  vm.runInNewContext(compiled, sandbox);
+  const { selectDistinctLayoutButtons, toggleLayoutButtonSelection, layoutButtonIdentity } = sandbox.exports;
+  const windows = [
+    { Kind: "button-fan", ButtonOwnerId: "owner-1" },
+    { Kind: "button-popout", ButtonOwnerId: "owner-2" },
+    { Kind: "button-fan", ButtonOwnerId: "owner-1" },
+    { Kind: "button-popout", ButtonOwnerId: "owner-2" },
+    { Kind: "installed-page", ButtonOwnerId: "page" }
+  ];
+  let selected = Array.from(selectDistinctLayoutButtons(windows));
+  assert.deepEqual(selected, ["0", "1"]);
+  selected = Array.from(toggleLayoutButtonSelection(windows, selected, 2));
+  assert.deepEqual(selected, ["1", "2"]);
+  selected = Array.from(toggleLayoutButtonSelection(windows, selected, 3));
+  assert.deepEqual(selected, ["2", "3"]);
+  assert.equal(new Set(selected.map((key) => layoutButtonIdentity(windows[Number(key)]))).size, selected.length);
+});
+
+test("confirming Save Layout writes only the selected duplicate position", async () => {
+  const source = readSource("src", "pages", "main", "MainPage.tsx");
+  const start = source.indexOf("const handleConfirmSaveLayout =");
+  const end = source.indexOf("const handleCancelSaveLayout =", start);
+  assert.ok(start >= 0 && end > start);
+  const compiled = ts.transpileModule(source.slice(start, end) + "\nglobalThis.confirm = handleConfirmSaveLayout;", {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  const bounds = { Left: 10, Top: 20, Width: 100, Height: 50 };
+  const windows = [
+    { Kind: "button-fan", ProgramName: "Blender", PanelName: "Tools", ButtonOwnerId: "owner-1", ButtonFanSetupId: "fan-1", Bounds: bounds },
+    { Kind: "button-fan", ProgramName: "Blender", PanelName: "Tools", ButtonOwnerId: "owner-1", ButtonFanSetupId: "fan-1", Bounds: { ...bounds, Left: 500 } },
+    { Kind: "installed-page", ProgramName: "Illustrator", PanelName: "Layers", ButtonOwnerId: "page", InstalledPageFileName: "layers.jsx", InstalledPageId: "layers", Bounds: bounds }
+  ];
+  let saved;
+  const sandbox = {
+    layoutActionPendingRef: { current: false },
+    pendingLayoutSnapshot: { Version: 11, LayoutKind: "FlowCellWindowLayout", SavedAt: "2026-12-09", Windows: windows },
+    pendingLayoutWindowKeys: ["1"], pendingLayoutGroupMode: "program-monitor",
+    showSaveLayoutDialog: async () => "C:/Layouts/test.json",
+    buildSuggestedLayoutName: () => "test", readLastMainPageLayoutDirectory: () => null,
+    saveLayoutSnapshot: async (path, snapshot) => { saved = JSON.parse(JSON.stringify(snapshot)); return path; },
+    getParentDirectory: () => "C:/Layouts", writeLastMainPageLayoutDirectory: () => {},
+    writeLastSavedMainPageLayoutDirectory: () => {}, writeLastLayoutPath: () => {},
+    setIsLayoutSaveOptionsOpen: () => {}, setPendingLayoutSnapshot: () => {}
+  };
+  vm.runInNewContext(compiled, sandbox);
+  await sandbox.confirm();
+  assert.equal(saved.Windows.length, 2);
+  assert.equal(saved.Windows[0].Bounds.Left, 500);
+  assert.equal(saved.Windows[0].WindowMode, "program-monitor");
+  assert.equal(Object.hasOwn(saved.Windows[1], "WindowMode"), false);
 });
 
 test("Main Save and Load Layout use the existing strict secondary-window pipeline", () => {

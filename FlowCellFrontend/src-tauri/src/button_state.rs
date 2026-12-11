@@ -1134,6 +1134,13 @@ pub(crate) fn load_button_settings_file(path: String) -> Result<Value, String> {
     encode_button_settings(&parse_button_settings_file(Path::new(trimmed_path))?)
 }
 
+/// Whether a Button settings file is still on disk. A saved layout leaves out a Pop-out whose file was deleted.
+#[tauri::command]
+pub(crate) fn button_settings_file_exists(path: String) -> bool {
+    let trimmed_path = path.trim();
+    !trimmed_path.is_empty() && Path::new(trimmed_path).is_file()
+}
+
 #[tauri::command]
 pub(crate) fn save_button_settings_file(
     path: String,
@@ -2446,6 +2453,22 @@ mod tests {
         assert_eq!(failure, Err("state revision changed".to_string()));
     }
 
+    #[test]
+    fn button_settings_file_exists_reports_deleted_files_as_missing() {
+        let root = button_placement_test_root("settings-exists");
+        fs::create_dir_all(&root).expect("create settings test root");
+        let kept = root.join("Kept.flowcell-button-settings.json");
+        fs::write(&kept, "{}").expect("write settings file");
+        assert!(super::button_settings_file_exists(kept.display().to_string()));
+        assert!(super::button_settings_file_exists(format!("  {}  ", kept.display())));
+        assert!(!super::button_settings_file_exists(
+            root.join("Deleted.flowcell-button-settings.json").display().to_string()
+        ));
+        assert!(!super::button_settings_file_exists(root.display().to_string()));
+        assert!(!super::button_settings_file_exists("   ".to_string()));
+        let _ = fs::remove_dir_all(&root);
+    }
+
     fn button_placement_test_root(label: &str) -> PathBuf {
         let token = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -2647,9 +2670,9 @@ mod tests {
         fs::write(root.join(format!("alpha{BUTTON_SKIN_FILE_EXTENSION}")), "a")
             .expect("write alpha skin");
         fs::write(root.join("ignored.txt"), "ignored").expect("write ignored file");
-        let family = root.join("Chipped Concrete");
+        let family = root.join("Pill");
         fs::create_dir(&family).expect("create skin family directory");
-        for name in ["chipped concrete30", "chipped concrete08", "backup8"] {
+        for name in ["pill30", "pill08", "backup8"] {
             fs::write(family.join(format!("{name}{BUTTON_SKIN_FILE_EXTENSION}")), "c")
                 .expect("write skin family test file");
         }
@@ -2661,7 +2684,7 @@ mod tests {
             .contains("alpha.flowcell-button-skin.txt"));
         assert!(listed[1]
             .to_lowercase()
-            .contains("chipped concrete30.flowcell-button-skin.txt"));
+            .contains("pill30.flowcell-button-skin.txt"));
         assert!(listed[2]
             .to_lowercase()
             .contains("zebra.flowcell-button-skin.txt"));

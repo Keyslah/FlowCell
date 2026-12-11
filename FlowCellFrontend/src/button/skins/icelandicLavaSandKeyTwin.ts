@@ -1,5 +1,5 @@
 import type { ButtonSkin } from "../types.js";
-import type { ConcreteMossKeySet } from "./concreteMossKeyTwin.js";
+import type { RenderedKeySet } from "./renderedKeys.js";
 import { renderedKeyTwin, type RenderedKeyPick } from "./renderedKeyTwin.js";
 
 export const ICELANDIC_LAVA_SAND_KEY_MATERIAL = "icelandic-lava-sand";
@@ -25,6 +25,6 @@ function litLabel(style: string): string {
 const lavaTwin = renderedKeyTwin({ material: ICELANDIC_LAVA_SAND_KEY_MATERIAL, name: "Icelandic lava sand", label: litLabel });
 
 /** Draw a Main key in Icelandic Lava Sand, preserving its saved skin and per-key selection. */
-export function icelandicLavaSandKeyTwin(skin: ButtonSkin, keys: ConcreteMossKeySet, pick?: RenderedKeyPick): ButtonSkin {
+export function icelandicLavaSandKeyTwin(skin: ButtonSkin, keys: RenderedKeySet, pick?: RenderedKeyPick): ButtonSkin {
   return lavaTwin(skin, keys, pick);
 }

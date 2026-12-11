@@ -1,13 +1,26 @@
 import type { FlowCellBounds, LayoutSnapshotWindowKind } from "../types.js";
+import type { ButtonProgramGroupWindowEntry } from "./windowContext.js";
 import { isUsableButtonWindowBounds } from "../button/windows/buttonWindowGeometry.js";
 
 import { isButtonWindowCloseOffset, type ButtonWindowCloseOffset } from "../button/windows/buttonWindowCloseControl.js";
 
-const MANAGED_LAYOUT_WINDOWS_STORAGE_KEY = "flowcell.button-layout-windows.v2";
+// One storage key per window. Every FlowCell WebView shares this localStorage and
+// rewrites its own record while a layout restores; a single shared map lost
+// records to those concurrent read-modify-write cycles, so Save Layout skipped
+// windows and Load Layout left unregistered windows open as duplicates.
+const MANAGED_LAYOUT_WINDOW_STORAGE_KEY_PREFIX = "flowcell.button-layout-window.v3:";
 const LAST_MAIN_PAGE_LAYOUT_DIRECTORY_STORAGE_KEY =
   "flowcell.main-page-layout-directory.v1";
 const LAST_SAVED_MAIN_PAGE_LAYOUT_DIRECTORY_STORAGE_KEY =
   "flowcell.main-page-layout-saved-directory.v1";
+const PROGRAM_GROUP_WINDOW_STORAGE_KEY_PREFIX = "flowcell.button-program-group-window.v2:";
+
+export interface RegisteredProgramGroupWindow {
+  windowLabel: string;
+  programName: string;
+  monitorKey: string;
+  entries: ButtonProgramGroupWindowEntry[];
+}
 
 export interface RegisteredLayoutWindow {
   windowLabel: string;
@@ -45,54 +58,109 @@ function canUseStorage(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
-function readRegisteredLayoutWindowMap(): Record<string, RegisteredLayoutWindow> {
-  if (!canUseStorage()) {
-    return {};
+function storageKeysWithPrefix(prefix: string): string[] {
+  if (!canUseStorage()) return [];
+  const storage = window.localStorage;
+  const keys: string[] = [];
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (key?.startsWith(prefix)) keys.push(key);
   }
+  return keys;
+}
 
-  const rawValue = window.localStorage.getItem(MANAGED_LAYOUT_WINDOWS_STORAGE_KEY);
-  if (!rawValue) {
-    return {};
-  }
-
+function parseRegisteredLayoutWindow(
+  windowLabel: string,
+  rawValue: string | null
+): RegisteredLayoutWindow | null {
+  if (!rawValue) return null;
   try {
-    const parsed = JSON.parse(rawValue) as Record<string, RegisteredLayoutWindow>;
-    if (!parsed || typeof parsed !== "object") {
-      return {};
+    const entry = JSON.parse(rawValue) as RegisteredLayoutWindow | null;
+    const knownKind =
+      entry?.kind === "button-editor" ||
+      entry?.kind === "button-popout" ||
+      entry?.kind === "button-fan" ||
+      entry?.kind === "installed-page";
+    if (!entry || typeof entry !== "object" || !knownKind) {
+      return null;
     }
-    return Object.fromEntries(
-      Object.entries(parsed)
-        .filter(([, entry]) =>
-          entry?.kind === "button-editor" ||
-          entry?.kind === "button-popout" ||
-          entry?.kind === "button-fan" ||
-          entry?.kind === "installed-page"
-        )
-        .map(([windowLabel, entry]) => [
-          windowLabel,
-          {
-            ...entry,
-            buttonCloseControlOffset: isButtonWindowCloseOffset(entry.buttonCloseControlOffset) ? entry.buttonCloseControlOffset : undefined,
-            snapshotBounds: normalizeBounds(entry.snapshotBounds)
-          }
-        ])
-    );
+    return {
+      ...entry,
+      windowLabel,
+      buttonCloseControlOffset: isButtonWindowCloseOffset(entry.buttonCloseControlOffset) ? entry.buttonCloseControlOffset : undefined,
+      snapshotBounds: normalizeBounds(entry.snapshotBounds)
+    };
   } catch {
-    return {};
+    return null;
   }
 }
 
-function writeRegisteredLayoutWindowMap(
-  nextValue: Record<string, RegisteredLayoutWindow>
-): void {
-  if (!canUseStorage()) {
-    return;
-  }
-
-  window.localStorage.setItem(
-    MANAGED_LAYOUT_WINDOWS_STORAGE_KEY,
-    JSON.stringify(nextValue)
+function readRegisteredLayoutWindowEntry(windowLabel: string): RegisteredLayoutWindow | null {
+  if (!canUseStorage() || !windowLabel.trim()) return null;
+  return parseRegisteredLayoutWindow(
+    windowLabel,
+    window.localStorage.getItem(MANAGED_LAYOUT_WINDOW_STORAGE_KEY_PREFIX + windowLabel)
   );
+}
+
+function writeRegisteredLayoutWindowEntry(entry: RegisteredLayoutWindow): void {
+  if (!canUseStorage()) return;
+  window.localStorage.setItem(
+    MANAGED_LAYOUT_WINDOW_STORAGE_KEY_PREFIX + entry.windowLabel,
+    JSON.stringify(entry)
+  );
+}
+
+function readRegisteredLayoutWindowMap(): Record<string, RegisteredLayoutWindow> {
+  return Object.fromEntries(
+    storageKeysWithPrefix(MANAGED_LAYOUT_WINDOW_STORAGE_KEY_PREFIX).flatMap((key) => {
+      const windowLabel = key.slice(MANAGED_LAYOUT_WINDOW_STORAGE_KEY_PREFIX.length);
+      const entry = parseRegisteredLayoutWindow(windowLabel, window.localStorage.getItem(key));
+      return entry ? [[windowLabel, entry] as const] : [];
+    })
+  );
+}
+
+function parseProgramGroupWindow(rawValue: string | null): RegisteredProgramGroupWindow | null {
+  if (!rawValue) return null;
+  try {
+    const entry = JSON.parse(rawValue) as RegisteredProgramGroupWindow;
+    return entry && typeof entry.windowLabel === "string" && typeof entry.programName === "string" &&
+      typeof entry.monitorKey === "string" && Array.isArray(entry.entries) && entry.entries.length > 0
+      ? entry
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function registerProgramGroupWindow(entry: RegisteredProgramGroupWindow): void {
+  if (!canUseStorage() || !entry.windowLabel.trim() || !entry.programName.trim() || !entry.monitorKey.trim() || entry.entries.length === 0) return;
+  window.localStorage.setItem(PROGRAM_GROUP_WINDOW_STORAGE_KEY_PREFIX + entry.windowLabel, JSON.stringify({
+    windowLabel: entry.windowLabel,
+    programName: entry.programName.trim(),
+    monitorKey: entry.monitorKey.trim(),
+    entries: entry.entries
+  } satisfies RegisteredProgramGroupWindow));
+}
+
+export function unregisterProgramGroupWindow(windowLabel: string): void {
+  if (!canUseStorage() || !windowLabel.trim()) return;
+  window.localStorage.removeItem(PROGRAM_GROUP_WINDOW_STORAGE_KEY_PREFIX + windowLabel);
+}
+
+export function readProgramGroupWindow(windowLabel: string): RegisteredProgramGroupWindow | null {
+  if (!canUseStorage() || !windowLabel.trim()) return null;
+  return parseProgramGroupWindow(
+    window.localStorage.getItem(PROGRAM_GROUP_WINDOW_STORAGE_KEY_PREFIX + windowLabel)
+  );
+}
+
+export function readProgramGroupWindows(): RegisteredProgramGroupWindow[] {
+  return storageKeysWithPrefix(PROGRAM_GROUP_WINDOW_STORAGE_KEY_PREFIX).flatMap((key) => {
+    const entry = parseProgramGroupWindow(window.localStorage.getItem(key));
+    return entry ? [entry] : [];
+  });
 }
 
 export function registerLayoutWindow(entry: RegisteredLayoutWindow): void {
@@ -100,9 +168,8 @@ export function registerLayoutWindow(entry: RegisteredLayoutWindow): void {
     return;
   }
 
-  const nextValue = readRegisteredLayoutWindowMap();
-  const previousEntry = nextValue[entry.windowLabel];
-  nextValue[entry.windowLabel] = {
+  const previousEntry = readRegisteredLayoutWindowEntry(entry.windowLabel);
+  writeRegisteredLayoutWindowEntry({
     windowLabel: entry.windowLabel,
     buttonCloseControlOffset: entry.buttonCloseControlOffset ?? previousEntry?.buttonCloseControlOffset,
     kind: entry.kind,
@@ -123,32 +190,21 @@ export function registerLayoutWindow(entry: RegisteredLayoutWindow): void {
     installedPageId: entry.installedPageId?.trim() || undefined,
     snapshotBounds:
       normalizeBounds(entry.snapshotBounds) ?? normalizeBounds(previousEntry?.snapshotBounds)
-  };
-  writeRegisteredLayoutWindowMap(nextValue);
+  });
 }
 
 export function unregisterLayoutWindow(windowLabel: string): void {
-  if (!windowLabel.trim()) {
+  if (!windowLabel.trim() || !canUseStorage()) {
     return;
   }
 
-  const nextValue = readRegisteredLayoutWindowMap();
-  if (!(windowLabel in nextValue)) {
-    return;
-  }
-
-  delete nextValue[windowLabel];
-  writeRegisteredLayoutWindowMap(nextValue);
+  window.localStorage.removeItem(MANAGED_LAYOUT_WINDOW_STORAGE_KEY_PREFIX + windowLabel);
 }
 
 export function readRegisteredLayoutWindow(
   windowLabel: string
 ): RegisteredLayoutWindow | null {
-  if (!windowLabel.trim()) {
-    return null;
-  }
-
-  return readRegisteredLayoutWindowMap()[windowLabel] ?? null;
+  return readRegisteredLayoutWindowEntry(windowLabel);
 }
 
 export function findRegisteredLayoutWindow(args: {
@@ -188,12 +244,7 @@ export function writeRegisteredLayoutWindowSnapshotBounds(
   windowLabel: string,
   bounds: FlowCellBounds | null | undefined
 ): void {
-  if (!windowLabel.trim()) {
-    return;
-  }
-
-  const nextValue = readRegisteredLayoutWindowMap();
-  const existing = nextValue[windowLabel];
+  const existing = readRegisteredLayoutWindowEntry(windowLabel);
   if (!existing) {
     return;
   }
@@ -203,39 +254,31 @@ export function writeRegisteredLayoutWindowSnapshotBounds(
     return;
   }
 
-  nextValue[windowLabel] = {
+  writeRegisteredLayoutWindowEntry({
     ...existing,
     snapshotBounds: normalizedBounds
-  };
-  writeRegisteredLayoutWindowMap(nextValue);
+  });
 }
 
 export function writeRegisteredLayoutWindowButtonDisplayMode(
   windowLabel: string,
   displayMode: "collapsed" | "expanded"
 ): void {
-  if (!windowLabel.trim()) {
-    return;
-  }
-  const nextValue = readRegisteredLayoutWindowMap();
-  const existing = nextValue[windowLabel];
+  const existing = readRegisteredLayoutWindowEntry(windowLabel);
   if (!existing) {
     return;
   }
-  nextValue[windowLabel] = {
+  writeRegisteredLayoutWindowEntry({
     ...existing,
     buttonDisplayMode: displayMode
-  };
-  writeRegisteredLayoutWindowMap(nextValue);
+  });
 }
 
 export function writeRegisteredLayoutWindowCloseOffset(windowLabel: string, offset: ButtonWindowCloseOffset | undefined): void {
   if (offset !== undefined && !isButtonWindowCloseOffset(offset)) return;
-  const windows = readRegisteredLayoutWindowMap();
-  const entry = windows[windowLabel];
+  const entry = readRegisteredLayoutWindowEntry(windowLabel);
   if (!entry || (entry.kind !== "button-popout" && entry.kind !== "button-fan")) return;
-  windows[windowLabel] = { ...entry, buttonCloseControlOffset: offset };
-  writeRegisteredLayoutWindowMap(windows);
+  writeRegisteredLayoutWindowEntry({ ...entry, buttonCloseControlOffset: offset });
 }
 
 export function readLastMainPageLayoutDirectory(): string | null {

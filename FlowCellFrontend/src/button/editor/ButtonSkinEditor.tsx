@@ -26,6 +26,8 @@ import {
 } from "../skins/skinPasteParser";
 import { compileButtonSkin, diagnosticsBySkinSection } from "../skins/skinCompiler";
 import { ButtonSkinRenderer } from "../skins/ButtonSkinRenderer";
+import { useMainKeyMaterial } from "../skins/useMainKeyMaterial";
+import { renderedKeyGroup } from "../skins/renderedKeyTwin";
 import { withButtonSkinFamily } from "../skins/buttonSkinFamily";
 import { readButtonSkinSizing, resolveButtonSkinSizingMode } from "../skins/buttonSkinSizing";
 import { BUTTON_TEXT_GLOW_DEFAULT_CURVE, buttonSkinHasTextGlowTarget } from "../skins/buttonTextGlow";
@@ -466,6 +468,13 @@ export function ButtonSkinEditor({
   const authoredTextColor = useMemo(
     () => workingSkin ? readButtonSkinTextColor(skinSections(workingSkin)) : null,
     [workingSkin]
+  );
+  // Main keys are saved without their picture; the previews paint them the way every window draws this Button.
+  const editsMainKey = useMemo(() => Boolean(workingSkin && renderedKeyGroup(workingSkin)), [workingSkin]);
+  const paintMainKey = useMainKeyMaterial(placement && editsMainKey ? { id: placement.buttonId, follow: true } : undefined);
+  const previewSkin = useMemo(
+    () => workingSkin && paintMainKey ? paintMainKey(workingSkin) : workingSkin,
+    [paintMainKey, workingSkin]
   );
   const skinActionsDisabled = busy || !compileResult?.ok;
   const configuredStates = activationCycle?.states ?? [];
@@ -1050,7 +1059,7 @@ export function ButtonSkinEditor({
           title="Live preview of every Button Text change, including the selected cycle state when configured. An enabled glow stays lit here so its look can be judged whichever condition it is set to."
         >
           <ButtonSkinRenderer
-            skin={workingSkin}
+            skin={previewSkin!}
             label={previewLabel}
             width={previewWidth}
             height={previewHeight}
@@ -1066,6 +1075,7 @@ export function ButtonSkinEditor({
             themeOverride={themeOverride}
             textGlow={placement.textGlow ? "always" : null}
             textGlowCurve={placement.textGlowCurve}
+            symbolBar={placement.symbolBar}
             hovered={selectedVisualFlags.hovered}
             pressed={selectedVisualFlags.pressed}
             held={selectedVisualFlags.held}
@@ -1482,7 +1492,7 @@ export function ButtonSkinEditor({
           title="Live preview. Hover activates only over the authored interactive shape."
         >
           <ButtonSkinRenderer
-            skin={workingSkin}
+            skin={previewSkin!}
             label={previewLabel}
             width={previewWidth}
             height={previewHeight}
@@ -1497,6 +1507,7 @@ export function ButtonSkinEditor({
             textOffsetY={placement.textOffsetY}
             textGlow={placement.textGlow}
             textGlowCurve={placement.textGlowCurve}
+            symbolBar={placement.symbolBar}
             hovered={selectedVisualFlags.hovered}
             pressed={selectedVisualFlags.pressed}
             held={selectedVisualFlags.held}
@@ -1555,7 +1566,7 @@ export function ButtonSkinEditor({
         title="Live preview of the current working skin, state, label, size, and text controls."
       >
         <ButtonSkinRenderer
-          skin={workingSkin}
+          skin={previewSkin!}
           label={previewLabel}
           width={previewWidth}
           height={previewHeight}
@@ -1570,6 +1581,7 @@ export function ButtonSkinEditor({
           textOffsetY={placement.textOffsetY}
           textGlow={placement.textGlow}
           textGlowCurve={placement.textGlowCurve}
+          symbolBar={placement.symbolBar}
           hovered={previewVisualFlags.hovered}
           pressed={previewVisualFlags.pressed}
           held={previewVisualFlags.held}

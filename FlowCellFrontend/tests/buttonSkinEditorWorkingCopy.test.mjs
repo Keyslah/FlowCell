@@ -277,10 +277,14 @@ test("normal WebView paste fallback applies recognized source and exposes a visi
     /onChange=\{\(event\) => \{[\s\S]{0,260}applyPaste\(source\);/
   );
   assert.match(source, /className="button-skin-working-preview"/);
+  // The working skin drawn the way every window draws this Button (a saved Main key gets its picture).
   assert.match(
     source,
-    /className="button-skin-working-preview"[\s\S]{0,500}skin=\{workingSkin\}/
+    /className="button-skin-working-preview"[\s\S]{0,500}skin=\{previewSkin!\}/
   );
+  assert.match(source, /const editsMainKey = useMemo\(\(\) => Boolean\(workingSkin && renderedKeyGroup\(workingSkin\)\), \[workingSkin\]\);/);
+  assert.match(source, /useMainKeyMaterial\(placement && editsMainKey \? \{ id: placement\.buttonId, follow: true \} : undefined\)/);
+  assert.match(source, /workingSkin && paintMainKey \? paintMainKey\(workingSkin\) : workingSkin/);
   assert.match(
     source,
     /setWorkingSkin\(next\);[\s\S]{0,180}setWorkingPreviewUsesNaturalSize\(true\);[\s\S]{0,180}setPaste\(""\);\s*setUpdatedSections/

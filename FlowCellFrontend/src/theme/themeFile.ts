@@ -83,6 +83,11 @@ export function listThemeLibrary(target: ThemeTarget): Promise<ThemeLibraryEntry
   return invoke("list_flowcell_themes", { programName: themeProgramName(target) });
 }
 
+/** A local theme goes to the Recycle Bin; a supplied theme of the same name stays hidden from then on. */
+export function deleteThemeFromLibrary(path: string, target: ThemeTarget): Promise<void> {
+  return invoke("delete_flowcell_theme", { path, programName: themeProgramName(target) });
+}
+
 export async function readTheme(path: string, target: ThemeTarget): Promise<ReadThemeResult> {
   const value = unpackButtonDocumentTransport(await invoke<unknown>("read_flowcell_theme_archive", { path, programName: themeProgramName(target) }));
   if (isPortableTheme(value)) {

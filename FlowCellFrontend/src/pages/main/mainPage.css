@@ -364,6 +364,18 @@
   gap: 8px;
 }
 
+.main-page__layout-save-options {
+  width: min(480px, calc(100vw - 48px));
+  max-height: min(720px, calc(100vh - 48px));
+  overflow: auto;
+}
+
+.main-page__settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .main-page__fan-style,
 .main-page__fan-direction,
 .main-page__fan-apply {

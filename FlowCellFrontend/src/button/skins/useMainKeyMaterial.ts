@@ -1,37 +1,41 @@
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { ButtonSkin } from "../types";
-import {
-  CONCRETE_MOSS_KEY_MATERIAL,
-  MAIN_KEY_MATERIAL_ATTRIBUTE,
-  concreteMossKeyTwin,
-  type ConcreteMossKeySet
-} from "./concreteMossKeyTwin";
+import { MAIN_KEY_MATERIAL_ATTRIBUTE, type RenderedKeySet } from "./renderedKeys";
 import {
   claimMainKeySlot,
+  mainKeyPreferredSlot,
   mainKeySlot,
   mainKeySlotsVersion,
   releaseMainKeySlot,
   subscribeMainKeySlots
 } from "./mainKeyVariants";
+import { mainKeyPicksVersion, publishMainKeyPick, readMainKeyPick, subscribeMainKeyPicks } from "./mainKeyPicks";
 import { ICELANDIC_LAVA_SAND_KEY_MATERIAL, icelandicLavaSandKeyTwin } from "./icelandicLavaSandKeyTwin";
 import { NORDIC_MOSS_KEY_MATERIAL, nordicMossKeyTwin } from "./nordicMossKeyTwin";
 import { SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL, shrublandAustralianGravelKeyTwin } from "./shrublandAustralianGravelKeyTwin";
-import { renderedKeyGroup } from "./renderedKeyTwin";
+import { chooseRenderedKey, renderedKeyGroup, type RenderedKeyPick } from "./renderedKeyTwin";
+
+type KeyTwin = (skin: ButtonSkin, keys: RenderedKeySet, pick?: RenderedKeyPick) => ButtonSkin;
 
 // Only import the material selected for Main. All hosts share the same request.
-const keyLoaders = new Map<string, () => Promise<ConcreteMossKeySet>>([
-  [CONCRETE_MOSS_KEY_MATERIAL, async () => (await import("./concreteMossKeys")).CONCRETE_MOSS_KEYS],
+const keyLoaders = new Map<string, () => Promise<RenderedKeySet>>([
   [NORDIC_MOSS_KEY_MATERIAL, async () => (await import("./nordicMossKeys")).NORDIC_MOSS_KEYS],
   [ICELANDIC_LAVA_SAND_KEY_MATERIAL, async () => (await import("./icelandicLavaSandKeys")).ICELANDIC_LAVA_SAND_KEYS],
   [SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL, async () => (await import("./shrublandAustralianGravelKeys")).SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS]
 ]);
+const keyTwins = new Map<string, KeyTwin>([
+  [NORDIC_MOSS_KEY_MATERIAL, nordicMossKeyTwin],
+  [ICELANDIC_LAVA_SAND_KEY_MATERIAL, icelandicLavaSandKeyTwin],
+  [SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL, shrublandAustralianGravelKeyTwin]
+]);
 // A null entry means the import failed and the hosts can display their saved skins.
-const keySets = new Map<string, ConcreteMossKeySet | null>();
+const keySets = new Map<string, RenderedKeySet | null>();
 const loading = new Set<string>();
 let previousMaterial: string | null = null;
+// Hosts that draw a Main key. A window loads the look's pictures only while one of them is mounted.
+let drawing = 0;
 let observer: MutationObserver | null = null;
 const listeners = new Set<() => void>();
-const renderers = new WeakMap<ConcreteMossKeySet, (skin: ButtonSkin) => ButtonSkin>();
 
 function rootMaterial(): string | null {
   return typeof document === "undefined" ? null : document.documentElement.getAttribute(MAIN_KEY_MATERIAL_ATTRIBUTE);
@@ -47,7 +51,7 @@ function ensureKeys(): void {
     if (previousMaterial && keySets.get(previousMaterial) === null) keySets.delete(previousMaterial);
     previousMaterial = material;
   }
-  if (!material || keySets.has(material) || loading.has(material)) return;
+  if (!drawing || !material || keySets.has(material) || loading.has(material)) return;
   const load = keyLoaders.get(material);
   if (!load) return;
   loading.add(material);
@@ -69,7 +73,6 @@ function subscribe(listener: () => void): () => void {
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: [MAIN_KEY_MATERIAL_ATTRIBUTE] });
   }
-  ensureKeys();
   return () => {
     listeners.delete(listener);
     if (!listeners.size && observer) {
@@ -79,7 +82,18 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-function currentKeys(): ConcreteMossKeySet | null {
+/** Subscribe as a host that draws a Main key: the active look's pictures load for this window. */
+function subscribeDrawing(listener: () => void): () => void {
+  drawing += 1;
+  const unsubscribe = subscribe(listener);
+  ensureKeys();
+  return () => {
+    drawing -= 1;
+    unsubscribe();
+  };
+}
+
+function currentKeys(): RenderedKeySet | null {
   const material = rootMaterial();
   return material ? keySets.get(material) ?? null : null;
 }
@@ -91,7 +105,8 @@ function materialReady(): boolean {
 
 /** The saved Main appearance has been applied and its key renderer has settled. */
 export function useMainKeyMaterialReady(): boolean {
-  return useSyncExternalStore(subscribe, materialReady, () => false);
+  // Only the Main page asks, and it always draws Main keys.
+  return useSyncExternalStore(subscribeDrawing, materialReady, () => false);
 }
 
 /** The Main key a host draws, so a look with several renders per key width gives it a picture of its own. */
@@ -100,26 +115,30 @@ export interface MainKeyIdentity {
   id: string;
   /** Panel content; keys that always show keep their pictures when another panel opens. */
   panel?: boolean;
+  /** Every window but Main: draw the render the Main page picked for this Button instead of claiming one. */
+  follow?: boolean;
 }
 
 /**
- * Main page only: draw Chipped Concrete keys in the selected rendered material, or as saved.
- * Looks with several renders per key width give each identified key its own picture.
+ * Paint Main keys in the active Main look; every other skin draws as saved. On the Main page each
+ * identified key claims a picture of its own among its width's renders and shares that pick; other
+ * windows follow the shared pick, so every window shows the same key.
  */
 export function useMainKeyMaterial(identity?: MainKeyIdentity): ((skin: ButtonSkin) => ButtonSkin) | undefined {
-  const loaded = useSyncExternalStore(subscribe, currentKeys, () => null);
+  // Only a host that draws a Main key passes its identity; the others never load the look's pictures.
+  const loaded = useSyncExternalStore(identity ? subscribeDrawing : subscribe, currentKeys, () => null);
   const slots = useSyncExternalStore(subscribeMainKeySlots, mainKeySlotsVersion, () => 0);
+  const picks = useSyncExternalStore(subscribeMainKeyPicks, mainKeyPicksVersion, () => 0);
+  const material = loaded ? rootMaterial() : null;
+  const twin = material ? keyTwins.get(material) : undefined;
   const id = identity?.id ?? null;
+  const follow = identity?.follow === true;
   const priority = identity?.panel ? 1 : 0;
-  const nordicKeys = keySets.get(NORDIC_MOSS_KEY_MATERIAL);
-  const lavaKeys = keySets.get(ICELANDIC_LAVA_SAND_KEY_MATERIAL);
-  const gravelKeys = keySets.get(SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL);
-  const perKey = loaded !== null && (loaded === nordicKeys || loaded === lavaKeys || loaded === gravelKeys);
   // The key's width is known only once ButtonHost draws its final skin, so the claim follows every draw.
   const group = useRef<string | null>(null);
   const claimed = useRef<string | null>(null);
   useLayoutEffect(() => {
-    const next = perKey && id && group.current ? id : null;
+    const next = twin && !follow && id && group.current ? id : null;
     if (next && group.current) claimMainKeySlot({ id: next, group: group.current, priority });
     if (claimed.current && claimed.current !== next) releaseMainKeySlot(claimed.current);
     claimed.current = next;
@@ -128,22 +147,26 @@ export function useMainKeyMaterial(identity?: MainKeyIdentity): ((skin: ButtonSk
     if (claimed.current) releaseMainKeySlot(claimed.current);
     claimed.current = null;
   }, []);
-  const drawPerKey = useMemo(() => {
+  return useMemo(() => {
     void slots; // any claim can move this key's slot, so a new claim makes a new draw function
-    if (!perKey || !loaded) return undefined;
-    const pick = id ? (poolSize: number) => mainKeySlot(id, poolSize) : undefined;
+    void picks; // a new shared pick redraws the windows that follow Main
+    if (!loaded || !material || !twin) return undefined;
+    const pick: RenderedKeyPick | undefined = !id ? undefined : follow
+      ? (poolSize, pool) => {
+        // The render the Main page drew for this Button; a Button Main never drew keeps its own varied choice.
+        const name = readMainKeyPick(material, id);
+        const index = name ? pool.indexOf(name) : -1;
+        return index >= 0 ? index : mainKeyPreferredSlot(id, poolSize);
+      }
+      : (poolSize) => mainKeySlot(id, poolSize);
     return (skin: ButtonSkin) => {
-      group.current = renderedKeyGroup(skin);
-      return loaded === gravelKeys ? shrublandAustralianGravelKeyTwin(skin, loaded, pick)
-        : loaded === lavaKeys ? icelandicLavaSandKeyTwin(skin, loaded, pick) : nordicMossKeyTwin(skin, loaded, pick);
+      if (!follow) group.current = renderedKeyGroup(skin);
+      const drawn = twin(skin, loaded, pick);
+      if (!follow && id && drawn !== skin) {
+        const chosen = chooseRenderedKey(skin, loaded, pick);
+        if (chosen) publishMainKeyPick(material, id, chosen);
+      }
+      return drawn;
     };
-  }, [perKey, loaded, gravelKeys, lavaKeys, id, slots]);
-  if (!loaded) return undefined;
-  if (drawPerKey) return drawPerKey;
-  let render = renderers.get(loaded);
-  if (!render) {
-    render = (skin: ButtonSkin) => concreteMossKeyTwin(skin, loaded);
-    renderers.set(loaded, render);
-  }
-  return render;
+  }, [loaded, material, twin, id, follow, slots, picks]);
 }

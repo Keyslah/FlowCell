@@ -281,17 +281,18 @@ function buildFolderRailButtons(
   return buttons;
 }
 
-// The header is one row of same-size Buttons: Refresh first at the top left, the window
-// controls last at the top right. The row spans the rails, from the Program rail's left
-// edge to the Info rail's right edge, so every Button is wide enough for its full label.
+// The header is one row of Buttons: labeled actions stay wide at the top left, while
+// the compact symbolic window controls sit at the top right.
 const headerRow = {
   y: 36.353741,
   width: 100,
   height: 37.294964,
   radius: 18.647463,
+  rightRadius: 0,
   step: 107,
   leftX: 5.500015,
-  rightX: 1216.464044 - 3 * 100 - 2 * 7
+  rightX: 1216.464044 - 3 * 100 - 2 * 7,
+  rightWidth: 56,
 } as const;
 
 function headerButton(
@@ -304,9 +305,9 @@ function headerButton(
     groupId,
     x: (groupId === "top-left-actions" ? headerRow.leftX : headerRow.rightX) + headerRow.step * slot,
     y: headerRow.y,
-    width: headerRow.width,
+    width: groupId === "top-left-actions" ? headerRow.width : headerRow.rightWidth,
     height: headerRow.height,
-    radius: headerRow.radius
+    radius: groupId === "top-left-actions" ? headerRow.radius : headerRow.rightRadius
   };
 }
 
@@ -361,19 +362,19 @@ export const staticButtons: ButtonRecord[] = [
   }),
   headerButton("top-right-actions", 0, {
     id: "top-right-button-1",
-    label: "min",
+    label: "−",
     tooltip: "Minimize the main FlowCell window.",
     actionId: "top-right-button-1"
   }),
   headerButton("top-right-actions", 1, {
     id: "top-right-button-2",
-    label: "max",
+    label: "□",
     tooltip: "Maximize or restore the main FlowCell window.",
     actionId: "top-right-button-2"
   }),
   headerButton("top-right-actions", 2, {
     id: "top-right-button-3",
-    label: "close",
+    label: "×",
     tooltip: "Close FlowCell and all of its open windows.",
     actionId: "top-right-button-3"
   })

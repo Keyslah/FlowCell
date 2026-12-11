@@ -182,7 +182,7 @@ The fits write `exposure`, `target_linear`, `uv_angle` (or null: random turns pe
 | `sphere_scale.py` | Scan size on a sphere by template matching (distinctive textures only) |
 | `sphere_reference.py` | A Fab preview turned into a reference sphere at the user's screenshot size |
 | `package_theme.py` | Theme step: graded key strips, rails and base for FlowCell |
-| `build_keys_module.mjs` | Theme step: the keys TypeScript module, with geometry and distinct-picture checks |
+| `build_keys_module.mjs` | Theme step: the keys TypeScript module plus one picture file per key (`src/assets/main-key-sprites/<slug>/`), with geometry and distinct-picture checks |
 | `common.py` | Shared job, tone, grade and matching code |
 
 ## Facts that cost time

@@ -17,7 +17,7 @@ import {
   cloneButtonDocument,
   ensureMainPageSkinDefaults
 } from "./buttonDefaults.js";
-import { CHIPPED_CONCRETE_BUTTON_SKIN_ID } from "../skins/chippedConcreteButtonSkin.js";
+import { MAIN_KEY_BUTTON_SKIN_ID } from "../skins/mainKeyButtonSkin.js";
 import { DEFAULT_BUTTON_SKIN, getDefaultButtonSize } from "../skins/defaultButtonSkin.js";
 import {
   buttonSpacingPixelsFromMillimeters,
@@ -29,15 +29,18 @@ import {
   parseButtonStateDocumentJson,
   validateButtonStateDocument
 } from "./buttonStateValidation.js";
+import { cleanUpButtonDocumentSkins } from "./buttonSkinCleanup.js";
 import { createButtonSourceIdentity } from "./sourceIdentity.js";
 import { arrangeDefaultPanelButtons, defaultPanelButtonSize } from "./buttonPanelDefaults.js";
 import { applyInstalledSourceUpdate } from "./sourceUpdateOperations.js";
+import { repairLegacyAlignmentToolSet } from "./alignmentToolSetLegacyRepair.js";
 import { prepareLastLayoutPanelUpdates } from "./lastLayoutPanelUpdates.js";
 import { readLastLayoutPath } from "../../lib/startupSettings.js";
 import type { LayoutSnapshot } from "../../types.js";
 import { validateInstalledButtonLayout } from "./installedButtonLayoutValidation.js";
 import { resolveInstalledToolFields } from "./installedToolFields.js";
 import { assignInstalledToolSetSkins, type InstalledToolSetAppearance, type InstalledToolSetPlacementPresentation } from "./installedToolSetSkins.js";
+import { normalizeGridToolSetPaintOrder } from "./toolsetLayoutOrder.js";
 import {
   validateButtonPlacementFile,
   type ButtonPlacementFile
@@ -57,6 +60,7 @@ export interface InstalledButtonChildResult {
 }
 
 export interface InstalledButtonLayout {
+  mode?: "grid";
   width?: number;
   height?: number;
   placements?: Record<string, ButtonRect & { zIndex?: number }>;
@@ -132,6 +136,22 @@ function stripPlaceholderFanAnchors(document: ButtonStateDocument): ButtonStateD
   return document;
 }
 
+function normalizeLoadedToolSetPaintOrder(document: ButtonStateDocument): ButtonStateDocument {
+  // Installed Tool Sets currently use the grid layout contract. Normalize on
+  // load as well as install/update so older saved documents cannot retain a
+  // stale z-order that lets a later row or bottom control paint underneath.
+  for (const unit of Object.values(document.popoutUnits)) {
+    if (unit.kind !== "tool-set") continue;
+    normalizeGridToolSetPaintOrder(
+      unit.childPlacementIds
+        .map((placementId) => document.placements[placementId])
+        .filter((placement): placement is ButtonPlacement => Boolean(placement)),
+      "grid"
+    );
+  }
+  return document;
+}
+
 function parseLoadedDocument(value: unknown): ButtonStateDocument {
   value = unpackButtonDocumentTransport(value);
   if (value === null || value === undefined || value === "") {
@@ -147,7 +167,8 @@ function parseLoadedDocument(value: unknown): ButtonStateDocument {
   if (!result.structurallyValid || !result.document) {
     throw new Error(result.issues.map((issue) => `${issue.path}: ${issue.message}`).join("\n"));
   }
-  return stripPlaceholderFanAnchors(cloneButtonDocument(result.document));
+  // Saved skins stay exactly what the Buttons use, stored once; old keys become Main keys.
+  return cleanUpButtonDocumentSkins(normalizeLoadedToolSetPaintOrder(stripPlaceholderFanAnchors(cloneButtonDocument(result.document))));
 }
 
 export function buttonStateDocumentsEqual(
@@ -285,6 +306,9 @@ async function bootstrapButtonStateDocumentInner(): Promise<ButtonStateBootstrap
   let response = await invoke<unknown>("load_button_state");
   let document = parseLoadedDocument(response);
   const initialRevision = document.revision;
+  if (repairLegacyAlignmentToolSet(document)) {
+    document = await saveButtonStateDocument(document, document.revision);
+  }
   const finishBootstrap = async (
     candidate: ButtonStateDocument
   ): Promise<ButtonStateBootstrapResult> => {
@@ -359,7 +383,8 @@ export async function saveButtonStateDocument(
   migrationToken?: string,
   programRenameToken?: string
 ): Promise<ButtonStateDocument> {
-  const next = cloneButtonDocument(document);
+  // Every save keeps only the skins Buttons use, each look stored once.
+  const next = cleanUpButtonDocumentSkins(cloneButtonDocument(document));
   let saveLayoutUpdates = async () => {};
   if (isTauriWindowHost()) {
     const previous = await loadButtonStateDocument();
@@ -516,6 +541,14 @@ export async function saveButtonSettingsFile(
     throw new Error("Button settings files can only be saved from the FlowCell desktop host.");
   }
   return invoke<string>("save_button_settings_file", { path, file: packButtonDocumentTransport(file), createNew });
+}
+
+/** Whether a Button settings file is still on disk; a saved layout leaves out a Pop-out whose file was deleted. */
+export async function buttonSettingsFileExists(path: string): Promise<boolean> {
+  if (!path.trim()) return false;
+  // Only the desktop host can look; elsewhere loading reports why it cannot read the file.
+  if (!isTauriWindowHost()) return true;
+  return invoke<boolean>("button_settings_file_exists", { path });
 }
 
 export async function loadButtonSettingsFile(path: string): Promise<ButtonSettingsFile> {
@@ -790,7 +823,7 @@ function addMigratedPlacement(
     surfaceId: surface.id,
     ...rect,
     zIndex: rect.zIndex ?? surface.placementIds.length,
-    skinOverrideId: surface.kind === "panel" || surface.kind === "main" ? CHIPPED_CONCRETE_BUTTON_SKIN_ID : null,
+    skinOverrideId: surface.kind === "panel" || surface.kind === "main" ? MAIN_KEY_BUTTON_SKIN_ID : null,
     textFitMode: document.buttons[buttonId]?.defaultTextFitMode ?? "shrink",
     textAlignment: "skin",
     textOffsetX: 0,
@@ -933,6 +966,7 @@ function addMigratedToolSet(
   document.surfaces[surfaceId] = surface;
 
   const childButtonIds: string[] = [];
+  const childPlacements: ButtonPlacement[] = [];
   const appearanceTargets = [{ placement: ownerPlacement, skinKey: layout?.appearance?.owner }];
   install.children.forEach((child, index) => {
     const childId = `button-child-${install.ownerButtonId}-${stableDocumentIdSegment(child.slot)}-${index}`;
@@ -957,8 +991,10 @@ function addMigratedToolSet(
       false
     );
     Object.assign(placement, cloneButtonDocument(layout?.placementPresentation?.[child.slot] ?? {}));
+    childPlacements.push(placement);
     appearanceTargets.push({ placement, skinKey: layout?.appearance?.children?.[child.slot] });
   });
+  normalizeGridToolSetPaintOrder(childPlacements, layout?.mode);
   assignInstalledToolSetSkins(document, layout?.appearance, appearanceTargets);
   const unitId = `popout-${install.ownerButtonId}`;
   document.popoutUnits[unitId] = {

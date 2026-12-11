@@ -21,6 +21,8 @@ export type ButtonRole =
 export type ButtonTextFitMode = "shrink" | "stack-whole-words" | "shrink-and-stack";
 export type ButtonTextAlignment = "skin" | "left" | "center" | "right";
 export type ButtonTextGlowMode = "hover" | "active" | "always";
+/** Side of a Button's symbol bar (see skins/buttonSymbolBar.ts). */
+export type ButtonSymbolBar = "left" | "right" | "under" | "over";
 export type ButtonResizeAnchor = "top-left";
 export type ButtonWindowFitMode = "surface" | "hitbox" | "visual";
 export type ButtonSurfaceKind =
@@ -244,6 +246,8 @@ export interface ButtonPlacement extends ButtonRect {
   textGlow?: ButtonTextGlowMode | null;
   /** Strength along the glow's trail, start to end. Absent or null fades evenly from full to nothing. */
   textGlowCurve?: ProgramPopoutGradientCurvePoint[] | null;
+  /** Optional straight bar beside or across the text, such as an axis mark. Absent or null is none. */
+  symbolBar?: ButtonSymbolBar | null;
   minimumFontSize: number;
   textSizeOverride: number | null;
   allowLabelResize: boolean;

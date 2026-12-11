@@ -50,6 +50,11 @@ export function mainKeySlotsVersion(): number {
   return version;
 }
 
+/** A key's own stable render choice when nothing claimed it (Buttons that never appear on the Main page). */
+export function mainKeyPreferredSlot(id: string, poolSize: number): number | undefined {
+  return poolSize < 1 ? undefined : hash(id) % poolSize;
+}
+
 /**
  * The slot (0 to poolSize - 1) for a claimed key, or undefined before it has claimed. Slots repeat only when a
  * width group has more keys than pictures.

@@ -24,9 +24,13 @@ export function useProgramPopoutThemeScreenRange(args: {
   programName: string;
   placements: readonly ButtonPlacement[];
   geometry: (ProgramPopoutThemeScreenGeometry & { monitorWorkArea: FlowCellBounds }) | undefined;
+  /** Replaces placements/geometry for a window that draws several units (grouped program window). */
+  ownRange?: ProgramPopoutThemeWindowRange;
 }): ProgramPopoutThemeScreenBox | undefined {
   const programKey = programPopoutThemeProgramKey(args.programName);
-  const own = args.enabled ? programPopoutThemeWindowRange(programKey, args.placements, args.geometry) : undefined;
+  const own = !args.enabled ? undefined : args.ownRange !== undefined
+    ? args.ownRange
+    : programPopoutThemeWindowRange(programKey, args.placements, args.geometry);
   const ownSignature = JSON.stringify(own ?? null);
   const ownRef = useRef(own);
   ownRef.current = own;

@@ -12,7 +12,7 @@ import {
   LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE,
   getDefaultButtonSize
 } from "../skins/defaultButtonSkin.js";
-import { isBundledMainPageConcreteSkin } from "../skins/chippedConcreteButtonSkin.js";
+import { isBundledMainPageKeySkin } from "../skins/mainKeyButtonSkin.js";
 import {
   findPanelOwnerButton,
   resolvePanelOwnerMainPlacement
@@ -72,7 +72,7 @@ export function createButtonPopoutOwnerPlacement(
   const contentSkinId = appearanceSource
     ? appearanceSource.skinOverrideId ?? document.buttons[appearanceSource.buttonId]?.defaultSkinId ?? DEFAULT_BUTTON_SKIN_ID
     : DEFAULT_BUTTON_SKIN_ID;
-  const skinId = isBundledMainPageConcreteSkin(document.skins[contentSkinId]) ? DEFAULT_BUTTON_SKIN_ID : contentSkinId;
+  const skinId = isBundledMainPageKeySkin(document.skins[contentSkinId]) ? DEFAULT_BUTTON_SKIN_ID : contentSkinId;
   const skin = document.skins[skinId];
   const referenceSize = { width: appearanceSource?.width ?? 160, height: appearanceSource?.height ?? 44 };
   const size = skin && [DEFAULT_BUTTON_SKIN.structure, LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE].includes(skin.structure)
@@ -94,6 +94,7 @@ export function createButtonPopoutOwnerPlacement(
       textOffsetY: appearanceSource?.textOffsetY ?? 0,
       textGlow: appearanceSource?.textGlow ?? null,
       textGlowCurve: cloneButtonDocument(appearanceSource?.textGlowCurve ?? null),
+      ...(appearanceSource?.symbolBar ? { symbolBar: appearanceSource.symbolBar } : {}),
       minimumFontSize: appearanceSource?.minimumFontSize ?? document.settings.defaultMinimumFontSize,
       textSizeOverride: appearanceSource?.textSizeOverride ?? null,
       allowLabelResize: appearanceSource?.allowLabelResize ?? false,

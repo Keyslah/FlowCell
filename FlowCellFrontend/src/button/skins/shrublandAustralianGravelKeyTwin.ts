@@ -1,5 +1,5 @@
 import type { ButtonSkin } from "../types.js";
-import type { ConcreteMossKeySet } from "./concreteMossKeyTwin.js";
+import type { RenderedKeySet } from "./renderedKeys.js";
 import { renderedKeyTwin, type RenderedKeyPick } from "./renderedKeyTwin.js";
 
 export const SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL = "shrubland-australian-gravel";
@@ -33,6 +33,6 @@ const gravelTwin = renderedKeyTwin({
 });
 
 /** Draw a matching gravel Main key without changing the saved skin. */
-export function shrublandAustralianGravelKeyTwin(skin: ButtonSkin, keys: ConcreteMossKeySet, pick?: RenderedKeyPick): ButtonSkin {
+export function shrublandAustralianGravelKeyTwin(skin: ButtonSkin, keys: RenderedKeySet, pick?: RenderedKeyPick): ButtonSkin {
   return gravelTwin(skin, keys, pick);
 }

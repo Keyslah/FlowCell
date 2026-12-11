@@ -1,4 +1,4 @@
-import type { ButtonPlacement, ButtonSkin, ButtonStateDocument, RegularButtonPopoutUnit } from "../types.js";
+import type { ButtonPlacement, ButtonStateDocument, RegularButtonPopoutUnit } from "../types.js";
 import { DEFAULT_BUTTON_SKIN_ID } from "../skins/defaultButtonSkin.js";
 import { cloneButtonDocument } from "./buttonDefaults.js";
 
@@ -178,28 +178,8 @@ const COLLECTIONS_BUTTONS = [
 ] as const;
 
 // Retained from the existing saved Green Highlight choice, independently of the gray default.
-const COLLECTIONS_GREEN_SKIN: ButtonSkin = {
-  "base": "--flowcell-button-highlight-on-hover:1;--flowcell-button-color-surface:#8FDB0A;\r\n--flowcell-button-shade-surface-face-light:var(--flowcell-button-color-surface,#E6E6E6);\r\n--flowcell-button-shade-surface-face-dark:color-mix(in oklch,var(--flowcell-button-color-surface,#E6E6E6) 83.2412698031%,black);\r\n--flowcell-button-color-text:#050505;\r\n--flowcell-button-shade-text-dark:var(--flowcell-button-color-text,#191919);\r\n--flowcell-button-shade-text-light:color-mix(in oklch,var(--flowcell-button-color-text,#191919) 74.6482056525%,white);\r\n--fc-skeuo-outer-shadow: 0 0.05em 0.05em -0.01em rgba(5,5,5,1), 0 0.01em 0.01em -0.01em rgba(5,5,5,0.5), 0.15em 0.3em 0.1em -0.01em rgba(5,5,5,0.25);\r\n--fc-skeuo-inner-clip: inset(0 0 0 0 round 100em);\r\n--fc-skeuo-inner-shadow: 0 0 0 0 inset rgba(5,5,5,0.1), -0.05em -0.05em 0.05em 0 inset rgba(5,5,5,0.25), 0 0 0 0 inset rgba(5,5,5,0.1), 0 0 0 0 inset rgba(255,255,255,0), 0 0 0 0 inset rgba(255,255,255,0), 0 0 0 0 inset rgba(255,255,255,0), -0.075em -0.25em 0.25em 0.1em inset rgba(5,5,5,0.25);\r\n--fc-skeuo-inner-transform: scale(1);\r\n--fc-skeuo-label-transform: scale(1);",
-  "compileCache": null,
-  "disabled": "",
-  "error": "",
-  "held": "--fc-skeuo-inner-transform: scale(0.975);",
-  "hover": "--fc-skeuo-outer-shadow: 0 0 0 0 rgba(5,5,5,1), 0 0 0 0 rgba(5,5,5,0.5), 0 0 0 0 rgba(5,5,5,0.25);\r\n--fc-skeuo-inner-clip: inset(clamp(1px,0.0625em,2px) clamp(1px,0.0625em,2px) clamp(1px,0.0625em,2px) clamp(1px,0.0625em,2px) round 100em);\r\n--fc-skeuo-inner-shadow: 0.1em 0.15em 0.05em 0 inset rgba(5,5,5,0.75), -0.025em -0.03em 0.05em 0.025em inset rgba(5,5,5,0.5), 0.25em 0.25em 0.2em 0 inset rgba(5,5,5,0.5), 0 0 0 0 inset rgba(255,255,255,0), 0 0 0 0 inset rgba(255,255,255,0), 0 0 0 0 inset rgba(255,255,255,0), -0.075em -0.12em 0.2em 0.1em inset rgba(5,5,5,0.25);\r\n--fc-skeuo-label-transform: scale(0.975);",
-  "id": "skin-blender-collections-green-highlight",
-  "keyframes": "",
-  "metadata": {
-    "bundled": true
-  },
-  "name": "Collections Green Highlight",
-  "play": "",
-  "pressed": "--fc-skeuo-inner-transform: scale(0.975);",
-  "release": "",
-  "structure": "<div data-core style=\"display:inline-flex;position:relative;box-sizing:content-box;font-family:'Inter 18pt','Inter','Segoe UI',sans-serif;font-size:16px;line-height:20px;border-radius:100em;background-color:rgba(0,0,0,0.75);box-shadow:-0.15em -0.15em 0.15em -0.075em rgba(5,5,5,0.25),0.0375em 0.0375em 0.0675em 0 rgba(5,5,5,0.1);cursor:pointer;-webkit-tap-highlight-color:rgba(0,0,0,0);\">\r\n  <div style=\"position:absolute;z-index:0;box-sizing:content-box;width:calc(100% + 0.3em);height:calc(100% + 0.3em);top:-0.15em;left:-0.15em;border-radius:inherit;background:linear-gradient(-135deg,rgba(5,5,5,0.5),transparent 20%,transparent 100%);filter:blur(0.0125em);opacity:0.25;mix-blend-mode:multiply;pointer-events:none;\"></div>\r\n  <div style=\"display:flex;flex:1 1 auto;min-width:0;min-height:0;position:relative;z-index:1;box-sizing:border-box;border-radius:inherit;transition:box-shadow 300ms ease;will-change:box-shadow;box-shadow:var(--fc-skeuo-outer-shadow,0 0.05em 0.05em -0.01em rgba(5,5,5,1),0 0.01em 0.01em -0.01em rgba(5,5,5,0.5),0.15em 0.3em 0.1em -0.01em rgba(5,5,5,0.25));pointer-events:none;\">\r\n    <div style=\"--inset:0.035em;display:flex;flex:1 1 auto;min-width:0;min-height:0;align-items:center;justify-content:center;position:relative;z-index:1;box-sizing:border-box;border-radius:inherit;padding:1em 1.5em;background-image:linear-gradient(135deg,var(--flowcell-button-shade-surface-face-light,rgba(230,230,230,1)),var(--flowcell-button-shade-surface-face-dark,rgba(180,180,180,1)));transition:box-shadow 300ms ease,clip-path 250ms ease,background-image 250ms ease,transform 250ms ease;will-change:box-shadow,clip-path,background-image,transform;overflow:clip;clip-path:var(--fc-skeuo-inner-clip,inset(0 0 0 0 round 100em));box-shadow:var(--fc-skeuo-inner-shadow,0 0 0 0 inset rgba(5,5,5,0.1),-0.05em -0.05em 0.05em 0 inset rgba(5,5,5,0.25),0 0 0 0 inset rgba(5,5,5,0.1),0 0 0 0 inset rgba(255,255,255,0),0 0 0 0 inset rgba(255,255,255,0),0 0 0 0 inset rgba(255,255,255,0),-0.075em -0.25em 0.25em 0.1em inset rgba(5,5,5,0.25));transform:var(--fc-skeuo-inner-transform,scale(1));pointer-events:none;\">\r\n      <span style=\"position:relative;z-index:4;box-sizing:border-box;font-family:'Inter',sans-serif;font-size:16px;line-height:20px;letter-spacing:-0.05em;font-weight:500;color:rgba(0,0,0,0);background-image:linear-gradient(135deg,var(--flowcell-button-shade-text-dark,rgba(25,25,25,1)),var(--flowcell-button-shade-text-light,rgba(75,75,75,1)));-webkit-background-clip:text;background-clip:text;transition:transform 250ms ease;display:block;will-change:transform;text-shadow:rgba(0,0,0,0.1) 0 0 0.1em;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;transform:var(--fc-skeuo-label-transform,scale(1));pointer-events:none;\">{{label}}</span>\r\n    </div>\r\n  </div>\r\n</div>"
-};
-
 export const COLLECTIONS_POPOUT_PRESETS = [
-  { id: "default-gray", label: "Collections — Default Gray" },
-  { id: "green-highlight", label: "Collections — Green Highlight" }
+  { id: "default-gray", label: "Collections — Default Gray" }
 ] as const;
 export type PanelPopoutPresetId = typeof COLLECTIONS_POPOUT_PRESETS[number]["id"];
 
@@ -242,6 +222,8 @@ export function panelPopoutPresetPath(preset: PanelPopoutPresetId): string {
 }
 
 export function panelPopoutPresetFromPath(path: string): PanelPopoutPresetId | null {
+  // The retired green Collections choice opens the gray one; every popup Button is Default Gray.
+  if (path === "flowcell-preset:blender-collections/green-highlight") return "default-gray";
   return COLLECTIONS_POPOUT_PRESETS.find((preset) => panelPopoutPresetPath(preset.id) === path)?.id ?? null;
 }
 
@@ -251,12 +233,11 @@ export function applyPanelPopoutPreset(
 ): boolean {
   const placements = collectionsPresetPlacements(document, unit);
   if (!placements) return false;
-  if (preset === "green-highlight") document.skins[COLLECTIONS_GREEN_SKIN.id] = cloneButtonDocument(COLLECTIONS_GREEN_SKIN);
   const surface = document.surfaces[unit.surfaceId];
   placements.forEach((placement, index) => {
     const entry = COLLECTIONS_BUTTONS[index];
     Object.assign(placement, { x: entry.x, y: entry.y, width: entry.width, height: entry.height, zIndex: index,
-      skinOverrideId: preset === "green-highlight" ? COLLECTIONS_GREEN_SKIN.id : DEFAULT_BUTTON_SKIN_ID,
+      skinOverrideId: DEFAULT_BUTTON_SKIN_ID,
       textFitMode: "shrink", textAlignment: "skin", textOffsetX: 0, textOffsetY: 0,
       textSizeOverride: null, minimumFontSize: 8, matchHitboxToSkin: false, allowStretching: false,
       allowLabelResize: false, highlightOnHover: false,

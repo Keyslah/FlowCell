@@ -31,6 +31,7 @@
 .theme-library-swatches { display: flex; min-height: 70px; border-radius: 8px; overflow: hidden; }
 .theme-library-swatches span { flex: 1; min-width: 16px; }
 .theme-library-dialog footer { flex: 0 0 auto; margin-top: 20px; text-align: right; }
+.theme-library-dialog footer button + button { margin-left: 8px; }
 
 .theme-editor *,
 .theme-editor *::before,

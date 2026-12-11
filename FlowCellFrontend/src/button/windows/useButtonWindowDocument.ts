@@ -23,6 +23,16 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** A draft session's document as its window renders it: canonical rules applied over the draft. */
+export function mergeButtonWindowDraft(
+  draft: ButtonStateDocument,
+  canonical: ButtonStateDocument | null
+): ButtonStateDocument {
+  return withCanonicalPanelFanMotion(withCanonicalProgramPopoutThemes(
+    withCanonicalButtonInputs(withAddedCanonicalPanelButtons(withRemovedCanonicalButtons(draft, canonical), canonical), canonical), canonical
+  ), canonical);
+}
+
 export function useButtonWindowDocument(
   draftSessionId?: string
 ): ButtonWindowDocumentState {
@@ -59,9 +69,9 @@ export function useButtonWindowDocument(
     };
 
     const renderDraft = (document: ButtonStateDocument) => {
-      acceptDocument(withCanonicalProgramPopoutThemes(
-        withCanonicalButtonInputs(withAddedCanonicalPanelButtons(withRemovedCanonicalButtons(document, canonicalDocument), canonicalDocument), canonicalDocument), canonicalDocument
-      ));
+      if (!cancelled) {
+        setState({ document: mergeButtonWindowDraft(document, canonicalDocument), loading: false, error: null });
+      }
     };
 
     const acceptDraft = (document: ButtonStateDocument) => {

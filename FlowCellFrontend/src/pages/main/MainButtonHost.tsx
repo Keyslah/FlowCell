@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { ButtonHost } from "../../button/ButtonHost";
-import { getChippedConcreteButtonSkin } from "../../button/skins/chippedConcreteButtonSkin";
+import { getMainKeyButtonSkin, mainWindowSymbolSkin } from "../../button/skins/mainKeyButtonSkin";
 import { useMainKeyMaterial } from "../../button/skins/useMainKeyMaterial";
 import type {
   ButtonPlacement,
@@ -92,7 +92,10 @@ export function MainButtonHost({
       ? `Run ${placement.presentationOverride?.label || canonicalPresentationButton.label}.`
       : canonicalPresentationButton.label);
   const effectiveCanonical = { ...canonicalPresentationButton, tooltip, disabled: canonicalPresentationButton.disabled || Boolean(button.disabled) };
-  const sizedPlacement = targetHeightOverride === undefined
+  const isWindowControl = button.groupId === "top-right-actions";
+  const sizedPlacement = isWindowControl
+    ? { ...placement, width: button.width, height: button.height, textSizeOverride: 24 }
+    : targetHeightOverride === undefined
     ? placement
     : { ...placement, height: targetHeightOverride };
   const renderedPlacement = placement.presentationOverride && !placement.presentationOverride.tooltip?.trim()
@@ -101,7 +104,11 @@ export function MainButtonHost({
   const gridUsesCore = !absolute;
   const railPosition = useMainRailPosition(button, absolute, renderedPlacement.width, gridUsesCore);
   // Panel content draws inside the panel viewport (not absolute); header and rail keys always show.
-  const renderSkin = useMainKeyMaterial({ id: button.id, panel: !absolute });
+  // Picks are shared under the saved Button's id, the id every other window draws this key by.
+  const materialRenderer = useMainKeyMaterial({ id: canonical.id, panel: !absolute });
+  const renderSkin = isWindowControl
+    ? (source: ButtonSkin) => mainWindowSymbolSkin(materialRenderer?.(source) ?? source)
+    : materialRenderer;
 
   return (
     <span
@@ -120,7 +127,7 @@ export function MainButtonHost({
       }}
     >
       <ButtonHost
-        button={effectiveCanonical}
+        button={isWindowControl ? { ...effectiveCanonical, label: button.label } : effectiveCanonical}
         placement={renderedPlacement}
         skin={skin}
         renderSkin={renderSkin}
@@ -163,10 +170,14 @@ export function MainControlHost({
   onRequestContextMenu
 }: MainControlHostProps) {
   const isHeader = control.groupId === "top-left-actions" || control.groupId === "top-right-actions";
-  const skin = getChippedConcreteButtonSkin(control.label, isHeader ? control.width : undefined);
+  const isWindowControl = control.groupId === "top-right-actions";
+  const skin = getMainKeyButtonSkin(control.label, isHeader ? control.width : undefined);
   const height = targetHeightOverride ?? control.height;
   const railPosition = useMainRailPosition(control, absolute, control.width);
-  const renderSkin = useMainKeyMaterial({ id: control.id, panel: !absolute });
+  const materialRenderer = useMainKeyMaterial({ id: control.id, panel: !absolute });
+  const renderSkin = isWindowControl
+    ? (sourceSkin: ButtonSkin) => mainWindowSymbolSkin(materialRenderer?.(sourceSkin) ?? sourceSkin)
+    : materialRenderer;
   const canonicalControl: CanonicalButtonRecord = {
     id: control.id,
     role: "panel-owner",
@@ -202,7 +213,7 @@ export function MainControlHost({
     textOffsetX: 0,
     textOffsetY: 0,
     minimumFontSize: 8,
-    textSizeOverride: null,
+    textSizeOverride: isWindowControl ? 24 : null,
     allowLabelResize: false,
     matchHitboxToSkin: !isHeader,
     allowStretching: false,

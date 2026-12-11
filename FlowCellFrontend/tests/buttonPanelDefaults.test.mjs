@@ -12,9 +12,12 @@ const { applyPanelPopoutPreset, availablePanelPopoutPresets, availablePanelPopou
   panelPopoutPresetFromPath, panelPopoutPresetPath } = await compiled("button/state/buttonPanelPopoutPresets");
 const { validateButtonStateDocument } = await compiled("button/state/buttonStateValidation");
 const { buildButtonSettingsFile, buildTransientButtonPopoutSettingsDocument } = await compiled("button/state/buttonSettingsFile");
+const { cleanUpButtonDocumentSkins } = await compiled("button/state/buttonSkinCleanup");
+const { DEFAULT_BUTTON_SKIN } = await compiled("button/skins/defaultButtonSkin");
+const { buttonSymbolBarMarkup } = await compiled("button/skins/buttonSymbolBar");
 
 const gray = "skin-default-neutral";
-const concrete = "skin-chipped-concrete-family-default";
+const concrete = "skin-main-key-family-default";
 function addPanel(document, records) {
   document.surfaces.panel = { id: "panel", name: "Blender / Collections", kind: "panel", width: Math.max(960, records.length * 160),
     height: 640, placementIds: [], visualOverflowAllowance: 24, uniformButtonSize: null };
@@ -195,7 +198,7 @@ test("Load Default preserves unequal sizes and respects chosen spacing", () => {
 test("fresh managed Collections scripts receive the exact authored 17-control geometry and symbols", () => {
   const { document, records } = collectionsFixture();
   const mainBefore = structuredClone(document.surfaces.panel.placementIds.map((id) => document.placements[id]));
-  assert.equal(availablePanelPopoutPresetsForPanel(document, "Blender", "Collections").length, 2);
+  assert.equal(availablePanelPopoutPresetsForPanel(document, "Blender", "Collections").length, 1);
   const unit = ensureDefaultPanelPopout(document, records[0].id);
   const members = unit.memberPlacementIds.map((id) => document.placements[id]);
   assert.equal(members.length, 17);
@@ -212,17 +215,15 @@ test("fresh managed Collections scripts receive the exact authored 17-control ge
   assert.deepEqual(validateButtonStateDocument(document).issues, []);
 });
 
-test("Collections Green Highlight remains an explicit alternative and Default restores gray", () => {
+test("the retired green Collections choice opens Default Gray; gray is the only built-in choice", () => {
   const { document, records } = collectionsFixture();
   const unit = ensureDefaultPanelPopout(document, records[0].id);
-  assert.equal(applyPanelPopoutPreset(document, unit, "green-highlight"), true);
-  const placement = document.placements[unit.memberPlacementIds[0]];
-  const skin = document.skins[placement.skinOverrideId];
-  assert.match(skin.base, /--flowcell-button-color-surface:#8FDB0A/);
-  assert.match(skin.base, /--flowcell-button-color-text:#050505/);
+  assert.deepEqual(availablePanelPopoutPresets(document, unit).map(({ id }) => id), ["default-gray"]);
+  const preset = panelPopoutPresetFromPath("flowcell-preset:blender-collections/green-highlight");
+  assert.equal(preset, "default-gray");
+  assert.equal(applyPanelPopoutPreset(document, unit, preset), true);
+  assert.ok(unit.memberPlacementIds.every((id) => document.placements[id].skinOverrideId === gray));
   assert.equal(document.placements[`panel-${records[0].id}`].skinOverrideId, concrete);
-  assert.equal(applyPanelPopoutPreset(document, unit, "default-gray"), true);
-  assert.equal(placement.skinOverrideId, gray);
   assert.deepEqual(validateButtonStateDocument(document).issues, []);
 });
 
@@ -237,25 +238,97 @@ test("matching names cannot substitute for unknown source identities", () => {
 });
 
 test("built-in choices retain stable paths for last-used selection and layout restoration", () => {
-  for (const id of ["default-gray", "green-highlight"]) assert.equal(panelPopoutPresetFromPath(panelPopoutPresetPath(id)), id);
+  assert.equal(panelPopoutPresetFromPath(panelPopoutPresetPath("default-gray")), "default-gray");
   assert.equal(panelPopoutPresetFromPath("C:/custom/settings.json"), null);
 });
 
-test("named Collections choices round-trip through the existing isolated settings window path", () => {
+function oldGreenGrayCopy() {
+  // A Default Gray copy saved before the text moved with the face, recolored green (like Blue.json).
+  const skin = structuredClone(DEFAULT_BUTTON_SKIN);
+  return {
+    ...skin, id: "skin-old-green-copy", name: "Light green, black text, basic — 18 Buttons", metadata: {},
+    structure: skin.structure.replace("transition:transform var(--fc-skeuo-label-duration,250ms) ease;", "transition:transform 250ms ease;"),
+    base: skin.base.replace("--flowcell-button-highlight-on-hover:0;--flowcell-button-highlight-on-active:1;", "--flowcell-button-highlight-on-hover:1;")
+      .replace("--flowcell-button-color-surface:#E6E6E6;", "--flowcell-button-color-surface:#8FDB0A;")
+      .replace("--flowcell-button-color-text:#191919;", "--flowcell-button-color-text:#050505;"),
+    hover: skin.hover.replace("translateY(0.125em) scale(0.975)", "scale(0.975)"),
+    pressed: "--fc-skeuo-inner-transform: scale(0.975);", held: "--fc-skeuo-inner-transform: scale(0.975);"
+  };
+}
+
+test("a saved Pop file keeps each Button's symbol bar and refuses an unknown side", () => {
+  const { document, records } = collectionsFixture();
+  const unit = ensureDefaultPanelPopout(document, records[0].id);
+  const [first] = unit.memberPlacementIds;
+  document.placements[first].symbolBar = "under";
+  const target = { programName: "Blender", panelName: "Collections" };
+  const settings = buildButtonSettingsFile(document, unit.surfaceId, target);
+  const transient = buildTransientButtonPopoutSettingsDocument(document, settings, target, "collections-bar");
+  const loaded = transient.document.popoutUnits[transient.popoutUnitId].memberPlacementIds
+    .map((id) => transient.document.placements[id]);
+  assert.deepEqual(loaded.map((placement) => placement.symbolBar ?? null),
+    unit.memberPlacementIds.map((id) => document.placements[id].symbolBar ?? null));
+  assert.equal(loaded.filter((placement) => placement.symbolBar === "under").length, 1);
+  assert.deepEqual(validateButtonStateDocument(transient.document).issues, []);
+  const broken = structuredClone(settings);
+  broken.entries.find((entry) => entry.placement.symbolBar).placement.symbolBar = "diagonal";
+  assert.throws(() => buildTransientButtonPopoutSettingsDocument(document, broken, target, "collections-bad-bar"), /symbolBar/);
+});
+
+test("a saved Pop file with an old green gray copy opens on plain Default Gray with moving text", () => {
   const { document, records } = collectionsFixture();
   const unit = ensureDefaultPanelPopout(document, records[0].id);
   const canonicalBefore = structuredClone(document);
   const working = structuredClone(document);
-  applyPanelPopoutPreset(working, working.popoutUnits[unit.id], "green-highlight");
+  const copy = oldGreenGrayCopy();
+  working.skins[copy.id] = copy;
+  for (const id of working.popoutUnits[unit.id].memberPlacementIds) working.placements[id].skinOverrideId = copy.id;
   const settings = buildButtonSettingsFile(working, unit.surfaceId, { programName: "Blender", panelName: "Collections" });
   const transient = buildTransientButtonPopoutSettingsDocument(document, settings,
-    { programName: "Blender", panelName: "Collections" }, "collections-green-highlight");
+    { programName: "Blender", panelName: "Collections" }, "collections-old-green");
   const loadedUnit = transient.document.popoutUnits[transient.popoutUnitId];
   const loadedMembers = loadedUnit.memberPlacementIds.map((id) => transient.document.placements[id]);
   assert.equal(loadedMembers.length, 17);
   assert.equal(loadedMembers[4].presentationOverride.label, ">");
-  assert.equal(loadedMembers[5].presentationOverride.label, "<");
-  assert.ok(loadedMembers.every((placement) => transient.document.skins[placement.skinOverrideId].base.includes("#8FDB0A")));
-  assert.deepEqual(document, canonicalBefore, "Opening a named design must not alter the saved popup");
+  assert.ok(loadedMembers.every((placement) => placement.skinOverrideId === gray));
+  assert.equal(transient.document.skins[copy.id], undefined);
+  assert.match(transient.document.skins[gray].hover, /--fc-skeuo-label-transform: translateY\(0\.125em\) scale\(0\.975\);/);
+  // No green moves onto the Buttons: they draw Default Gray as it is, and themes color it.
+  for (const placement of loadedMembers) assert.equal(transient.document.themeOverrides[placement.id], undefined);
+  assert.deepEqual(document, canonicalBefore, "Opening a saved design must not alter the saved popup");
   assert.deepEqual(validateButtonStateDocument(transient.document).issues, []);
+});
+
+test("saved gray copies become plain Default Gray on load; Buttons keep only their own choices; an axis copy keeps its bar on the Button", () => {
+  const { document, records } = collectionsFixture();
+  const unit = ensureDefaultPanelPopout(document, records[0].id);
+  const [first, second, third, fourth] = unit.memberPlacementIds;
+  const copy = oldGreenGrayCopy();
+  // An earlier Align axis skin: green Default Gray plus one bar inside the label wrapper.
+  const barred = { ...structuredClone(copy), id: "skin-axis-bar", name: "Align X Left",
+    structure: copy.structure.replace(/(<span[^<>]*>\{\{label\}\})(<\/span>)/, `$1${buttonSymbolBarMarkup("left")}$2`) };
+  assert.notEqual(barred.structure, copy.structure);
+  const other = { ...structuredClone(DEFAULT_BUTTON_SKIN), id: "skin-other-markup", name: "Other markup", metadata: {},
+    structure: DEFAULT_BUTTON_SKIN.structure.replace("{{label}}", "{{label}}<i style=\"display:block\"></i>") };
+  for (const skin of [copy, barred, other]) document.skins[skin.id] = skin;
+  document.placements[first].skinOverrideId = copy.id;
+  document.placements[second].skinOverrideId = copy.id;
+  document.themeOverrides[second] = { colors: { surface: "#123456" }, hoverEnabled: false, activeEnabled: null,
+    hoverColor: null, activeColor: null };
+  document.placements[third].skinOverrideId = barred.id;
+  document.placements[fourth].skinOverrideId = other.id;
+  const folded = cleanUpButtonDocumentSkins(structuredClone(document));
+  assert.equal(folded.skins[copy.id], undefined);
+  assert.equal(folded.placements[first].skinOverrideId, gray);
+  assert.equal(folded.themeOverrides[first], undefined, "the copy's green and lift are not kept");
+  // A Button's own earlier choices are its own and stay exactly as they were.
+  assert.deepEqual(folded.themeOverrides[second], document.themeOverrides[second]);
+  assert.equal(folded.skins[barred.id], undefined);
+  assert.equal(folded.placements[third].skinOverrideId, gray);
+  assert.equal(folded.placements[third].symbolBar, "left");
+  for (const id of [first, second, fourth]) assert.equal(folded.placements[id].symbolBar, undefined);
+  assert.equal(folded.placements[fourth].skinOverrideId, other.id);
+  assert.ok(folded.skins[other.id]);
+  assert.deepEqual(validateButtonStateDocument(folded).issues, []);
+  assert.equal(cleanUpButtonDocumentSkins(folded), folded, "folding is stable");
 });

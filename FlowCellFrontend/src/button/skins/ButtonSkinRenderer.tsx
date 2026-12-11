@@ -22,9 +22,9 @@ import { compileButtonSkin, type CompiledButtonSkin } from "./skinCompiler";
 import { DEFAULT_BUTTON_SKIN } from "./defaultButtonSkin";
 import { BUTTON_SKIN_LABEL_TOKEN } from "./buttonSkinFormat";
 import {
-  mountChippedConcreteKeyTravel,
-  readChippedConcreteKeyTravel
-} from "./chippedConcreteKeyTravel";
+  mountRenderedKeyTravel,
+  readRenderedKeyTravel
+} from "./renderedKeyTravel";
 import {
   buttonTextFitAllowsMultipleLines,
   computeButtonTextFitPlan
@@ -52,6 +52,7 @@ import {
   updateButtonTextGlowCurve,
   type ButtonTextGlowLayer
 } from "./buttonTextGlow";
+import { applyButtonSymbolBar, type ButtonSymbolBar } from "./buttonSymbolBar";
 import {
   applyButtonSkinSurfaceThemeFallback,
   buttonHighlightFilter,
@@ -99,6 +100,8 @@ export interface ButtonSkinRendererProps {
   textOffsetY?: number;
   textGlow?: ButtonTextGlowMode | null;
   textGlowCurve?: readonly ProgramPopoutGradientCurvePoint[] | null;
+  /** The Button's own bar beside or across its text (an axis mark); any skin with a label can show it. */
+  symbolBar?: ButtonSymbolBar | null;
   minimumFontSize: number;
   textSizeOverride?: number;
   previewStackWords?: boolean;
@@ -1107,6 +1110,7 @@ export function ButtonSkinRenderer({
   textOffsetY = 0,
   textGlow = null,
   textGlowCurve = null,
+  symbolBar = null,
   minimumFontSize,
   textSizeOverride,
   previewStackWords,
@@ -1231,10 +1235,10 @@ export function ButtonSkinRenderer({
     ? `${compiled.skinId}:${compiled.sourceFingerprint}`
     : "uncompiled";
   const keyTravel = useMemo(
-    () => interactiveKeyTravel && compileResult.ok ? readChippedConcreteKeyTravel(renderedSkin.base) : null,
+    () => interactiveKeyTravel && compileResult.ok ? readRenderedKeyTravel(renderedSkin.base) : null,
     [interactiveKeyTravel, compileResult.ok, renderedSkin.base]
   );
-  const keyTravelRef = useRef<ReturnType<typeof mountChippedConcreteKeyTravel> | null>(null);
+  const keyTravelRef = useRef<ReturnType<typeof mountRenderedKeyTravel> | null>(null);
   const desiredSamplingState: ButtonVisualState = {
     hovered: (samplingState?.hovered ?? hovered) || hovered,
     pressed: (samplingState?.pressed ?? pressed) || pressed,
@@ -1526,7 +1530,7 @@ export function ButtonSkinRenderer({
   useLayoutEffect(() => {
     const core = mountedRef.current?.core;
     if (!core || !keyTravel) return;
-    const travel = mountChippedConcreteKeyTravel(core, keyTravel);
+    const travel = mountRenderedKeyTravel(core, keyTravel);
     keyTravelRef.current = travel;
     return () => {
       travel.dispose();
@@ -1559,6 +1563,11 @@ export function ButtonSkinRenderer({
     };
     // Follows every skin mount above; a Theme Text change reaches the paint it reads.
   }, [textGlowEnabled, compiled?.skinId, compiled?.sourceFingerprint, hasMeasurementConsumer, themeTextColor]);
+
+  useLayoutEffect(() => {
+    // After every skin mount, like the text glow above: the bar sits beside the freshly mounted label.
+    applyButtonSymbolBar(mountedRef.current?.labelNode ?? null, symbolBar);
+  }, [symbolBar, compiled?.skinId, compiled?.sourceFingerprint, hasMeasurementConsumer, themeTextColor]);
 
   useLayoutEffect(() => {
     const layer = mountedRef.current?.textGlow;

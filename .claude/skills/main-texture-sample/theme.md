@@ -30,7 +30,10 @@ node $S/build_keys_module.mjs <work>/package/keys FlowCellFrontend/src/button/sk
 
 `package_theme.py` applies `sample/grade.json` (the approved sample's grade) to every picture and refuses rails or a
 base that miss the shared frames. `build_keys_module.mjs` refuses any key whose travel, faces or bounds differ from
-the shipped keys, a cut that repeats its base key's picture, and any two keys sharing a picture.
+the shipped keys, a cut that repeats its base key's picture, and any two keys sharing a picture. It writes each key's
+`strip.webp` unchanged to `FlowCellFrontend/src/assets/main-key-sprites/<slug>/<key>.webp` (the module only imports
+them, like the Australian look; pictures never go into code) and refuses a sprite folder that already holds pictures:
+recycle the old one first.
 Copy `<work>/finished-assets/<slug>-base.webp` and `<slug>-rail-{program,panel,buttons,info}.webp` into
 `FlowCellFrontend/src/assets/backgrounds/`. These names must be new: a theme never overwrites another theme's pictures.
 
@@ -41,7 +44,7 @@ Copy `<work>/finished-assets/<slug>-base.webp` and `<slug>-rail-{program,panel,b
    Labels follow the sample (`sample/tone-report.json` "labels"):
    - `lit`: keep `LIT_LABEL` / `litLabel` (`LIGHT` = the job's `labels.color`, default 255,255,255).
    - `cut`: drop `LIGHT`, `LIT_LABEL` and `litLabel`, and call `renderedKeyTwin({ material: <CONST>_KEY_MATERIAL, name: "<Name>" })`
-     without `label`. The saved Chipped Concrete engraved label then stays as it is.
+     without `label`. The saved Main key's engraved label then stays as it is.
 2. **`src/button/skins/useMainKeyMaterial.ts`**: import the twin, then add `let <camel>Keys` / `let <camel>Loading`.
    Add an `ensureKeys()` branch that loads `import("./<camel>Keys")` exactly like the Nordic Moss branch, and add
    `: material === <CONST>_KEY_MATERIAL ? <camel>Keys` to `currentKeys()`. These looks have a render per key, so
@@ -77,6 +80,10 @@ Copy `<work>/finished-assets/<slug>-base.webp` and `<slug>-rail-{program,panel,b
 
 - In `FlowCellFrontend`, run `npx tsc --noEmit` and `npm run test:button` (all must pass).
 - In `FlowCellFrontend/src-tauri`, run `cargo test bundled_main_looks`.
+- Put the theme's keys in the skin library, one skin per render, in a folder named after the theme:
+  `node .claude/skills/main-texture-sample/scripts/export_theme_skins.mjs <repo> "flowcellbackend/local/Button editor/Skins" "<Name>"`
+  (after `npx tsc -p FlowCellFrontend/tsconfig.button-tests.json`; add the theme to the script's `LOOKS` list first).
+  The library holds only the shipped themes' folders, `DefaultGray button` and `Final Skull`.
 - Add a new top entry to `PROGRAM_SUMMARY.txt` (CRLF file, keep CRLF). Cover what the theme is, the textures with their
   Fab listing ids, sizes and grade, the work folder and the validation run.
 - Rebuild and restart the development FlowCell once, in the background:

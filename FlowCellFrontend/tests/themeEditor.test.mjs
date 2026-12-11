@@ -19,7 +19,6 @@ test("switching Main looks during key loading uses the current material", async 
   const compiled = ts.transpileModule(source, { compilerOptions: {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS
   } }).outputText;
-  const mossKeys = { material: "moss" };
   const nordicKeys = { material: "nordic-moss" };
   const lavaKeys = { material: "icelandic-lava-sand" };
   const gravelKeys = { material: "shrubland-australian-gravel" };
@@ -41,13 +40,14 @@ test("switching Main looks during key loading uses the current material", async 
     },
     "./mainKeyVariants": {
       claimMainKeySlot: () => {}, releaseMainKeySlot: () => {}, mainKeySlot: () => undefined,
-      mainKeySlotsVersion: () => 0, subscribeMainKeySlots: () => () => {}
+      mainKeyPreferredSlot: () => undefined, mainKeySlotsVersion: () => 0, subscribeMainKeySlots: () => () => {}
     },
-    "./renderedKeyTwin": { renderedKeyGroup: () => "k100" },
-    "./concreteMossKeyTwin": {
-      CONCRETE_MOSS_KEY_MATERIAL: "concrete-moss", MAIN_KEY_MATERIAL_ATTRIBUTE: "data-flowcell-main-key-material",
-      concreteMossKeyTwin: () => "moss"
+    "./mainKeyPicks": {
+      mainKeyPicksVersion: () => 0, publishMainKeyPick: () => {}, readMainKeyPick: () => undefined,
+      subscribeMainKeyPicks: () => () => {}
     },
+    "./renderedKeys": { MAIN_KEY_MATERIAL_ATTRIBUTE: "data-flowcell-main-key-material" },
+    "./renderedKeyTwin": { chooseRenderedKey: () => undefined, renderedKeyGroup: () => "k100" },
     "./nordicMossKeyTwin": {
       NORDIC_MOSS_KEY_MATERIAL: "nordic-moss", nordicMossKeyTwin: () => "nordic-moss"
     },
@@ -57,7 +57,6 @@ test("switching Main looks during key loading uses the current material", async 
     "./shrublandAustralianGravelKeyTwin": {
       SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL: "shrubland-australian-gravel", shrublandAustralianGravelKeyTwin: () => "shrubland-australian-gravel"
     },
-    "./concreteMossKeys": { CONCRETE_MOSS_KEYS: mossKeys },
     "./nordicMossKeys": { NORDIC_MOSS_KEYS: nordicKeys },
     "./icelandicLavaSandKeys": { ICELANDIC_LAVA_SAND_KEYS: lavaKeys },
     "./shrublandAustralianGravelKeys": { SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS: gravelKeys }
@@ -72,7 +71,7 @@ test("switching Main looks during key loading uses the current material", async 
   assert.equal(exports.useMainKeyMaterialReady(), false, "Main is still waiting for its saved appearance");
   material = "concrete-moss";
   changed();
-  assert.equal(exports.useMainKeyMaterial(), undefined);
+  assert.equal(exports.useMainKeyMaterial(), undefined, "a retired look draws the saved skins");
   material = "nordic-moss";
   changed();
   assert.equal(exports.useMainKeyMaterialReady(), false);
@@ -98,12 +97,58 @@ test("switching Main looks during key loading uses the current material", async 
   assert.equal(exports.useMainKeyMaterialReady(), false);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(exports.useMainKeyMaterial({ id: "button-1" })({}), "shrubland-australian-gravel");
-  material = "concrete-moss";
-  changed();
-  assert.equal(exports.useMainKeyMaterial()({}), "moss");
   material = "chipped-concrete";
   changed();
   assert.equal(exports.useMainKeyMaterial(), undefined);
+});
+
+test("a window whose Buttons draw no Main key never loads the Main look's pictures", async () => {
+  const source = read("src", "button", "skins", "useMainKeyMaterial.ts");
+  const compiled = ts.transpileModule(source, { compilerOptions: {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS
+  } }).outputText;
+  const imported = [];
+  const modules = {
+    react: {
+      useSyncExternalStore: (subscribe, snapshot) => { subscribe(() => {}); return snapshot(); },
+      useLayoutEffect: () => {}, useMemo: (factory) => factory(), useRef: (current) => ({ current })
+    },
+    "./mainKeyVariants": {
+      claimMainKeySlot: () => {}, releaseMainKeySlot: () => {}, mainKeySlot: () => undefined,
+      mainKeyPreferredSlot: () => undefined, mainKeySlotsVersion: () => 0, subscribeMainKeySlots: () => () => {}
+    },
+    "./mainKeyPicks": {
+      mainKeyPicksVersion: () => 0, publishMainKeyPick: () => {}, readMainKeyPick: () => undefined,
+      subscribeMainKeyPicks: () => () => {}
+    },
+    "./renderedKeys": { MAIN_KEY_MATERIAL_ATTRIBUTE: "data-flowcell-main-key-material" },
+    "./renderedKeyTwin": { chooseRenderedKey: () => undefined, renderedKeyGroup: () => "k100" },
+    "./nordicMossKeyTwin": { NORDIC_MOSS_KEY_MATERIAL: "nordic-moss", nordicMossKeyTwin: () => "nordic-moss" },
+    "./icelandicLavaSandKeyTwin": {
+      ICELANDIC_LAVA_SAND_KEY_MATERIAL: "icelandic-lava-sand", icelandicLavaSandKeyTwin: () => "icelandic-lava-sand"
+    },
+    "./shrublandAustralianGravelKeyTwin": {
+      SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL: "shrubland-australian-gravel",
+      shrublandAustralianGravelKeyTwin: () => "shrubland-australian-gravel"
+    },
+    "./nordicMossKeys": { NORDIC_MOSS_KEYS: {} },
+    "./icelandicLavaSandKeys": { ICELANDIC_LAVA_SAND_KEYS: {} },
+    "./shrublandAustralianGravelKeys": { SHRUBLAND_AUSTRALIAN_GRAVEL_KEYS: {} }
+  };
+  const exports = {};
+  const document = { documentElement: { getAttribute: () => "nordic-moss" } };
+  class Observer { observe() {} disconnect() {} }
+  new Function("exports", "require", "document", "MutationObserver", "console", compiled)(exports, (name) => {
+    if (/^\.\/(?:nordicMoss|icelandicLavaSand|shrublandAustralianGravel)Keys$/.test(name)) imported.push(name);
+    return modules[name];
+  }, document, Observer, console);
+  assert.equal(exports.useMainKeyMaterial(), undefined);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(imported, [], "Fans, Pop-outs and program windows without a Main key load no key pictures");
+  exports.useMainKeyMaterial({ id: "button-1", follow: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(imported, ["./nordicMossKeys"], "the first Button that draws a Main key loads the look");
+  assert.equal(exports.useMainKeyMaterial({ id: "button-1", follow: true })({}), "nordic-moss");
 });
 
 function parsedColorFallbacks(source) {
@@ -445,9 +490,9 @@ test("a rendered look hides editor controls only after the page change is commit
     markEditorDirty: () => {}, pageValue: "main", defaultThemePageAppearance,
     setPageAppearances: (change) => { draft = change(draft); }
   });
-  update((page) => { page.assets["background-image"] = { mode: "concrete-moss", path: null }; });
+  update((page) => { page.assets["background-image"] = { mode: "nordic-moss", path: null }; });
   assert.equal(renderedMainTheme(committed.main), null);
-  assert.equal(renderedMainTheme(draft.main)?.label, "Concrete Moss");
+  assert.equal(renderedMainTheme(draft.main)?.label, "Nordic Moss");
 
   const accept = themeCallback("ThemeEditorPage.tsx", "acceptCommittedTheme", {
     dirtyPlacementIds: { current: new Set() }, editorDirty: { current: true },
@@ -458,7 +503,7 @@ test("a rendered look hides editor controls only after the page change is commit
     setCommittedPageAppearances: (change) => { committed = change(committed); }
   });
   accept({}, draft.main);
-  assert.equal(renderedMainTheme(committed.main)?.label, "Concrete Moss");
+  assert.equal(renderedMainTheme(committed.main)?.label, "Nordic Moss");
 });
 
 test("a successful Apply clears one-shot skin assignment intents", () => {
@@ -1055,29 +1100,34 @@ test("Theme and managed-window Layout schemas remain independent in both load or
   assert.match(packageJson.scripts["test:button"], /tests\/themeModelBehavior\.test\.mjs/);
 });
 
-test("legacy Concrete backgrounds remain visible only when already selected", () => {
+test("retired Main backgrounds draw as the default look and are gone from the editor", () => {
   const editor = read("src", "pages", "theme", "ThemeEditorPage.tsx");
   const runtime = read("src", "theme", "themeRuntime.ts");
-  assert.match(editor, /\{current\.mode === "concrete" && <option value="concrete">Concrete<\/option>\}/);
+  assert.doesNotMatch(editor, /<option value="(?:concrete|concrete-moss|chipped-concrete|plastered-wall-03)">/);
   assert.doesNotMatch(editor, /Choose a preset|handleMainThemePreset/);
-  assert.match(runtime, /import concreteBackground from "\.\.\/assets\/backgrounds\/concrete\.jpg";/);
-  assert.match(runtime, /\bmode === "concrete"\s*\?\s*`url\("\$\{concreteBackground\}"\)`/);
-  const concrete = readFileSync(path.join(root, "src", "assets", "backgrounds", "concrete.jpg"));
-  assert.deepEqual([...concrete.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  assert.doesNotMatch(runtime, /concrete/i);
+  for (const mode of ["concrete", "concrete-moss", "chipped-concrete", "plastered-wall-03"]) {
+    const appearance = defaultThemePageAppearance("main");
+    appearance.assets["background-image"] = { mode, path: null };
+    assert.equal(renderedMainTheme(appearance)?.backgroundImageMode, "shrubland-australian-gravel", mode);
+  }
+  const retired = ["concrete.jpg", "chipped-concrete.jpg", "concrete-moss-base.webp",
+    ...["program", "panel", "buttons", "info"].map((railId) => `concrete-moss-rail-${railId}.webp`)];
+  for (const file of retired) assert.equal(existsSync(path.join(root, "src", "assets", "backgrounds", file)), false, file);
 });
 
-test("Concrete Moss stacks a page-sized base slab, rendered rail slabs and the Buttons", () => {
+test("Main looks stack a page-sized base slab, rendered rail slabs and the Buttons", () => {
   const editor = read("src", "pages", "theme", "ThemeEditorPage.tsx");
   const runtime = read("src", "theme", "themeRuntime.ts");
   const railSurface = read("src", "components", "RailSurface.tsx");
   const css = read("src", "pages", "main", "mainPage.css");
   assert.doesNotMatch(editor, /<option value="(?:chipped-concrete|plastered-wall-03)">/);
   // The page itself is the base level: one page-sized slab picture, see-through past its edges.
-  assert.match(runtime, /import concreteMossBase from "\.\.\/assets\/backgrounds\/concrete-moss-base\.webp";/);
-  assert.match(runtime, /\bmode === "concrete-moss"\s*\?\s*`url\("\$\{concreteMossBase\}"\)`/);
+  assert.match(runtime, /import nordicMossBase from "\.\.\/assets\/backgrounds\/nordic-moss-base\.webp";/);
+  assert.match(runtime, /\bmode === "nordic-moss"\s*\?\s*`url\("\$\{nordicMossBase\}"\)`/);
   assert.match(runtime, /\["--flowcell-main-background-fill", "transparent"\]/);
   assert.match(runtime, /\["--flowcell-main-base-mask", `url\("\$\{base\}"\)`\]/);
-  assert.match(runtime, /"concrete-moss": railSlabEntries\(concreteMossBase, CONCRETE_MOSS_RAIL_SLABS\)/);
+  assert.match(runtime, /"nordic-moss": railSlabEntries\(nordicMossBase, NORDIC_MOSS_RAIL_SLABS\)/);
   assert.match(css, /background-color: var\(--flowcell-main-background-fill, var\(--flowcell-main-background-color, #8F4C33\)\);/);
   // Shrubland is the default Main look: "Default" resolves to it, and the Main page gets it with nothing saved.
   assert.match(runtime, /const mode = renderedMainTheme\(appearance\)\?\.backgroundImageMode/);
@@ -1090,7 +1140,7 @@ test("Concrete Moss stacks a page-sized base slab, rendered rail slabs and the B
   assert.match(railSurface, /maskPosition: `\$\{-\(MAIN_PAGE_BASE_OFFSET\.left \+ slabLeft\)\}px \$\{-\(MAIN_PAGE_BASE_OFFSET\.top \+ slabTop\)\}px`/);
   assert.match(runtime, /mainWindowShadow: appearance\.pageId === "main" \? mainSlabLook\(appearance\) === null : undefined/);
   assert.match(runtime, /if \(current\.label !== "main"\) return;/);
-  const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "concrete-moss-base.webp"));
+  const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "nordic-moss-base.webp"));
   assert.equal(base.subarray(0, 4).toString("latin1"), "RIFF");
   assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
   assert.equal(existsSync(path.join(root, "src", "assets", "backgrounds", "chipped-concrete.jpg")), false);
@@ -1118,46 +1168,68 @@ test("Concrete Moss stacks a page-sized base slab, rendered rail slabs and the B
   assert.match(runtime, /\["--flowcell-main-rail-backdrop-filter", "none"\]/);
   assert.match(runtime, /`--flowcell-main-rail-\$\{cssRailId\}-slab`/);
   for (const railId of ["program", "panel", "buttons", "info"]) {
-    assert.match(runtime, new RegExp(`"${railId}-rail": \\{ url: concreteMossRail`));
-    const slab = readFileSync(path.join(root, "src", "assets", "backgrounds", `concrete-moss-rail-${railId}.webp`));
+    assert.match(runtime, new RegExp(`"${railId}-rail": \\{ url: nordicMossRail`));
+    const slab = readFileSync(path.join(root, "src", "assets", "backgrounds", `nordic-moss-rail-${railId}.webp`));
     assert.equal(slab.subarray(0, 4).toString("latin1"), "RIFF");
     assert.equal(slab.subarray(8, 12).toString("latin1"), "WEBP");
   }
 });
 
-test("Concrete Moss is its own Main look: moss slabs, and Main alone draws its keys as moss twins", () => {
-  const editor = read("src", "pages", "theme", "ThemeEditorPage.tsx");
+test("Main picks the key material and every window paints saved Main keys in it", () => {
   const runtime = read("src", "theme", "themeRuntime.ts");
   const host = read("src", "button", "ButtonHost.tsx");
   const mainHost = read("src", "pages", "main", "MainButtonHost.tsx");
-  assert.match(editor, /<option value="concrete-moss">Concrete Moss<\/option>/);
-  assert.match(runtime, /import concreteMossBase from "\.\.\/assets\/backgrounds\/concrete-moss-base\.webp";/);
-  assert.match(runtime, /\bmode === "concrete-moss"\s*\?\s*`url\("\$\{concreteMossBase\}"\)`/);
-  assert.match(runtime, /"concrete-moss": railSlabEntries\(concreteMossBase, CONCRETE_MOSS_RAIL_SLABS\)/);
-  for (const railId of ["program", "panel", "buttons", "info"]) {
-    assert.match(runtime, new RegExp(`"${railId}-rail": \\{ url: concreteMossRail`));
-    const slab = readFileSync(path.join(root, "src", "assets", "backgrounds", `concrete-moss-rail-${railId}.webp`));
-    assert.equal(slab.subarray(0, 4).toString("latin1"), "RIFF");
-    assert.equal(slab.subarray(8, 12).toString("latin1"), "WEBP");
-  }
-  const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "concrete-moss-base.webp"));
-  assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
-  // Only the Main look sets the key material, and it is cleared for every other look.
-  assert.match(runtime, /mainKeyMaterial: appearance\.pageId === "main"\s*\? mainSlabLook\(appearance\) === "concrete-moss" \? CONCRETE_MOSS_KEY_MATERIAL/);
-  assert.match(runtime, /mainSlabLook\(appearance\) === "nordic-moss" \? NORDIC_MOSS_KEY_MATERIAL\s*:/);
-  assert.match(runtime, /mainSlabLook\(appearance\) === "icelandic-lava-sand" \? ICELANDIC_LAVA_SAND_KEY_MATERIAL\s*:/);
-  assert.match(runtime, /mainSlabLook\(appearance\) === "shrubland-australian-gravel" \? SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL : null/);
+  // Only the Main page sets the key material; a Main page without a rendered look paints saved keys in the default look.
+  assert.match(runtime, /mainKeyMaterial: appearance\.pageId === "main"\s*\? mainSlabLook\(appearance\) === "nordic-moss" \? NORDIC_MOSS_KEY_MATERIAL/);
+  assert.match(runtime, /mainSlabLook\(appearance\) === "icelandic-lava-sand" \? ICELANDIC_LAVA_SAND_KEY_MATERIAL\s*:\s*SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL\s*: undefined/);
   assert.match(runtime, /if \(update\.mainKeyMaterial !== undefined\) root\.setAttribute\(MAIN_KEY_MATERIAL_ATTRIBUTE, update\.mainKeyMaterial \?\? ""\);/);
   // The swap is draw-only: sizing and family centering still come from the saved key.
-  assert.match(host, /const drawnSkin = useMemo\(\(\) => renderSkin \? renderSkin\(skin\) : skin, \[renderSkin, skin\]\);/);
+  assert.match(host, /const drawsMainKey = useMemo\(\(\) => !renderSkin && renderedKeyGroup\(skin\) !== null, \[renderSkin, skin\]\);/);
+  assert.match(host, /const followMainLook = useMainKeyMaterial\(drawsMainKey \? \{ id: canonicalButton\.id, follow: true \} : undefined\);/);
+  assert.match(host, /const drawnSkin = useMemo\(\(\) => \{\s*const painted = paintSkin \? paintSkin\(skin\) : skin;\s*return finishSkin \? finishSkin\(painted\) : painted;\s*\}, \[finishSkin, paintSkin, skin\]\);/);
   assert.match(host, /<ButtonSkinRenderer\s+skin=\{drawnSkin\}/);
   assert.match(host, /centerSkinInRect=\{skin !== assignedSkin \? familySkinCentering : undefined\}/);
-  // Main's own hosts are the only callers; Pop-outs, Fans and the Buttons Editor never pass a swap.
+  // Main's own hosts claim the pictures; Pop-outs, Fans and the Buttons Editor follow Main's picks inside ButtonHost.
   assert.equal((mainHost.match(/renderSkin=\{renderSkin\}/g) ?? []).length, 2);
   for (const file of [["src", "button", "ButtonSurface.tsx"], ["src", "button", "editor", "ButtonWorkspace.tsx"]]) {
     assert.doesNotMatch(read(...file), /renderSkin|useMainKeyMaterial/);
   }
 });
+
+test("Main's minimize, maximize and close look the same on Main and in the Buttons Editor", () => {
+  const operations = read("src", "button", "state", "mainPageButtonOperations.ts");
+  const mainPage = read("src", "pages", "main", "MainPage.tsx");
+  const mainHost = read("src", "pages", "main", "MainButtonHost.tsx");
+  const surfaceRenderer = read("src", "button", "ButtonRenderer.tsx");
+  // One rule: the Pop control's saved skin and size, the control's symbol, 24 px white text.
+  assert.match(operations, /const button = document\?\.buttons\[buttonId\("buttons-pop-selection"\)\];/);
+  assert.match(operations, /entry\.groupId === "top-right-actions" && buttonId\(entry\.id\) === button\.id\);/);
+  assert.match(operations, /button: \{ \.\.\.button, label: control\.label \},\s*placement: \{ \.\.\.placement, width, height, textSizeOverride: 24 \},\s*skin: pop\?\.skin \?\? getMainKeyButtonSkin\("Pop", width\)/);
+  // Main reads the same Pop look and paints the symbol after its key picture.
+  assert.match(mainPage, /const popLook = resolveFlowCellMainPagePopLook\(buttonDocument\);/);
+  assert.match(mainPage, /skin: popLook\?\.skin \?\? getMainKeyButtonSkin\("Pop", button\.width\)/);
+  assert.doesNotMatch(mainPage, /popPresentation/);
+  assert.equal((mainHost.match(/mainWindowSymbolSkin\(materialRenderer\?\.\((?:source|sourceSkin)\) \?\? (?:source|sourceSkin)\)/g) ?? []).length, 2);
+  assert.doesNotMatch(mainHost, /function windowSymbolSkin/);
+  // Every other window (the Buttons Editor's canvas) draws them through the shared surface renderer.
+  assert.match(surfaceRenderer, /resolveFlowCellMainPageWindowControl\(document, owner, saved\)/);
+  assert.match(surfaceRenderer, /button=\{mainWindowControl\?\.button \?\? button\}\s*placement=\{drawnPlacement\}\s*skin=\{mainWindowControl\?\.skin \?\? skin\}\s*finishSkin=\{mainWindowControl \? mainWindowSymbolSkin : undefined\}/);
+  assert.match(surfaceRenderer, /width: drawnPlacement\.width,\s*height: drawnPlacement\.height,/);
+});
+
+// Each key's frame strip is its own WebP file, loaded only where a window draws that key (like the Australian look).
+function assertKeyPictureFiles(keys, folder) {
+  const pattern = new RegExp(`^import \\w+ from "\\.\\./\\.\\./assets/main-key-sprites/${folder}/(k\\d{3}(?:[a-z]|-\\d+)?)\\.webp";`, "gm");
+  const names = [...keys.matchAll(pattern)].map((match) => match[1]);
+  assert.equal(names.length, 133);
+  assert.equal(new Set(names).size, 133);
+  for (const name of names) {
+    const strip = readFileSync(path.join(root, "src", "assets", "main-key-sprites", folder, `${name}.webp`));
+    assert.equal(strip.subarray(8, 12).toString("latin1"), "WEBP", name);
+  }
+  assert.match(keys, /registerBundledKeySprite\(key\.spriteUrl\)/);
+  assert.doesNotMatch(keys, /data:image|UklGR/, "no key picture is written into the code");
+}
 
 test("Nordic Moss is its own Main look: forest floor base, Mossy Ground rails and its own key pictures", () => {
   const editor = read("src", "pages", "theme", "ThemeEditorPage.tsx");
@@ -1175,13 +1247,14 @@ test("Nordic Moss is its own Main look: forest floor base, Mossy Ground rails an
   const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "nordic-moss-base.webp"));
   assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
   const keys = read("src", "button", "skins", "nordicMossKeys.ts");
-  assert.match(keys, /export const NORDIC_MOSS_KEYS: ConcreteMossKeySet = \{/);
-  assert.equal((keys.match(/^ {2}"k\d{3}[a-z]?": \{ sprite: "UklGR/gm) ?? []).length, 47);
+  assert.match(keys, /export const NORDIC_MOSS_KEYS: RenderedKeySet = \{/);
+  assert.equal((keys.match(/^ {2}"k\d{3}[a-z]?": \{ sprite: "", spriteUrl: \w+,/gm) ?? []).length, 47);
   // Extra renders so keys of one width each draw their own picture (15 width-100 keys show at once).
-  assert.equal((keys.match(/^ {2}"k\d{3}-\d+": \{ sprite: "UklGR/gm) ?? []).length, 86);
+  assert.equal((keys.match(/^ {2}"k\d{3}-\d+": \{ sprite: "", spriteUrl: \w+,/gm) ?? []).length, 86);
   assert.equal((keys.match(/^ {2}"k100(?:[a-z]|-\d+)?": /gm) ?? []).length, 20);
+  assertKeyPictureFiles(keys, "nordic-moss");
   const main = read("src", "pages", "main", "MainButtonHost.tsx");
-  assert.match(main, /useMainKeyMaterial\(\{ id: button\.id, panel: !absolute \}\)/);
+  assert.match(main, /useMainKeyMaterial\(\{ id: canonical\.id, panel: !absolute \}\)/);
   assert.match(main, /useMainKeyMaterial\(\{ id: control\.id, panel: !absolute \}\)/);
 });
 
@@ -1201,12 +1274,13 @@ test("Icelandic lava sand is its own Main look with matching base, rails and key
   const base = readFileSync(path.join(root, "src", "assets", "backgrounds", "icelandic-lava-sand-base.webp"));
   assert.equal(base.subarray(8, 12).toString("latin1"), "WEBP");
   const keys = read("src", "button", "skins", "icelandicLavaSandKeys.ts");
-  assert.match(keys, /export const ICELANDIC_LAVA_SAND_KEYS: ConcreteMossKeySet = \{/);
-  assert.equal((keys.match(/^ {2}"k\d{3}[a-z]?": \{ sprite: "UklGR/gm) ?? []).length, 47);
+  assert.match(keys, /export const ICELANDIC_LAVA_SAND_KEYS: RenderedKeySet = \{/);
+  assert.equal((keys.match(/^ {2}"k\d{3}[a-z]?": \{ sprite: "", spriteUrl: \w+,/gm) ?? []).length, 47);
   // Extra renders so keys of one width each draw their own picture (15 width-100 keys show at once).
-  assert.equal((keys.match(/^ {2}"k\d{3}-\d+": \{ sprite: "UklGR/gm) ?? []).length, 86);
+  assert.equal((keys.match(/^ {2}"k\d{3}-\d+": \{ sprite: "", spriteUrl: \w+,/gm) ?? []).length, 86);
   assert.equal((keys.match(/^ {2}"k100(?:[a-z]|-\d+)?": /gm) ?? []).length, 20);
+  assertKeyPictureFiles(keys, "icelandic-lava-sand");
   const main = read("src", "pages", "main", "MainButtonHost.tsx");
-  assert.match(main, /useMainKeyMaterial\(\{ id: button\.id, panel: !absolute \}\)/);
+  assert.match(main, /useMainKeyMaterial\(\{ id: canonical\.id, panel: !absolute \}\)/);
   assert.match(main, /useMainKeyMaterial\(\{ id: control\.id, panel: !absolute \}\)/);
 });

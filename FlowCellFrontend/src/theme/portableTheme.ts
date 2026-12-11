@@ -15,6 +15,7 @@ import {
   resolveEmbeddedButtonSkinFamilySource
 } from "../button/skins/buttonSkinFamily.js";
 import { isButtonTextGlowCurve, isButtonTextGlowSetting } from "../button/skins/buttonTextGlow.js";
+import { isButtonSymbolBarSetting } from "../button/skins/buttonSymbolBar.js";
 import {
   applyThemeFile, captureThemeFile, isFlowCellThemeFile, listThemePlacements,
   placementMatchesThemeTarget, type FlowCellThemeFile, type ThemeTarget
@@ -469,8 +470,9 @@ export function isPortableTheme(value: unknown): value is PortableTheme {
     if (typeof presentation.button.label !== "string" || typeof presentation.button.tooltip !== "string") return false;
     const placement = presentation.placement;
     if (![placement.x, placement.y, placement.width, placement.height, placement.zIndex].every(finite) || placement.width <= 0 || placement.height <= 0) return false;
-    if (!keysAllowed(placement, [...PLACEMENT_PRESENTATION_KEYS, "textGlow", "textGlowCurve"]) || PLACEMENT_PRESENTATION_KEYS.some((key) => !Object.hasOwn(placement, key))) return false;
-    if (!isButtonTextGlowSetting(placement.textGlow) || !isButtonTextGlowCurve(placement.textGlowCurve)) return false;
+    if (!keysAllowed(placement, [...PLACEMENT_PRESENTATION_KEYS, "textGlow", "textGlowCurve", "symbolBar"]) || PLACEMENT_PRESENTATION_KEYS.some((key) => !Object.hasOwn(placement, key))) return false;
+    if (!isButtonTextGlowSetting(placement.textGlow) || !isButtonTextGlowCurve(placement.textGlowCurve) ||
+        !isButtonSymbolBarSetting(placement.symbolBar)) return false;
     if (Object.keys(presentation.button).some((key) => !["label", "tooltip", "defaultTextFitMode", "activationAnimation", "activationBehavior"].includes(key))) return false;
   }
   const seen = new Set<string>();

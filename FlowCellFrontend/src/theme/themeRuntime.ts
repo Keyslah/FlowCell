@@ -2,12 +2,6 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { makeSafeTauriUnlisten } from "../lib/safeTauriUnlisten.js";
-import concreteBackground from "../assets/backgrounds/concrete.jpg";
-import concreteMossBase from "../assets/backgrounds/concrete-moss-base.webp";
-import concreteMossRailButtons from "../assets/backgrounds/concrete-moss-rail-buttons.webp";
-import concreteMossRailInfo from "../assets/backgrounds/concrete-moss-rail-info.webp";
-import concreteMossRailPanel from "../assets/backgrounds/concrete-moss-rail-panel.webp";
-import concreteMossRailProgram from "../assets/backgrounds/concrete-moss-rail-program.webp";
 import nordicMossBase from "../assets/backgrounds/nordic-moss-base.webp";
 import nordicMossRailButtons from "../assets/backgrounds/nordic-moss-rail-buttons.webp";
 import nordicMossRailInfo from "../assets/backgrounds/nordic-moss-rail-info.webp";
@@ -24,7 +18,7 @@ import shrublandAustralianGravelRailButtons from "../assets/backgrounds/shrublan
 import shrublandAustralianGravelRailInfo from "../assets/backgrounds/shrubland-australian-gravel-rail-info.webp";
 import shrublandAustralianGravelRailPanel from "../assets/backgrounds/shrubland-australian-gravel-rail-panel.webp";
 import shrublandAustralianGravelRailProgram from "../assets/backgrounds/shrubland-australian-gravel-rail-program.webp";
-import { CONCRETE_MOSS_KEY_MATERIAL, MAIN_KEY_MATERIAL_ATTRIBUTE } from "../button/skins/concreteMossKeyTwin.js";
+import { MAIN_KEY_MATERIAL_ATTRIBUTE } from "../button/skins/renderedKeys.js";
 import { NORDIC_MOSS_KEY_MATERIAL } from "../button/skins/nordicMossKeyTwin.js";
 import { ICELANDIC_LAVA_SAND_KEY_MATERIAL } from "../button/skins/icelandicLavaSandKeyTwin.js";
 import { SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL } from "../button/skins/shrublandAustralianGravelKeyTwin.js";
@@ -250,7 +244,7 @@ interface ThemePageCssUpdate {
   assets: ReadonlyArray<readonly [string, string | null]>;
   /** Main page updates only: whether the main window keeps its system frame shadow. */
   mainWindowShadow?: boolean;
-  /** Main page updates only: the material Main draws its Chipped Concrete keys in (null = as saved). */
+  /** Main page updates only: the Main look every window paints Main keys in. */
   mainKeyMaterial?: string | null;
 }
 
@@ -271,15 +265,6 @@ type RailSlabSet = Readonly<Record<string, {
   size: readonly [number, number];
   face: readonly [number, number, number, number];
 }>>;
-
-// Concrete Moss is the same three levels and the same slab sizes rendered in Key Studio's Concrete Moss, with the
-// chunk pieces and round bites replaced by long, gradual worn stretches along every edge.
-const CONCRETE_MOSS_RAIL_SLABS: RailSlabSet = {
-  "program-rail": { url: concreteMossRailProgram, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
-  "panel-rail": { url: concreteMossRailPanel, size: [445, 1316], face: [31.095, 32.002, 357.935, 1209.251] },
-  "buttons-rail": { url: concreteMossRailButtons, size: [1382, 1316], face: [30.994, 32.013, 1294.733, 1205.483] },
-  "info-rail": { url: concreteMossRailInfo, size: [517, 1316], face: [31.074, 32.001, 429.647, 1208.476] }
-};
 
 // Nordic Moss rails are Mossy Ground, with the same rail geometry and framing as the other rendered slab looks.
 const NORDIC_MOSS_RAIL_SLABS: RailSlabSet = {
@@ -331,7 +316,6 @@ function railSlabEntries(base: string, slabs: RailSlabSet): Array<readonly [stri
 }
 
 const MAIN_SLAB_LOOKS = {
-  "concrete-moss": railSlabEntries(concreteMossBase, CONCRETE_MOSS_RAIL_SLABS),
   "nordic-moss": railSlabEntries(nordicMossBase, NORDIC_MOSS_RAIL_SLABS),
   "icelandic-lava-sand": railSlabEntries(icelandicLavaSandBase, ICELANDIC_LAVA_SAND_RAIL_SLABS),
   "shrubland-australian-gravel": railSlabEntries(shrublandAustralianGravelBase, SHRUBLAND_AUSTRALIAN_GRAVEL_RAIL_SLABS)
@@ -350,7 +334,7 @@ function mainRailSlabCssEntries(
   const look = mainSlabLook(appearance);
   const values = look ? new Map(MAIN_SLAB_LOOKS[look]) : null;
   // All looks set the same properties, so this list clears them when no look applies.
-  return MAIN_SLAB_LOOKS["concrete-moss"].map(([property]) => [property, values?.get(property) ?? null] as const);
+  return MAIN_SLAB_LOOKS["shrubland-australian-gravel"].map(([property]) => [property, values?.get(property) ?? null] as const);
 }
 
 function buildThemePageCssUpdate(appearance: ThemePageAppearance): ThemePageCssUpdate {
@@ -363,29 +347,25 @@ function buildThemePageCssUpdate(appearance: ThemePageAppearance): ThemePageCssU
         const mode = effectiveThemePageAssetMode(assetDefinition, asset);
         const cssValue = mode === "none"
           ? "none"
-          : mode === "concrete"
-            ? `url("${concreteBackground}")`
-            : mode === "concrete-moss"
-                ? `url("${concreteMossBase}")`
-                : mode === "nordic-moss"
-                  ? `url("${nordicMossBase}")`
-                : mode === "icelandic-lava-sand"
-                  ? `url("${icelandicLavaSandBase}")`
-                : mode === "shrubland-australian-gravel"
-                  ? `url("${shrublandAustralianGravelFaintShadowBase}")`
-                : mode === "custom" && asset.path
-                  ? cssUrl(asset.path)
-                  : null;
+          : mode === "nordic-moss"
+            ? `url("${nordicMossBase}")`
+          : mode === "icelandic-lava-sand"
+            ? `url("${icelandicLavaSandBase}")`
+          : mode === "shrubland-australian-gravel"
+            ? `url("${shrublandAustralianGravelFaintShadowBase}")`
+          : mode === "custom" && asset.path
+            ? cssUrl(asset.path)
+            : null;
         return [assetDefinition.cssProperty, cssValue] as const;
       }),
       ...mainRailSlabCssEntries(appearance)
     ],
     mainWindowShadow: appearance.pageId === "main" ? mainSlabLook(appearance) === null : undefined,
+    // Saved Main keys carry no picture, so a page without a rendered look paints them in the default look.
     mainKeyMaterial: appearance.pageId === "main"
-      ? mainSlabLook(appearance) === "concrete-moss" ? CONCRETE_MOSS_KEY_MATERIAL
-        : mainSlabLook(appearance) === "nordic-moss" ? NORDIC_MOSS_KEY_MATERIAL
-            : mainSlabLook(appearance) === "icelandic-lava-sand" ? ICELANDIC_LAVA_SAND_KEY_MATERIAL
-              : mainSlabLook(appearance) === "shrubland-australian-gravel" ? SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL : null
+      ? mainSlabLook(appearance) === "nordic-moss" ? NORDIC_MOSS_KEY_MATERIAL
+        : mainSlabLook(appearance) === "icelandic-lava-sand" ? ICELANDIC_LAVA_SAND_KEY_MATERIAL
+          : SHRUBLAND_AUSTRALIAN_GRAVEL_KEY_MATERIAL
       : undefined
   };
 }
