@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "flowcell_frontend"
-version = "0.1.23"
+version = "0.1.25"
 dependencies = [
  "image",
  "rfd",
