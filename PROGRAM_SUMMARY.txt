@@ -1,3 +1,7 @@
+2026-12-11 Collections Restore description and FlowCell v0.1.26
+- Corrected the Restore description: selected snapshots swap with existing originals; selected Trash or Archive objects restore as copies and move an existing original to Trash. Original collection membership is used when available.
+- Updated the Blender catalog, development and installed owned source, Button records/states, and default appearance; development Button revision 1140 -> 1141 and installed revision 1560 -> 1561. Bumped the app version 0.1.25 -> 0.1.26. The development release build and restart succeeded; the installed Blender 5.2 add-on was updated on disk and requires a reload or restart. Installation and release validation are in progress.
+
 2026-12-11 README donation link and AI skill hover guidance
 - Added a Donate badge at the top of README.md linking to Stripe. GitHub controls link navigation and does not reliably honor a request to open README links in a new tab.
 - Updated docs/ai-skills.md and .claude/skills/skin-author/SKILL.md for native Pop/Fan hover shapes; updated the installed layout, flowcell-fanout-buttons, and react-tauri-button-skin-contract skills to match.

@@ -9253,7 +9253,7 @@
       "placement-3": {
         "button": {
           "label": "restore",
-          "tooltip": "Restore selected stored objects to their source collections; snapshots swap places with the current original and hide it.",
+          "tooltip": "Restore selected snapshots, Trash, or Archive objects to their original collections when available. Snapshots swap with existing originals; for Trash or Archive, existing originals move to Trash.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -10874,7 +10874,7 @@
       "placement-58": {
         "button": {
           "label": "restore",
-          "tooltip": "Restore selected stored objects to their source collections; snapshots swap places with the current original and hide it.",
+          "tooltip": "Restore selected snapshots, Trash, or Archive objects to their original collections when available. Snapshots swap with existing originals; for Trash or Archive, existing originals move to Trash.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
