@@ -1,3 +1,6 @@
+2026-12-11 FlowCell executable icon
+- The main Tauri configuration explicitly selects icons/icon.ico so development and installed executable builds embed the hand-drawn Flow icon as well as the installer.
+
 2026-12-11 Setup Organization profile Buttons in Startup
 - Install Button now places generated organizer Buttons in Windows / Startup and explains that an assigned shortcut works with the FlowCell window closed while the background service runs. If Startup is missing, installation reports that instead of silently choosing another panel. Saving a profile alone still saves the profile; Install Button creates its Button.
 - Updated the source page and Windows README; Setup Organization catalog version 1.3.4 -> 1.3.5. Updated the matching development and installed owned page files and installed writable catalog page, preserving their other files. Backups are in flowcellbackend/local/backups/setup-organization-startup-20261211-175139. The installed writable catalog remains at 1.3.4; the new release catalog uses 1.3.5.
