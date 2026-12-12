@@ -28,8 +28,9 @@ ON/red OFF icons, and AutoHotkey runtime are bundled in the application; neither
 the toggle nor background startup needs a checkout, development tools, or the UI.
 With AutoHotkey on, the installed backend handles Startup panel shortcuts and
 bound Windows Screenshots buttons after sign-in, even with the frontend closed.
-Users can keep Screenshots in Utility or a custom Windows panel, choose their
-own folder, and assign their own shortcut. Start Menu launch runs the
+New Windows setups place Screenshots and Toggle Monitors in Startup. Users can
+move Screenshots to another Windows panel, choose their own folder, and assign
+their own shortcut. Start Menu launch runs the
 existing preflight and connects to that same installed background backend.
 Writable data is `%APPDATA%\FlowCell\local`, including the existing canonical
 `button-system/button-state.json`, bindings, layouts, logs and program data.

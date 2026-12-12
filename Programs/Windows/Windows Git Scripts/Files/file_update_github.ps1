@@ -1,4 +1,4 @@
-# Description: With your project's folder path on the clipboard, click to push the current branch to GitHub. If you have file changes, enter a commit message to include all additions, edits, and deletions.
+# Description: Commit changes and push the clipboard repository to GitHub.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 

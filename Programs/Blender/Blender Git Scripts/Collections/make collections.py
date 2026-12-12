@@ -1,4 +1,4 @@
-# Description: Make Collections: create system collections and move other collections and loose objects into Live, including hidden content and nested collections.
+# Description: Create Live, Snapshots, Trash, and Archive collections for existing objects.
 
 from __future__ import annotations
 

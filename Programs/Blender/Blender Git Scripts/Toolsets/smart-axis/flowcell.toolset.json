@@ -3,7 +3,7 @@
   "id": "blender.smart-axis",
   "version": "1.1.5",
   "label": "smart axis",
-  "tooltip": "Smart Axis Lock stores selected object bounds, cycles pinned axis sides, and can run live while scaling.",
+  "tooltip": "Pin object bounds while scaling.",
   "kind": "toolset",
   "program": "Blender",
   "source": "smart axis.py",
@@ -28,7 +28,7 @@
     {
       "slot": "cycle_x",
       "label": "X",
-      "tooltip": "Cycle Smart Axis X between none, minus, and plus pinning.",
+      "tooltip": "Cycle the X-axis pins.",
       "payload": {
         "command": "cycle_x",
         "action": "cycle_x"
@@ -37,7 +37,7 @@
     {
       "slot": "cycle_y",
       "label": "Y",
-      "tooltip": "Cycle Smart Axis Y between none, minus, and plus pinning.",
+      "tooltip": "Cycle the Y-axis pins.",
       "payload": {
         "command": "cycle_y",
         "action": "cycle_y"
@@ -46,7 +46,7 @@
     {
       "slot": "cycle_z",
       "label": "Z",
-      "tooltip": "Cycle Smart Axis Z between none, minus, and plus pinning.",
+      "tooltip": "Cycle the Z-axis pins.",
       "payload": {
         "command": "cycle_z",
         "action": "cycle_z"

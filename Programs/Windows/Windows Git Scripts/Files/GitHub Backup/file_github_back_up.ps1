@@ -5,7 +5,7 @@ param(
     [string]$BackupFlavor = 'GitHub'
 )
 
-# Description: With your project's folder path on the clipboard, click to save a dated copy, including uncommitted files. The first time, choose where to save it. Future backups go there automatically.
+# Description: Dated backup of the clipboard folder, with a Git snapshot when available.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 

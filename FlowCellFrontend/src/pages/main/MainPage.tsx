@@ -1501,15 +1501,14 @@ export default function MainPage() {
     for (const button of Object.values(buttonDocument.buttons)) {
       const identity = button.sourceIdentity;
       if (!identity || button.role === "tool-set-child") continue;
+      // Main draws a Button only from its own Main placement, never from another window's.
+      const rank = (surfaceId: string) => {
+        const kind = buttonDocument.surfaces[surfaceId]?.kind;
+        return kind === "panel" ? 0 : kind === "main" ? 1 : null;
+      };
       const placement = Object.values(buttonDocument.placements)
-        .filter((candidate) => candidate.buttonId === button.id)
-        .sort((left, right) => {
-          const rank = (placementId: string) => {
-            const kind = buttonDocument.surfaces[buttonDocument.placements[placementId]?.surfaceId]?.kind;
-            return kind === "panel" ? 0 : kind === "main" ? 1 : 2;
-          };
-          return rank(left.id) - rank(right.id) || left.id.localeCompare(right.id);
-        })[0];
+        .filter((candidate) => candidate.buttonId === button.id && rank(candidate.surfaceId) !== null)
+        .sort((left, right) => rank(left.surfaceId)! - rank(right.surfaceId)! || left.id.localeCompare(right.id))[0];
       if (!placement) continue;
       const skin = buttonDocument.skins[placement.skinOverrideId ?? button.defaultSkinId];
       if (!skin) continue;

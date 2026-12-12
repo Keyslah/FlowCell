@@ -73,7 +73,7 @@
     {
       "slot": "toggle_hide_cutter",
       "label": "HC",
-      "tooltip": "Hide cutters and move them to Trash after a successful Boolean.",
+      "tooltip": "Hide cutters in the trash.",
       "payload": {
         "command": "toggle_hide_cutter",
         "action": "toggle_hide_cutter"

@@ -3,7 +3,7 @@
   "id": "blender.remesh",
   "version": "1.1.4",
   "label": "remesh",
-  "tooltip": "Create, update, and apply Blender Remesh modifiers from a compact FlowCell tool set.",
+  "tooltip": "Remesh modifier controls.",
   "kind": "toolset",
   "program": "Blender",
   "source": "remesh.py",
@@ -21,32 +21,32 @@
     {
       "slot": "set_voxel_size_mm",
       "label": "0.10",
-      "tooltip": " voxel size mm"
+      "tooltip": "Voxel size in millimeters."
     },
     {
       "slot": "set_adaptivity",
       "label": "0.00",
-      "tooltip": "Click this Button, then type the voxel adaptivity."
+      "tooltip": "Voxel adaptivity."
     },
     {
       "slot": "set_octree_depth",
       "label": "6",
-      "tooltip": "Click this Button, then type the octree depth."
+      "tooltip": "Octree depth."
     },
     {
       "slot": "set_scale",
       "label": "0.90",
-      "tooltip": "Click this Button, then type the block scale."
+      "tooltip": "Block scale."
     },
     {
       "slot": "set_threshold",
       "label": "0.10",
-      "tooltip": "Click this Button, then type the sharp threshold."
+      "tooltip": "Sharp threshold."
     },
     {
       "slot": "set_sharpness",
       "label": "1.00",
-      "tooltip": "Click this Button, then type the sharpness."
+      "tooltip": "Remesh sharpness."
     },
     {
       "slot": "toggle_smooth_shading",

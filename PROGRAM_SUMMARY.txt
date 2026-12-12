@@ -1,3 +1,28 @@
+2026-12-11 Setup Organization profile Buttons in Startup
+- Install Button now places generated organizer Buttons in Windows / Startup and explains that an assigned shortcut works with the FlowCell window closed while the background service runs. If Startup is missing, installation reports that instead of silently choosing another panel. Saving a profile alone still saves the profile; Install Button creates its Button.
+- Updated the source page and Windows README; Setup Organization catalog version 1.3.4 -> 1.3.5. Updated the matching development and installed owned page files and installed writable catalog page, preserving their other files. Backups are in flowcellbackend/local/backups/setup-organization-startup-20261211-175139. The installed writable catalog remains at 1.3.4; the new release catalog uses 1.3.5.
+- JavaScript syntax and Git whitespace checks passed; both changed page files match across all 3 updated package copies. No tests, rebuild or restart were run, as requested. The saved-profile release exporter and live page, installation, shortcut and background execution remain unverified.
+
+2026-12-11 Windows Startup buttons
+- Changed the Windows catalog defaults for Screenshots and Toggle Monitors from Utility -> Startup in both the development and installed writable catalogs. Their source packages remain in their existing catalog folders.
+- Moved the two original development Buttons and their source records from Utility -> Startup, preserving their labels, shortcuts, positions and Pop membership. Development Button-state revision: 1134 -> 1135. The installed originals were already in Startup; separately customized copies remain in Utility. Backups are in flowcellbackend/local/backups/windows-startup-buttons-20261211-174503.
+- No tests, build, installation or restart were run, as requested. Existing open views and the next captured release profile were not verified. The saved-profile exporter requires each installed owner's panel to match a catalog source; the separately customized Utility copies have no matching Utility entry for these two sources after this change, so a profile-based release needs reconciliation.
+
+2026-12-11 Local-only FlowCell Backup
+- Moved the FlowCell Backup source package from the Windows Git Scripts catalog to Windows Local Scripts and removed its bundled source registration. Existing private Button copies remain available. GitHub Backup remains a separate catalog utility.
+- Build, installation and GitHub sync were deferred at the user's request.
+
+2026-12-11 Fill Gear and Hex are Main keys again; Main draws only its own placements
+- Fill Gear (Blender / Utility) and Hex (Blender / Shapes) drew as Default Gray pills on Main. In the development Button document they had no Main panel placement, only their Fan placements, and Main borrowed the Fan placement and its gray skin because their scripts sit in those panel folders.
+- Cause: the 2026-12-03 manual edit "Installed Blender appearance in the development copy of Latest" (revision 1109) copied the installed Fans into development and added Fill Gear and Hex there, but never added their Main panel placements. No app code removed them; the installed document always had them. Revisions 1086 (2026-11-04) and 1108 (2026-12-03) had neither Button; 1122 (2026-12-10) had both, Fan-only.
+- Data: revision 1132 gave both their Main key placement (Main key family default skin, label-sized at the panel row height: Fill Gear 72 on Utility, Hex 72 on the uniform Shapes panel); revision 1133 (edited while FlowCell was stopped, backup button-system/backups/button-state.before-fill-gear-spot-r1132-20261211.json) put Fill Gear at (336, 53), keeping the row lithophane, Center Hole, split, origin geo, Fill Gear, Transform. Checked on screen in the repo build: both draw as Main keys. Every script Button now has a Main placement.
+- Code (MainPage.tsx canonicalPresentationsBySource): Main draws a panel script only from the Button's own panel or Main placement, never from another window's. A temporary startup repair that created missing Main placements was removed again: nothing in the app produces that state.
+- Changed MainPage.tsx and this summary. Validation: TypeScript passes; buttonSystem, mainRailCentering, windowsSetup, buttonPanelDefaults and mainButtonSizing tests pass (290 of 290).
+
+2026-12-11 FlowCell app icon
+- Replaced the Tauri application and optional launcher icons with the original hand-drawn Flow lettering on a white circle with transparent corners. The 1024 x 1024 PNG master is FlowCellFrontend/src-tauri/icons/flowcell-icon.png; both ICO files contain 16, 24, 32, 48, 64, 128 and 256 px sizes.
+- The compiled application and launcher have not been rebuilt; their embedded icons change only when their respective binaries are rebuilt. No tests were run.
+
 2026-12-11 Blender package versions agree; all button tests pass
 - Align: the Blender program list (flowcell.program.json) pinned alignment-tools at 1.4.5 while the package said 1.4.7 (earlier uncommitted work). FlowCell reads only the program-list number, so installs never saw 1.4.7 and 6 tests failed. The pin and the Blender default appearance theme's Align dependency now say 1.4.7, matching the package and default-appearance-provenance.json. An installed Align on an older version updates on FlowCell's next start; a version update only adds missing child slots and leaves existing Buttons' positions and skins as they are.
 - XYZ Dimensions: the default appearance theme and the provenance file now say 1.0.6, like the package and the pin (the 1.0.6 bump earlier today left them at 1.0.5, so applying the default theme would have seen XYZ as a different version). The provenance file's Boolean entry went from 1.1.6 to 1.1.7, matching everything else. A script now finds every Blender source's pin, package, theme and provenance versions in agreement.
@@ -1954,3 +1979,19 @@ Update Rules For This File
 
 2026-11-20 Blender Collections removal:
 - Removed the Cycle Collection Button, its catalog package and private bridge actions; Blender Collections declares 17 Buttons instead of 18.
+2026-12-11 Blender and Windows Button descriptions and New Collection
+- Updated 53 agreed saved Button descriptions and corresponding source records and Tool Set manifests, including 49 matching entries in the bundled Blender default appearance. Shapes and Boolean descriptions remain as saved; Align and Flat owner descriptions remain as saved. Setup Organization now generates the agreed generic profile description.
+- Blender New Collection uses the active selected object's collection, preferring the active collection when it contains that object; without a selected object it uses the active collection. The prior Button state is backed up under flowcellbackend/local/backups/tooltip-update-20261211-173137.
+- Validation: inspected the 53 Button text changes against the previous state, parsed the Blender action Python and Tool Set/appearance JSON, and checked the changed tracked files for whitespace errors. Automated tests and live Blender interaction were not run. Blender must reload or resync the FlowCell add-on before the New Collection behavior changes take effect.
+- Release rebuild was started by mistake and interrupted at the user's request; it did not complete. The previous compiled frontend was launched directly without building. Do not rebuild again unless the user explicitly requests it.
+2026-12-11 Windows Utility shortcycle and Snapshots made local-only
+- Removed windows.shortcycle and windows.snapshots from the Windows bundled-source catalog; recycled their Windows Git Scripts package folders. Their existing Windows Utility Button records and local packages remain in place, and the local shortcycle record is detached from bundled synchronization. Removed the shortcycle bundled enablement entry and preserved its three dedicated checks under its local package.
+- Updated the existing local Windows Utility Snapshots relay to use the current shared Screenshots engine, with the previous Temp Shots path as fallback. Other programs' Snapshot buttons and shared capture behavior were not changed. Package checks no longer expect the two removed Git packages.
+- Validation: source and registration inspection only; no automated tests, rebuild, restart, or live Button interaction at the user's request. Existing local packages and their runtime data are retained.
+2026-12-11 Align All, Boolean HC and monitor descriptions
+- Updated Blender Align All to describe centering on the active object across all axes, with Shift for world origin and Control for the 3D cursor. Set Boolean HC to the exact requested wording, "Hide cutters it in the trash." Updated Toggle Monitors, including Odyssey and Dummy, to "Toggle monitor selection on or off and remember the layout." Updated saved Button data, package manifests, and matching bundled Blender appearance entries.
+- Validation: inspected saved Button records and parsed changed JSON; no automated tests, rebuild, restart, or live UI verification at the user's request.
+2026-12-11 Boolean HC description correction
+- Corrected the saved and bundled Boolean HC description to "Hide cutters in the trash." Parsed the five changed JSON files. No tests, rebuild, restart, or live UI verification were run.
+2026-12-11 Make Collections description correction
+- Added "Create" to the saved and bundled Make Collections description: "Create Live, Snapshots, Trash, and Archive collections for existing objects." No tests, rebuild, restart, or live UI verification were run.

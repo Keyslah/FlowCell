@@ -52,19 +52,6 @@
   "supportsToolsetManifests": false,
   "bundledSources": [
     {
-      "id": "windows.flowcell-backup",
-      "version": "1.1.0",
-      "panelName": "Files",
-      "sourcePath": "Windows Git Scripts/Files/FlowCell Backup",
-      "importKind": "script",
-      "displayLabel": "FlowCell Back Up",
-      "sourceKind": "script",
-      "required": false,
-      "dependencies": [],
-      "installEffects": [],
-      "installOnAdd": true
-    },
-    {
       "id": "windows.save-clipboard-text",
       "version": "1.1.0",
       "panelName": "Files",
@@ -134,7 +121,7 @@
     {
       "id": "windows.temp-shots",
       "version": "1.1.1",
-      "panelName": "Utility",
+      "panelName": "Startup",
       "sourcePath": "Windows Git Scripts/Utility/Screenshots",
       "importKind": "script",
       "displayLabel": "Screenshots",
@@ -147,7 +134,7 @@
     {
       "id": "windows.toggle-monitors",
       "version": "1.1.0",
-      "panelName": "Utility",
+      "panelName": "Startup",
       "sourcePath": "Windows Git Scripts/Utility/Toggle Monitors",
       "importKind": "script",
       "displayLabel": "Toggle Monitors",
@@ -171,36 +158,8 @@
       "installOnAdd": true
     },
     {
-      "id": "windows.snapshots",
-      "version": "1.1.0",
-      "panelName": "Utility",
-      "sourcePath": "Windows Git Scripts/Utility/Snapshots",
-      "importKind": "script",
-      "displayLabel": "Snapshots",
-      "sourceKind": "script",
-      "required": false,
-      "dependencies": [],
-      "installEffects": ["Adds a fixed-box repeated capture mode that saves beside the Screenshots folder."],
-      "installIfMissing": true,
-      "installOnAdd": true
-    },
-    {
-      "id": "windows.shortcycle",
-      "version": "1.1.0",
-      "panelName": "Utility",
-      "sourcePath": "Windows Git Scripts/Utility/shortcycle",
-      "importKind": "script",
-      "installIfMissing": true,
-      "displayLabel": "shortcycle",
-      "sourceKind": "script",
-      "required": false,
-      "dependencies": [],
-      "installEffects": ["Adds shortcycle with a saved per-Button shortcut list and a cycle that resets each FlowCell session."],
-      "installOnAdd": true
-    },
-    {
       "id": "windows.setup-organization",
-      "version": "1.3.4",
+      "version": "1.3.5",
       "panelName": "Files",
       "sourcePath": "Windows Git Scripts/Files/Setup Organization",
       "importKind": "script",

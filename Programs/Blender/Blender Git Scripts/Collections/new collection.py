@@ -1,4 +1,4 @@
-# Description: Prompt for a name and create a new child collection near the selected object.
+# Description: Create a child collection in the selected object's collection or the active collection.
 
 from __future__ import annotations
 

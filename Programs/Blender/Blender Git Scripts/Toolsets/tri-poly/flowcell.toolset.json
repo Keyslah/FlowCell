@@ -3,7 +3,7 @@
   "id": "blender.tri-poly",
   "version": "1.1.3",
   "label": "tri poly",
-  "tooltip": "Create triangle and regular polygon prism shapes from a compact Tri & Poly tool set.",
+  "tooltip": "Triangular and polygonal prisms.",
   "kind": "toolset",
   "program": "Blender",
   "source": "tri poly.py",
@@ -12,7 +12,7 @@
     {
       "slot": "triangle_equilateral",
       "label": "Equal ",
-      "tooltip": "Create an equilateral triangular prism.",
+      "tooltip": "Equilateral triangular prism.",
       "payload": {
         "command": "triangle_equilateral",
         "action": "triangle_equilateral"
@@ -21,7 +21,7 @@
     {
       "slot": "triangle_isosceles",
       "label": "Isosceles ",
-      "tooltip": "Create an isosceles triangular prism.",
+      "tooltip": "Isosceles triangular prism.",
       "payload": {
         "command": "triangle_isosceles",
         "action": "triangle_isosceles"
@@ -30,7 +30,7 @@
     {
       "slot": "triangle_50",
       "label": "Angle",
-      "tooltip": "Create a triangular prism with the typed apex angle.",
+      "tooltip": "Triangular prism with the specified apex angle.",
       "payload": {
         "command": "triangle_50",
         "action": "triangle_50"
@@ -39,7 +39,7 @@
     {
       "slot": "triangle_right",
       "label": "Right",
-      "tooltip": "Create a right triangular prism.",
+      "tooltip": "Right triangular prism.",
       "payload": {
         "command": "triangle_right",
         "action": "triangle_right"
@@ -48,7 +48,7 @@
     {
       "slot": "triangle_scalene",
       "label": "Scalene",
-      "tooltip": "Create a scalene triangular prism.",
+      "tooltip": "Scalene triangular prism.",
       "payload": {
         "command": "triangle_scalene",
         "action": "triangle_scalene"
@@ -57,7 +57,7 @@
     {
       "slot": "polygon_create",
       "label": "Create",
-      "tooltip": "Create a regular polygon prism using the staged side count.",
+      "tooltip": "Regular polygon prism.",
       "payload": {
         "command": "polygon_create",
         "action": "polygon_create"
@@ -66,12 +66,12 @@
     {
       "slot": "angle_input",
       "label": "50",
-      "tooltip": "Click anywhere on this Button, then type the triangular prism apex angle."
+      "tooltip": "Triangular prism apex angle."
     },
     {
       "slot": "sides_input",
       "label": "15",
-      "tooltip": "Click anywhere on this Button, then type the regular polygon side count."
+      "tooltip": "Number of polygon sides."
     }
   ],
   "layout": {

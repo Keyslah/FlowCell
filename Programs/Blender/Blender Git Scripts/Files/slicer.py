@@ -1,4 +1,4 @@
-# Description: Export the selected meshes as STL files and open them in your slicer. The first time, choose which slicer to use.
+# Description: Export selected meshes as STL files to the chosen slicer.
 from __future__ import annotations
 
 import ctypes

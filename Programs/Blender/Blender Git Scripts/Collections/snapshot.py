@@ -1,4 +1,4 @@
-# Description: Snapshot selected objects from anywhere, preserving their source collections for Back and Restore.
+# Description: Copy selected objects into the Snapshots collection.
 
 from __future__ import annotations
 

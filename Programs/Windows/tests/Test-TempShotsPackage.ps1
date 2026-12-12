@@ -4,7 +4,6 @@ Set-StrictMode -Version Latest
 $windowsRoot = Split-Path -Parent $PSScriptRoot
 $repoRoot = Split-Path -Parent (Split-Path -Parent $windowsRoot)
 $sourcePath = Join-Path $windowsRoot 'Windows Git Scripts\Utility\Screenshots\Screenshots.ps1'
-$snapshotsPath = Join-Path $windowsRoot 'Windows Git Scripts\Utility\Snapshots\Snapshots.ps1'
 $backendPath = Join-Path $repoRoot 'flowcellbackend\FlowCellBackend.ahk'
 $helperPath = Join-Path $repoRoot 'flowcellbackend\helpers\TempShotsCapture.ahk'
 $testScriptPath = Join-Path $PSScriptRoot 'Test-TempShotsCapture.ahk'
@@ -29,9 +28,6 @@ $tokens = $null
 $parseErrors = $null
 [void][Management.Automation.Language.Parser]::ParseFile($sourcePath, [ref]$tokens, [ref]$parseErrors)
 Assert-True (@($parseErrors).Count -eq 0) 'The Temp Shots package has PowerShell parse errors.'
-$snapshotParseErrors = $null
-[void][Management.Automation.Language.Parser]::ParseFile($snapshotsPath, [ref]$tokens, [ref]$snapshotParseErrors)
-Assert-True (@($snapshotParseErrors).Count -eq 0) 'The Snapshots package has PowerShell parse errors.'
 $source = [IO.File]::ReadAllText($sourcePath)
 $backend = [IO.File]::ReadAllText($backendPath)
 $helper = [IO.File]::ReadAllText($helperPath)

@@ -9166,7 +9166,7 @@
       "placement-0": {
         "button": {
           "label": "snapshot",
-          "tooltip": "Snapshot selected objects from anywhere, preserving their source collections for Back and Restore.",
+          "tooltip": "Copy selected objects into the Snapshots collection.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -9311,7 +9311,7 @@
       "placement-6": {
         "button": {
           "label": "<",
-          "tooltip": "Cycle forward through the original anywhere in the scene and its snapshots, one visible object at a time.",
+          "tooltip": "Cycle through a selected object's snapshots, one visible at a time.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -9514,7 +9514,7 @@
       "placement-13": {
         "button": {
           "label": "Make Collections",
-          "tooltip": "Make Collections: create system collections and move other collections and loose objects into Live, including hidden content and nested collections.",
+          "tooltip": "Create Live, Snapshots, Trash, and Archive collections for existing objects.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -9601,7 +9601,7 @@
       "placement-16": {
         "button": {
           "label": "+collection",
-          "tooltip": "Prompt for a name and create a new child collection near the selected object.",
+          "tooltip": "Create a child collection in the selected object's collection or the active collection.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -9630,7 +9630,7 @@
       "placement-17": {
         "button": {
           "label": "sort",
-          "tooltip": "Sort by visibility: visible objects become Live, matching invisible family objects become Snapshots as s#, and other invisible objects become Trash as t#.",
+          "tooltip": "Visible objects to Live; matching hidden versions to Snapshots; other hidden objects to Trash.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -10729,7 +10729,7 @@
       "placement-53": {
         "button": {
           "label": "All",
-          "tooltip": "Center bounds; Alt: align object origins to the active origin. Shift: world; Control: cursor.",
+          "tooltip": "Center the selection to the active object across all axes. Shift: world origin; Control: 3D cursor.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -10816,7 +10816,7 @@
       "placement-56": {
         "button": {
           "label": "snapshot",
-          "tooltip": "Snapshot selected objects from anywhere, preserving their source collections for Back and Restore.",
+          "tooltip": "Copy selected objects into the Snapshots collection.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -10961,7 +10961,7 @@
       "placement-61": {
         "button": {
           "label": "<",
-          "tooltip": "Cycle forward through the original anywhere in the scene and its snapshots, one visible object at a time.",
+          "tooltip": "Cycle through a selected object's snapshots, one visible at a time.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -11077,7 +11077,7 @@
       "placement-65": {
         "button": {
           "label": "Make Collections",
-          "tooltip": "Make Collections: create system collections and move other collections and loose objects into Live, including hidden content and nested collections.",
+          "tooltip": "Create Live, Snapshots, Trash, and Archive collections for existing objects.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -11106,7 +11106,7 @@
       "placement-66": {
         "button": {
           "label": "+collection",
-          "tooltip": "Prompt for a name and create a new child collection near the selected object.",
+          "tooltip": "Create a child collection in the selected object's collection or the active collection.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -11135,7 +11135,7 @@
       "placement-67": {
         "button": {
           "label": "sort",
-          "tooltip": "Sort by visibility: visible objects become Live, matching invisible family objects become Snapshots as s#, and other invisible objects become Trash as t#.",
+          "tooltip": "Visible objects to Live; matching hidden versions to Snapshots; other hidden objects to Trash.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -12121,7 +12121,7 @@
       "placement-102": {
         "button": {
           "label": "remesh",
-          "tooltip": "Create, update, and apply Blender Remesh modifiers from a compact FlowCell tool set.",
+          "tooltip": "Remesh modifier controls.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -12179,7 +12179,7 @@
       "placement-104": {
         "button": {
           "label": "smart axis",
-          "tooltip": "Smart Axis Lock stores selected object bounds, cycles pinned axis sides, and can run live while scaling.",
+          "tooltip": "Pin object bounds while scaling.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -12208,7 +12208,7 @@
       "placement-105": {
         "button": {
           "label": "tri poly",
-          "tooltip": "Create triangle and regular polygon prism shapes from a compact Tri & Poly tool set.",
+          "tooltip": "Triangular and polygonal prisms.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -12237,7 +12237,7 @@
       "placement-106": {
         "button": {
           "label": "xyz",
-          "tooltip": "Show live X, Y, and Z dimensions for the active selected object in inches.",
+          "tooltip": "Active object dimensions in inches.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -12684,7 +12684,7 @@
       "placement-119": {
         "button": {
           "label": "HC",
-          "tooltip": "Hide cutters and move them to Trash after a successful Boolean.",
+          "tooltip": "Hide cutters in the trash.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13148,7 +13148,7 @@
       "placement-135": {
         "button": {
           "label": "360",
-          "tooltip": "Click anywhere on this Button, then type the revolve angle in degrees.",
+          "tooltip": "Revolve angle in degrees.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13177,7 +13177,7 @@
       "placement-136": {
         "button": {
           "label": "128",
-          "tooltip": "Click anywhere on this Button, then type the number of revolve steps.",
+          "tooltip": "Number of revolve steps.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13206,7 +13206,7 @@
       "placement-137": {
         "button": {
           "label": "0.0001",
-          "tooltip": "Click anywhere on this Button, then type the revolve merge distance.",
+          "tooltip": "Revolve merge distance.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13340,7 +13340,7 @@
       "placement-140": {
         "button": {
           "label": "0.10",
-          "tooltip": " voxel size mm",
+          "tooltip": "Voxel size in millimeters.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13369,7 +13369,7 @@
       "placement-141": {
         "button": {
           "label": "0.00",
-          "tooltip": "Click this Button, then type the voxel adaptivity.",
+          "tooltip": "Voxel adaptivity.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13398,7 +13398,7 @@
       "placement-142": {
         "button": {
           "label": "6",
-          "tooltip": "Click this Button, then type the octree depth.",
+          "tooltip": "Octree depth.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13427,7 +13427,7 @@
       "placement-143": {
         "button": {
           "label": "0.10",
-          "tooltip": "Click this Button, then type the sharp threshold.",
+          "tooltip": "Sharp threshold.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13456,7 +13456,7 @@
       "placement-144": {
         "button": {
           "label": "1.00",
-          "tooltip": "Click this Button, then type the sharpness.",
+          "tooltip": "Remesh sharpness.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13514,7 +13514,7 @@
       "placement-146": {
         "button": {
           "label": "0.90",
-          "tooltip": "Click this Button, then type the block scale.",
+          "tooltip": "Block scale.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13630,7 +13630,7 @@
       "placement-150": {
         "button": {
           "label": "Z",
-          "tooltip": "rotate axis ",
+          "tooltip": "Z rotation axis.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13659,7 +13659,7 @@
       "placement-151": {
         "button": {
           "label": "X",
-          "tooltip": "rotate axis ",
+          "tooltip": "X rotation axis.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13688,7 +13688,7 @@
       "placement-152": {
         "button": {
           "label": "Y",
-          "tooltip": "rotate axis ",
+          "tooltip": "Y rotation axis.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13717,7 +13717,7 @@
       "placement-153": {
         "button": {
           "label": "30",
-          "tooltip": "30 degree positive",
+          "tooltip": "30° positive.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13746,7 +13746,7 @@
       "placement-154": {
         "button": {
           "label": "45",
-          "tooltip": "45 degree positive ",
+          "tooltip": "45° positive.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13775,7 +13775,7 @@
       "placement-155": {
         "button": {
           "label": "90",
-          "tooltip": "90 degree positive ",
+          "tooltip": "90° positive.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13804,7 +13804,7 @@
       "placement-156": {
         "button": {
           "label": "180",
-          "tooltip": "180 degree positive ",
+          "tooltip": "180° positive.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13833,7 +13833,7 @@
       "placement-157": {
         "button": {
           "label": "270",
-          "tooltip": " 270 degree positive ",
+          "tooltip": "270° positive.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13862,7 +13862,7 @@
       "placement-158": {
         "button": {
           "label": "Geometry",
-          "tooltip": "geometry center pivot",
+          "tooltip": "Geometry center pivot.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13891,7 +13891,7 @@
       "placement-159": {
         "button": {
           "label": "Origin",
-          "tooltip": "object origin pivot",
+          "tooltip": "Object origin pivot.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13920,7 +13920,7 @@
       "placement-160": {
         "button": {
           "label": "World",
-          "tooltip": "world origin pivot",
+          "tooltip": "World origin pivot.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -13978,7 +13978,7 @@
       "placement-162": {
         "button": {
           "label": "Object",
-          "tooltip": " active object pivot Point",
+          "tooltip": "Active object pivot.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14007,7 +14007,7 @@
       "placement-163": {
         "button": {
           "label": "Transform",
-          "tooltip": "transform mode",
+          "tooltip": "Rotate selected objects.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14036,7 +14036,7 @@
       "placement-164": {
         "button": {
           "label": "Distribute",
-          "tooltip": "Distribute a number of objects evenly spaced around the pivot.",
+          "tooltip": "Evenly spaced copies around the pivot.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14094,7 +14094,7 @@
       "placement-166": {
         "button": {
           "label": "Value",
-          "tooltip": "type the transform angle or distribution count.",
+          "tooltip": "Rotation angle or distribution count.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14384,7 +14384,7 @@
       "placement-176": {
         "button": {
           "label": "X",
-          "tooltip": "Cycle Smart Axis X between none, minus, and plus pinning.",
+          "tooltip": "Cycle the X-axis pins.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14467,7 +14467,7 @@
       "placement-177": {
         "button": {
           "label": "Y",
-          "tooltip": "Cycle Smart Axis Y between none, minus, and plus pinning.",
+          "tooltip": "Cycle the Y-axis pins.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14550,7 +14550,7 @@
       "placement-178": {
         "button": {
           "label": "Z",
-          "tooltip": "Cycle Smart Axis Z between none, minus, and plus pinning.",
+          "tooltip": "Cycle the Z-axis pins.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14713,7 +14713,7 @@
       "placement-180": {
         "button": {
           "label": "Equal ",
-          "tooltip": "Create an equilateral triangular prism.",
+          "tooltip": "Equilateral triangular prism.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14742,7 +14742,7 @@
       "placement-181": {
         "button": {
           "label": "Isosceles ",
-          "tooltip": "Create an isosceles triangular prism.",
+          "tooltip": "Isosceles triangular prism.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14771,7 +14771,7 @@
       "placement-182": {
         "button": {
           "label": "Angle",
-          "tooltip": "Create a triangular prism with the typed apex angle.",
+          "tooltip": "Triangular prism with the specified apex angle.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14800,7 +14800,7 @@
       "placement-183": {
         "button": {
           "label": "50",
-          "tooltip": "Click anywhere on this Button, then type the triangular prism apex angle.",
+          "tooltip": "Triangular prism apex angle.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14829,7 +14829,7 @@
       "placement-184": {
         "button": {
           "label": "Right",
-          "tooltip": "Create a right triangular prism.",
+          "tooltip": "Right triangular prism.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14858,7 +14858,7 @@
       "placement-185": {
         "button": {
           "label": "Scalene",
-          "tooltip": "Create a scalene triangular prism.",
+          "tooltip": "Scalene triangular prism.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14887,7 +14887,7 @@
       "placement-186": {
         "button": {
           "label": "Create",
-          "tooltip": "Create a regular polygon prism using the staged side count.",
+          "tooltip": "Regular polygon prism.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null
@@ -14916,7 +14916,7 @@
       "placement-187": {
         "button": {
           "label": "15",
-          "tooltip": "Click anywhere on this Button, then type the regular polygon side count.",
+          "tooltip": "Number of polygon sides.",
           "defaultTextFitMode": "shrink",
           "activationAnimation": null,
           "activationBehavior": null

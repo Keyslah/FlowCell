@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "windows.toggle-monitors",
   "label": "Toggle Monitors",
-  "tooltip": "Choose two monitor groups and retain each group's window positions and sizes. Arrange each side before toggling away. Startup and wake recovery enable every available display.",
+  "tooltip": "Toggle monitor selection on or off and remember the layout.",
   "program": "Windows",
   "source": "Toggle Monitors.vbs",
   "importAliases": ["Toggle Monitors Picker.ps1", "toggle_monitors.py"],

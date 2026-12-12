@@ -60,8 +60,10 @@ implementation, product route, or fallback action.
 The installed page stores its owner preferences under that Button's `runtime/`
 folder and stores reusable profiles only under
 `flowcellbackend/local/program-data/windows/setup-organization/profiles/`.
-Generated profile Buttons are authenticated short-lived script packages that
-enter through the same generic Button install/canonical transaction. Deleting a
+Generated profile Buttons install in the Windows Startup panel. With a shortcut
+assigned and the FlowCell background service running, they can be used while
+the FlowCell window is closed. They are authenticated short-lived script packages
+that enter through the same generic Button install/canonical transaction. Deleting a
 generated Button removes its complete owner lifecycle while leaving the shared
 profile available. Deleting Setup Organization removes its page owner and all
 Button-owned state while retaining the tracked catalog and explicitly shared

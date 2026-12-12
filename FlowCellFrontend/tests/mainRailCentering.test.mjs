@@ -63,10 +63,8 @@ function resolveMainPanelScripts(presentation, sourceRecord) {
   });
 }
 
-test("Main restores a missing saved tooltip from the FlowCell Backup source description", () => {
-  const manifest = JSON.parse(readFileSync(new URL(
-    "../../Programs/Windows/Windows Git Scripts/Files/FlowCell Backup/flowcell.script.json", import.meta.url
-  ), "utf8"));
+test("Main restores a missing saved tooltip from the source description", () => {
+  const manifest = { tooltip: "Create a backup." };
   const presentation = {
     button: { id: "backup", label: "FlowCell Back Up", tooltip: "", metadata: {} },
     placement: { x: 0, y: 0, width: 100, height: 40 }, skin: {}

@@ -1,4 +1,4 @@
-# Description: Cycle forward through the original anywhere in the scene and its snapshots, one visible object at a time.
+# Description: Cycle through a selected object's snapshots, one visible at a time.
 
 from __future__ import annotations
 

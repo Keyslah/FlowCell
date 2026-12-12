@@ -147,7 +147,7 @@
     {
       "slot": "center_everything",
       "label": "All",
-      "tooltip": "Center bounds; Alt: align object origins to the active origin. Shift: world; Control: cursor.",
+      "tooltip": "Center the selection to the active object across all axes. Shift: world origin; Control: 3D cursor.",
       "payload": {
         "command": "center_everything",
         "action": "center_everything"

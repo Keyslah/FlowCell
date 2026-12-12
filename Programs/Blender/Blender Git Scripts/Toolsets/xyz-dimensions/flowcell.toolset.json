@@ -3,7 +3,7 @@
   "id": "blender.xyz-dimensions",
   "version": "1.0.6",
   "label": "xyz",
-  "tooltip": "Show live X, Y, and Z dimensions for the active selected object in inches.",
+  "tooltip": "Active object dimensions in inches.",
   "kind": "toolset",
   "program": "Blender",
   "source": "xyz dimensions.py",

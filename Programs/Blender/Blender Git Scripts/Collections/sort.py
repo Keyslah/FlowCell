@@ -1,4 +1,4 @@
-# Description: Sort by visibility: visible objects become Live, matching invisible family objects become Snapshots as s#, and other invisible objects become Trash as t#.
+# Description: Visible objects to Live; matching hidden versions to Snapshots; other hidden objects to Trash.
 
 from __future__ import annotations
 

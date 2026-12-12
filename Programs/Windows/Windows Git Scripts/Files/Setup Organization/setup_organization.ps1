@@ -1650,7 +1650,7 @@ function Invoke-StageGeneratedButton {
             schemaVersion = 1
             id = $packageId
             label = $profile.name
-            tooltip = "Organize the clipboard folder with the '$($profile.name)' Setup Organization profile."
+            tooltip = "Organize the folder whose path is on the clipboard using the chosen profile."
             program = 'Windows'
             source = 'organize_folder.ps1'
         }

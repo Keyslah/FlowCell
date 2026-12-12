@@ -6,8 +6,6 @@
     throw new Error("The FlowCell installed-page bridge is unavailable.");
   }
 
-  const descriptor = bridge.descriptor && typeof bridge.descriptor === "object" ? bridge.descriptor : {};
-  const config = descriptor.config && typeof descriptor.config === "object" ? descriptor.config : {};
   const DEFAULT_CAP = 12;
 
   const elements = {
@@ -47,7 +45,6 @@
     ignoreFolder: document.getElementById("ignore-folder"),
     applyFiles: document.getElementById("apply-files"),
 
-    panelSelect: document.getElementById("panel-select"),
     installButton: document.getElementById("install-button"),
     installedList: document.getElementById("installed-list"),
 
@@ -1128,12 +1125,12 @@
       await saveProfile(false);
       if (state.dirty || !state.profileId) return;
     }
-    const panelName = elements.panelSelect.value;
-    if (!panelName) {
-      setStatus("Choose a Windows panel first.", "error");
-      return;
-    }
     await runBusy("Installing the Button…", async () => {
+      const result = await request("list-panels", {});
+      const panelName = Array.isArray(result?.panels)
+        ? result.panels.find((panel) => String(panel).toLowerCase() === "startup")
+        : null;
+      if (!panelName) throw new Error("The Windows Startup panel is missing. Add it before installing this Button.");
       const staged = await request("stage-generated-button", { profileId: state.profileId });
       if (!staged?.stageToken || !staged?.stagedSourcePath) {
         throw new Error("The generated Button could not be staged.");
@@ -1146,25 +1143,8 @@
       if (installed?.installed !== true) throw new Error("The generated Button was not installed.");
       await refreshInstalled();
       renderInstalled();
-      setStatus(`Installed the ${staged.label} Button on ${panelName}.`, "success");
+      setStatus(`Installed the ${staged.label} Button in Windows / Startup. Assign a shortcut to use it while the FlowCell window is closed.`, "success");
     });
-  }
-
-  async function refreshPanels() {
-    const result = await request("list-panels", {});
-    const panels = Array.isArray(result?.panels) && result.panels.length > 0
-      ? result.panels
-      : [String(config.defaultPanel || "Files")];
-    const fragment = document.createDocumentFragment();
-    for (const panel of panels) {
-      const option = document.createElement("option");
-      option.value = panel;
-      option.textContent = panel;
-      fragment.append(option);
-    }
-    elements.panelSelect.replaceChildren(fragment);
-    const preferred = String(result?.defaultPanel || config.defaultPanel || "Files");
-    if (panels.includes(preferred)) elements.panelSelect.value = preferred;
   }
 
   // -------------------------------------------------------------------- wiring
@@ -1242,7 +1222,6 @@
   void runBusy("Loading Setup Organization…", async () => {
     await refreshGroups();
     await refreshProfiles();
-    await refreshPanels();
     await refreshInstalled();
     renderAll();
     setStatus(

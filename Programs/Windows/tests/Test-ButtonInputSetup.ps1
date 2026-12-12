@@ -22,11 +22,8 @@ function Get-FunctionSource($Ast, [string]$Name) {
 }
 
 $routes = @(
-    @{ Folder='Utility/Snapshots'; Id='windows.snapshots'; Source='Snapshots.ps1'; Argument='-ConfigureOnly' },
-    @{ Folder='Utility/shortcycle'; Id='windows.shortcycle'; Source='shortcycle.ps1'; Argument='-Configure' },
     @{ Folder='Files/Save Clipboard Text'; Id='windows.save-clipboard-text'; Source='save_clipboard_text.ps1'; Argument='-ConfigureOnly' },
     @{ Folder='Utility/Toggle Monitors'; Id='windows.toggle-monitors'; Source='Configure-Inputs.ps1'; Argument='' },
-    @{ Folder='Files/FlowCell Backup'; Id='windows.flowcell-backup'; Source='file_flow_cell_back_up.ps1'; Argument='-ConfigureOnly' },
     @{ Folder='Files/GitHub Backup'; Id='windows.github-backup'; Source='file_github_back_up.ps1'; Argument='-ConfigureOnly' }
 )
 foreach ($route in $routes) {
@@ -43,27 +40,6 @@ Assert (-not (Test-Path -LiteralPath (Join-Path $catalog 'Files/Update GitHub/fl
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('flowcell-input-setup-tests-' + [guid]::NewGuid().ToString('N'))
 try {
     [void][IO.Directory]::CreateDirectory($fixture)
-    # Execute the real shortcycle setup/save path with only its dialog and action mocked.
-    & {
-        $ast = Read-ScriptAst (Join-Path $catalog 'Utility/shortcycle/shortcycle.ps1')
-        . ([scriptblock]::Create((Get-FunctionSource $ast 'Invoke-Shortcycle')))
-        . ([scriptblock]::Create((Get-FunctionSource $ast 'Write-AtomicJson')))
-        $Configure = $true
-        $script:shortcycleDirectory = Join-Path $fixture 'shortcycle'
-        $script:shortcycleChoice = @('Ctrl+S', 'F5')
-        function Get-SettingsDirectory { return $script:shortcycleDirectory }
-        function Show-ShortcutSetup { return ,$script:shortcycleChoice }
-        function Send-ShortcutToWindow { throw 'Edit Inputs must not send keys.' }
-        Invoke-Shortcycle
-        $settings = Join-Path $script:shortcycleDirectory 'shortcycle.json'
-        $saved = Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json
-        Assert (($saved.shortcuts -join ',') -ceq 'Ctrl+S,F5') 'shortcycle saves the selected setup without sending keys.'
-        $before = [IO.File]::ReadAllText($settings)
-        $script:shortcycleChoice = $null
-        Invoke-Shortcycle
-        Assert ([IO.File]::ReadAllText($settings) -ceq $before) 'Cancelling shortcycle setup preserves the saved list.'
-    }
-
     # Execute the real clipboard dispatch, with no clipboard access or dialog.
     & {
         Add-Type -AssemblyName System.Windows.Forms
@@ -91,7 +67,7 @@ try {
         Assert ($script:clipboardPrompts -eq 2) 'Clipboard save and cancel both stop before the action.'
     }
 
-    foreach ($folder in @('Files/FlowCell Backup', 'Files/GitHub Backup')) {
+    foreach ($folder in @('Files/GitHub Backup')) {
         & {
             $ast = Read-ScriptAst (Join-Path $catalog "$folder/file_github_back_up.ps1")
             . ([scriptblock]::Create((Get-FunctionSource $ast 'Resolve-BackupRootInteractive')))
@@ -128,8 +104,6 @@ try {
     Assert ($exitPosition -gt $launcher.IndexOf('If Not ResolveMonitorGroups(pythonwPath, forceConfigure)') -and
         $exitPosition -lt $launcher.IndexOf('RefreshStartupSafety pythonwPath') -and
         $exitPosition -lt $launcher.IndexOf(' --toggle-once --button-config ')) 'Monitor setup exits before startup registration and display toggling.'
-    $snapshots = [IO.File]::ReadAllText((Join-Path $catalog 'Utility/Snapshots/Snapshots.ps1'))
-    Assert ($snapshots.Contains('-ConfigureOnly:$ConfigureOnly -Mode snapshots')) 'Snapshots forwards configure-only mode to its shared folder setup.'
     Write-Output "Button input setup checks: $script:checks passed. No dialogs, captures, clipboard files, display changes, backups, browser actions, or Git actions ran."
 }
 finally {

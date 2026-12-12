@@ -45,17 +45,17 @@
     {
       "slot": "angle_input",
       "label": "360",
-      "tooltip": "Click anywhere on this Button, then type the revolve angle in degrees."
+      "tooltip": "Revolve angle in degrees."
     },
     {
       "slot": "steps_input",
       "label": "128",
-      "tooltip": "Click anywhere on this Button, then type the number of revolve steps."
+      "tooltip": "Number of revolve steps."
     },
     {
       "slot": "merge_input",
       "label": "0.0001",
-      "tooltip": "Click anywhere on this Button, then type the revolve merge distance."
+      "tooltip": "Revolve merge distance."
     }
   ],
   "layout": {

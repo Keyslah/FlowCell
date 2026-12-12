@@ -3,7 +3,7 @@
   "id": "blender.rotate",
   "version": "1.1.4",
   "label": "rotate",
-  "tooltip": "Rotate the selection around an axis or make evenly spaced copies around a pivot.",
+  "tooltip": "Rotate objects or distribute copies around a pivot.",
   "kind": "toolset",
   "program": "Blender",
   "source": "rotate.py",
@@ -12,7 +12,7 @@
     {
       "slot": "axis_z",
       "label": "Z",
-      "tooltip": "rotate axis ",
+      "tooltip": "Z rotation axis.",
       "payload": {
         "command": "axis_z",
         "action": "axis_z"
@@ -21,7 +21,7 @@
     {
       "slot": "axis_y",
       "label": "Y",
-      "tooltip": "rotate axis ",
+      "tooltip": "Y rotation axis.",
       "payload": {
         "command": "axis_y",
         "action": "axis_y"
@@ -30,7 +30,7 @@
     {
       "slot": "axis_x",
       "label": "X",
-      "tooltip": "rotate axis ",
+      "tooltip": "X rotation axis.",
       "payload": {
         "command": "axis_x",
         "action": "axis_x"
@@ -39,7 +39,7 @@
     {
       "slot": "preset_30",
       "label": "30",
-      "tooltip": "30 degree positive",
+      "tooltip": "30° positive.",
       "payload": {
         "command": "preset_30",
         "action": "preset_30"
@@ -48,7 +48,7 @@
     {
       "slot": "preset_45",
       "label": "45",
-      "tooltip": "45 degree positive ",
+      "tooltip": "45° positive.",
       "payload": {
         "command": "preset_45",
         "action": "preset_45"
@@ -57,7 +57,7 @@
     {
       "slot": "preset_90",
       "label": "90",
-      "tooltip": "90 degree positive ",
+      "tooltip": "90° positive.",
       "payload": {
         "command": "preset_90",
         "action": "preset_90"
@@ -66,7 +66,7 @@
     {
       "slot": "preset_180",
       "label": "180",
-      "tooltip": "180 degree positive ",
+      "tooltip": "180° positive.",
       "payload": {
         "command": "preset_180",
         "action": "preset_180"
@@ -75,7 +75,7 @@
     {
       "slot": "preset_270",
       "label": "270",
-      "tooltip": " 270 degree positive ",
+      "tooltip": "270° positive.",
       "payload": {
         "command": "preset_270",
         "action": "preset_270"
@@ -84,7 +84,7 @@
     {
       "slot": "center_geometry",
       "label": "Geometry",
-      "tooltip": "geometry center pivot",
+      "tooltip": "Geometry center pivot.",
       "payload": {
         "command": "center_geometry",
         "action": "center_geometry"
@@ -93,7 +93,7 @@
     {
       "slot": "center_origin",
       "label": "Origin",
-      "tooltip": "object origin pivot",
+      "tooltip": "Object origin pivot.",
       "payload": {
         "command": "center_origin",
         "action": "center_origin"
@@ -102,7 +102,7 @@
     {
       "slot": "center_world",
       "label": "World",
-      "tooltip": "world origin pivot",
+      "tooltip": "World origin pivot.",
       "payload": {
         "command": "center_world",
         "action": "center_world"
@@ -120,7 +120,7 @@
     {
       "slot": "center_object",
       "label": "Object",
-      "tooltip": " active object pivot Point",
+      "tooltip": "Active object pivot.",
       "payload": {
         "command": "center_object",
         "action": "center_object"
@@ -129,7 +129,7 @@
     {
       "slot": "mode_transform",
       "label": "Transform",
-      "tooltip": "transform mode",
+      "tooltip": "Rotate selected objects.",
       "payload": {
         "command": "mode_transform",
         "action": "mode_transform"
@@ -138,7 +138,7 @@
     {
       "slot": "mode_distribute",
       "label": "Distribute",
-      "tooltip": "Distribute a number of objects evenly spaced around the pivot.",
+      "tooltip": "Evenly spaced copies around the pivot.",
       "payload": {
         "command": "mode_distribute",
         "action": "mode_distribute"
@@ -147,7 +147,7 @@
     {
       "slot": "apply_negative",
       "label": "Negative",
-      "tooltip": "",
+      "tooltip": "Apply in the negative direction.",
       "payload": {
         "command": "apply_negative",
         "action": "apply_negative"
@@ -156,7 +156,7 @@
     {
       "slot": "apply_positive",
       "label": "Positive",
-      "tooltip": "",
+      "tooltip": "Apply in the positive direction.",
       "payload": {
         "command": "apply_positive",
         "action": "apply_positive"
@@ -165,7 +165,7 @@
     {
       "slot": "value_input",
       "label": "Value",
-      "tooltip": "type the transform angle or distribution count."
+      "tooltip": "Rotation angle or distribution count."
     }
   ],
   "layout": {

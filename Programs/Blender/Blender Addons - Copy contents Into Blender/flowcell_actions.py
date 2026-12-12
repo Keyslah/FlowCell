@@ -52,7 +52,7 @@ Archive: Copy the selected objects into Archive.
 
 Empty Trash: Delete everything inside Trash.
 
-New Collection: Prompt for a name and create a new child collection near the selected object.
+New Collection: Create a child collection in the selected object's collection or the active collection.
 
 Empty Collections: Delete empty collections while keeping the system roots.
 
@@ -2688,23 +2688,16 @@ def perform_add_to_live(context: bpy.types.Context) -> str:
 
 def perform_new_collection(context: bpy.types.Context, requested_name: str) -> str:
     scene_root = context.scene.collection
-    root_collections = ensure_root_structure(scene_root)
+    ensure_root_structure(scene_root)
     selected_objects = list(context.selected_objects)
-    parent_collection = scene_root
-
+    active_layer_collection = context.view_layer.active_layer_collection
+    parent_collection = active_layer_collection.collection if active_layer_collection else scene_root
     if selected_objects:
-        selected_object = selected_objects[0]
-        for collection in selected_object.users_collection:
-            if collection.name not in ROOT_STRUCTURE:
-                parent_collection = collection
-                break
-        else:
-            for root_name in ("Live", "Snapshots", "Trash", "Archive"):
-                system_root = root_collections[root_name]
-                for collection in selected_object.users_collection:
-                    if collection == system_root:
-                        parent_collection = system_root
-                        break
+        active_object = context.view_layer.objects.active
+        selected_object = active_object if active_object in selected_objects else selected_objects[0]
+        object_collections = list(selected_object.users_collection)
+        if object_collections and parent_collection not in object_collections:
+            parent_collection = object_collections[0]
 
     cleaned_name = requested_name.strip() if requested_name else ""
     if not cleaned_name:
@@ -3813,7 +3806,7 @@ class OBJECT_OT_flowcell_live_snapshot_add_to_live(bpy.types.Operator):
 class OBJECT_OT_flowcell_live_snapshot_new_collection(bpy.types.Operator):
     bl_idname = "object.flowcell_live_snapshot_new_collection"
     bl_label = "New Collection"
-    bl_description = "Create a new child collection near the selected object"
+    bl_description = "Create a child collection in the selected object's collection or the active collection"
     bl_options = {"REGISTER"}
 
     name: bpy.props.StringProperty(name="Name", default="Collection")
