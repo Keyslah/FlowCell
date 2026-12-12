@@ -24,7 +24,6 @@ function createHarness(options = {}) {
   const timers = new Map();
   let hook = 0;
   let timerId = 0;
-  let nativeSnapshot;
   let nativeHitboxes;
   let executions = 0;
   let styles = {};
@@ -78,7 +77,6 @@ function createHarness(options = {}) {
     "@tauri-apps/api/window": { getCurrentWindow: () => ({ label: "button-program-group-test", setFocus: async () => {} }) },
     "../windows/useFixedButtonCanvas": { useFixedButtonCanvasMetrics: () => ({ left: 0, top: 0, scaleFactor: 1, ready: true }) },
     "../windows/useNativeButtonHitboxes": { useNativeButtonHitboxes: (args) => { nativeHitboxes = args; } },
-    "../../lib/nativeKeyState": { listenNativeInputSnapshots: (fn) => { nativeSnapshot = fn; return Promise.resolve(() => {}); } },
     "../runtime/toolSetOwnerHotkeyBridge": { resolveToolSetOwnerActivationTarget: () => ({}) },
     "../windows/buttonWindows": {
       openButtonPopoutWindow: async () => {},
@@ -137,7 +135,6 @@ function createHarness(options = {}) {
   return {
     render,
     runTimers() { const pending = [...timers.values()]; timers.clear(); pending.forEach((fn) => fn()); },
-    move(x, y) { nativeSnapshot({ x, y, spaceDown: false, primaryButtonDown: false }); },
     hoverNative(id) { nativeHitboxes.onButtonHoverChange(id ? { groupedEntryId: id } : null); },
     escape() { keyHandlers.get("keydown")?.({ key: "Escape" }); },
     styles: () => styles,
@@ -278,7 +275,7 @@ test("grouped Fan handlers pin independently, respect hover rules, and prevent i
   fans.a.onHoverStart();
   fans = h.render();
   assert.equal(fans.a.expanded, false, "remount hover does not reopen a just-unpinned Fan");
-  h.move(150, 100);
+  h.hoverNative(null);
   fans.a.onHoverStart();
   fans = h.render();
   assert.equal(fans.a.expanded, true, "a real departure allows hover-open again");

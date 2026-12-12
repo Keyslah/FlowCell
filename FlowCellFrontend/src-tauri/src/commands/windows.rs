@@ -14,7 +14,6 @@ pub(crate) struct NativeInputSnapshot {
     pub(crate) y: i32,
     pub(crate) space_down: bool,
     pub(crate) primary_button_down: bool,
-    pub(crate) covered_button_windows: Vec<String>,
 }
 
 #[cfg(windows)]
@@ -23,8 +22,11 @@ const NATIVE_INPUT_SNAPSHOT_EVENT: &str = "flowcell-native-input-snapshot";
 #[cfg(windows)]
 const SCOPED_WINDOW_INPUT_STATE_EVENT: &str = "flowcell-scoped-window-input-state";
 
+/// Hover is driven by the mouse hook; this idle check only follows Space and
+/// button state, moves the hook cannot see, and windows that moved under a
+/// still cursor.
 #[cfg(windows)]
-const NATIVE_INPUT_POLL_MS: u64 = 16;
+const NATIVE_INPUT_IDLE_CHECK_MS: u64 = 32;
 
 #[derive(Clone, Default)]
 pub(crate) struct ScopedTopmostRegistry {
@@ -37,7 +39,6 @@ pub(crate) struct ScopedTopmostRegistry {
 
 #[derive(Clone, Default)]
 struct ScopedTopmostEntry {
-    native_hwnd: isize,
     fan_open_order: u64,
     process_names: Vec<String>,
     bind_owner: bool,
@@ -113,70 +114,92 @@ pub(crate) fn normalize_configured_process_names(process_names: &[String]) -> Ve
 }
 
 #[cfg(windows)]
-fn covered_button_windows_below(cursor_hwnd: isize, buttons: &HashMap<isize, String>) -> Vec<String> {
-    let mut covered = Vec::new();
-    if buttons.contains_key(&cursor_hwnd) {
-        let mut below = cursor_hwnd;
-        for _ in 0..250 {
-            below = unsafe { GetWindow(below as _, GW_HWNDNEXT as u32) } as isize;
-            if below == 0 { break; }
-            if let Some(label) = buttons.get(&below) { covered.push(label.clone()); }
-        }
-    }
-    covered.sort();
-    covered
-}
-
-#[cfg(windows)]
-fn read_native_input_snapshot(registry: &ScopedTopmostRegistry) -> Result<NativeInputSnapshot, String> {
+fn read_native_input_snapshot() -> Result<NativeInputSnapshot, String> {
     let mut cursor = POINT { x: 0, y: 0 };
     if unsafe { GetCursorPos(&mut cursor) } == 0 {
         return Err("Could not read the native cursor position.".to_string());
     }
     let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
     let primary_button = if swapped { VK_RBUTTON } else { VK_LBUTTON };
-    let buttons = registry.entries.lock().map_err(|_| "Scoped window registry lock failed.")?
-        .iter().filter(|(_, entry)| entry.selective_input && entry.native_hwnd != 0)
-        .map(|(label, entry)| (entry.native_hwnd, label.clone())).collect::<HashMap<_, _>>();
-    let cursor_hwnd = unsafe { GetAncestor(WindowFromPoint(cursor), GA_ROOT) } as isize;
-    let covered_button_windows = covered_button_windows_below(cursor_hwnd, &buttons);
     Ok(NativeInputSnapshot {
         x: cursor.x,
         y: cursor.y,
         space_down: (unsafe { GetAsyncKeyState(VK_SPACE as i32) } as u16 & 0x8000) != 0,
         primary_button_down: (unsafe { GetAsyncKeyState(primary_button as i32) } as u16 & 0x8000)
             != 0,
-        covered_button_windows,
     })
 }
 
 #[tauri::command]
-pub(crate) fn get_native_input_snapshot(registry: State<'_, ScopedTopmostRegistry>) -> Result<NativeInputSnapshot, String> {
+pub(crate) fn get_native_input_snapshot() -> Result<NativeInputSnapshot, String> {
     #[cfg(windows)]
     {
-        return read_native_input_snapshot(&registry);
+        return read_native_input_snapshot();
     }
 
     #[cfg(not(windows))]
     {
-        let _ = registry;
         Err("Native input snapshots are available only on Windows.".to_string())
     }
 }
 
+/// Stores the calling Button window's exact hit shapes for native hover.
+/// Returns false where native hover is unavailable, so the page keeps the
+/// browser's own pointer hover.
+#[tauri::command]
+pub(crate) async fn publish_button_hover_shapes(
+    window: WebviewWindow,
+    shapes: super::native_hover::ButtonHoverShapesInput,
+) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        let label = window.label().to_string();
+        let hwnd = match super::native_hover::cached_window_hwnd(&label) {
+            Some(hwnd) => hwnd,
+            None => window
+                .hwnd()
+                .map_err(|error| format!("Failed to resolve window handle: {error}"))?
+                .0 as isize,
+        };
+        super::native_hover::publish_window_shapes(&label, hwnd, &shapes)?;
+        return Ok(true);
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = (window, shapes);
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn clear_button_hover_shapes(window: WebviewWindow, session: String) -> Result<(), String> {
+    #[cfg(windows)]
+    super::native_hover::retire_window_shapes(window.label(), &session);
+    #[cfg(not(windows))]
+    let _ = (window, session);
+    Ok(())
+}
+
 #[cfg(windows)]
 pub(crate) fn start_native_input_worker(app: AppHandle) {
+    super::native_hover::start_mouse_hook_thread();
     thread::spawn(move || {
-        let registry = app.state::<ScopedTopmostRegistry>().inner().clone();
-        let mut previous_snapshot = None;
+        let mut previous_keys = None;
         loop {
-            if let Ok(snapshot) = read_native_input_snapshot(&registry) {
-                if previous_snapshot.as_ref() != Some(&snapshot) {
-                    let _ = app.emit(NATIVE_INPUT_SNAPSHOT_EVENT, snapshot.clone());
-                    previous_snapshot = Some(snapshot);
+            super::native_hover::run_hover_cycle(
+                &app,
+                Duration::from_millis(NATIVE_INPUT_IDLE_CHECK_MS),
+            );
+            // Cursor moves no longer broadcast to every page; only Space and
+            // primary-button changes do (Space-drag and the close control).
+            if let Ok(snapshot) = read_native_input_snapshot() {
+                let keys = (snapshot.space_down, snapshot.primary_button_down);
+                if previous_keys != Some(keys) {
+                    let _ = app.emit(NATIVE_INPUT_SNAPSHOT_EVENT, snapshot);
+                    previous_keys = Some(keys);
                 }
             }
-            thread::sleep(Duration::from_millis(NATIVE_INPUT_POLL_MS));
         }
     });
 }
@@ -742,8 +765,8 @@ fn apply_scoped_window_state<R: tauri::Runtime>(
     );
 
     // Full interactive tool pages always retain normal native input. Transparent
-    // Pop/Fan hosts delegate exact hit testing to their selective frontend
-    // controller, including while the owning program is closed or inactive.
+    // Pop/Fan hosts leave exact hit testing to native hover (native_hover.rs),
+    // including while the owning program is closed or inactive.
     let cursor_input_applied = if !entry.selective_input {
         window.set_ignore_cursor_events(false).is_ok()
     } else if !input_active {
@@ -1620,10 +1643,7 @@ pub(crate) async fn register_scoped_window_topmost(
     selective_input: Option<bool>,
     registry: State<'_, ScopedTopmostRegistry>,
 ) -> Result<Vec<String>, String> {
-    #[cfg(windows)]
-    let native_hwnd = app.get_webview_window(&label).and_then(|window| window.hwnd().ok()).map_or(0, |hwnd| hwnd.0 as isize);
-    #[cfg(not(windows))]
-    let native_hwnd = { let _ = app; 0 };
+    let _ = app;
     let window_scope_result = resolve_program_window_scope(&program_name);
     #[cfg(windows)]
     let _apply_guard = registry
@@ -1658,7 +1678,6 @@ pub(crate) async fn register_scoped_window_topmost(
     entries.insert(
         label,
         ScopedTopmostEntry {
-            native_hwnd,
             fan_open_order: previous_entry.as_ref().map_or(0, |entry| entry.fan_open_order),
             process_names,
             bind_owner,
@@ -1727,6 +1746,8 @@ pub(crate) async fn unregister_scoped_window_topmost(
     entries.remove(&label);
     let registry_is_empty = entries.is_empty();
     drop(entries);
+    #[cfg(windows)]
+    super::native_hover::forget_window_scope(&label);
     #[cfg(windows)]
     if registry_is_empty {
         clear_last_external_foreground(&registry)?;
@@ -1860,6 +1881,7 @@ pub(crate) async fn refresh_scoped_window_topmost(
         }
         let stack = registry.entries.lock().map_err(|_| "Scoped topmost registry lock failed.")?.clone();
         raise_expanded_fans(&app, &stack, &foreground, last_external_foreground.as_ref(), cursor_over_taskbar_or_preview)?;
+        super::native_hover::set_window_scope_active(&label, update.input_active);
         app.emit(
             SCOPED_WINDOW_INPUT_STATE_EVENT,
             ScopedWindowInputState {
@@ -1989,6 +2011,7 @@ pub(crate) fn start_scoped_topmost_worker(app: AppHandle, registry: ScopedTopmos
             if let Ok(mut entries) = registry.entries.lock() {
                 for label in missing_labels {
                     entries.remove(&label);
+                    super::native_hover::forget_window_scope(&label);
                 }
                 for (label, update) in applied_updates {
                     if let Some(entry) = entries.get_mut(&label) {
@@ -2016,6 +2039,7 @@ pub(crate) fn start_scoped_topmost_worker(app: AppHandle, registry: ScopedTopmos
         }
 
         for (label, active) in input_state_updates {
+            super::native_hover::set_window_scope_active(&label, active);
             let _ = app.emit(
                 SCOPED_WINDOW_INPUT_STATE_EVENT,
                 ScopedWindowInputState { label, active },
@@ -2211,7 +2235,7 @@ mod tests {
         let foreground = unsafe { GetForegroundWindow() };
         let mut windows = Vec::new();
         let mut entries = std::collections::HashMap::new();
-        let mut labels = std::collections::HashMap::new();
+        let mut hwnds = std::collections::HashMap::new();
         for label in ["first", "second", "pop"] {
             let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
             // Windows does not raise hidden HWNDs. Use fully transparent,
@@ -2222,25 +2246,31 @@ mod tests {
             windows.push(HiddenWindow(hwnd));
             assert_ne!(unsafe { SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA) }, 0);
             unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE); }
-            labels.insert(hwnd as isize, label.to_string());
-            entries.insert(label.to_string(), super::ScopedTopmostEntry { native_hwnd: hwnd as isize, ..Default::default() });
+            hwnds.insert(label.to_string(), hwnd as isize);
+            entries.insert(label.to_string(), super::ScopedTopmostEntry::default());
         }
         let apply = |entries: &std::collections::HashMap<String, super::ScopedTopmostEntry>| {
             for label in super::expanded_fan_stack(entries) {
-                super::raise_expanded_fan_hwnd(super::Win32Hwnd(entries[&label].native_hwnd as _), super::ScopedWindowPlacement::Normal).unwrap();
+                super::raise_expanded_fan_hwnd(super::Win32Hwnd(hwnds[&label] as _), super::ScopedWindowPlacement::Normal).unwrap();
             }
+        };
+        // Native hover gives a point shared by overlapping Button windows to
+        // the highest one, so the covered windows show no hover there.
+        let owner = |labels: &[&str]| {
+            let candidates = labels.iter().map(|label| hwnds[*label]).collect::<Vec<_>>();
+            let top = super::super::native_hover::topmost_window(&candidates);
+            labels.iter().find(|label| hwnds[**label] == top).unwrap().to_string()
         };
         super::update_fan_open_order(&mut entries, "first", true);
         super::update_fan_open_order(&mut entries, "first", true); // Pinned.
         apply(&entries);
-        assert!(super::covered_button_windows_below(entries["first"].native_hwnd, &labels).contains(&"pop".to_string()));
+        assert_eq!(owner(&["pop", "first"]), "first");
         super::update_fan_open_order(&mut entries, "second", true); // Hover or click new fan.
         apply(&entries);
-        assert_eq!(super::covered_button_windows_below(entries["second"].native_hwnd, &labels), vec!["first", "pop"]);
-        assert!(!super::covered_button_windows_below(entries["first"].native_hwnd, &labels).contains(&"second".to_string()));
+        assert_eq!(owner(&["first", "pop", "second"]), "second");
         super::update_fan_open_order(&mut entries, "second", false);
         apply(&entries);
-        assert!(super::covered_button_windows_below(entries["first"].native_hwnd, &labels).contains(&"second".to_string()));
+        assert_eq!(owner(&["second", "first"]), "first");
         assert_eq!(unsafe { GetForegroundWindow() }, foreground);
     }
 
@@ -2365,7 +2395,6 @@ mod tests {
             y: 24,
             space_down: true,
             primary_button_down: false,
-            covered_button_windows: vec!["button-fan-covered".to_string()],
         })
         .expect("native input snapshot should serialize");
 
@@ -2375,8 +2404,7 @@ mod tests {
                 "x": -1920,
                 "y": 24,
                 "spaceDown": true,
-                "primaryButtonDown": false,
-                "coveredButtonWindows": ["button-fan-covered"]
+                "primaryButtonDown": false
             })
         );
     }

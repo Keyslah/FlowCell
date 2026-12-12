@@ -2,25 +2,22 @@ import { useEffect, useRef, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   getNativeInputSnapshot,
-  listenNativeInputSnapshots,
-  type NativeInputSnapshot
+  listenNativeInputSnapshots
 } from "../../lib/nativeKeyState";
 import {
-  getScopedWindowInputState,
-  listenScopedWindowInputState
-} from "../../lib/tauri";
+  BUTTON_WINDOW_GEOMETRY_TRANSITION_ATTRIBUTE,
+  isButtonWindowGeometryTransitionActive
+} from "./buttonWindowGeometryTransition";
 import {
-  buttonWindowRectContainsPoint,
-  resolveButtonWindowClientPoint
-} from "./buttonWindowGeometry";
-import { buttonCoreContainsClientPoint } from "./buttonCoreHitTest";
-import { isButtonWindowGeometryTransitionActive } from "./buttonWindowGeometryTransition";
-import {
-  createNativeCursorIgnoreController,
-  isNativeQueryRevisionCurrent,
-  shouldIgnoreButtonWindowCursor,
-  type NativeCursorIgnoreController
-} from "./nativeCursorIgnoreController";
+  clearNativeButtonHoverShapes,
+  listenNativeButtonHover,
+  publishNativeButtonHoverShapes,
+  retainNativeButtonHoverManaged,
+  type NativeButtonHoverEvent,
+  type NativeButtonHoverShape,
+  type NativeButtonHoverShapes
+} from "./nativeButtonHover";
+import { measureNativeHoverGeometry } from "./nativeHoverShapes";
 
 interface InteractiveInventory {
   hitboxes: InteractiveHitbox[];
@@ -33,7 +30,67 @@ interface InteractiveHitbox {
 }
 
 const INTERACTIVE_INVENTORY_SAFETY_REFRESH_MS = 1_000;
-const activeCursorIgnoreControllers = new Map<string, NativeCursorIgnoreController>();
+// Measurement normally runs on the next frame; occluded WebViews may stop
+// delivering frames, so a timer measures anyway.
+const MEASURE_FALLBACK_MS = 50;
+const GEOMETRY_TRANSITION_RECHECK_MS = 100;
+const SHAPE_ATTRIBUTE_FILTER = [
+  "class", "style", "hidden", "inert", "d", "transform", "points",
+  "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r"
+];
+const ANIMATION_EVENTS = [
+  "transitionrun", "transitionend", "transitioncancel",
+  "animationstart", "animationend", "animationcancel"
+] as const;
+
+// Keys stay stable per element for the life of this window, so a hover event
+// that arrives after a re-measure (or after this hook re-mounts) still finds
+// its Button.
+let nextShapeKey = 0;
+const shapeKeys = new WeakMap<Element, string>();
+const knownHitboxes = new Map<string, InteractiveHitbox>();
+// ButtonHost ignores a leave while the window's geometry is changing; such a
+// leave waits here until the change ends.
+const pendingLeaves = new Set<string>();
+
+function dispatchNativeHover(key: string, entered: boolean): void {
+  if (entered) pendingLeaves.delete(key);
+  else if (isButtonWindowGeometryTransitionActive()) {
+    pendingLeaves.add(key);
+    return;
+  }
+  const hitbox = knownHitboxes.get(key);
+  if (!hitbox?.buttonHost || !hitbox.element.isConnected) return;
+  hitbox.element.dispatchEvent(new PointerEvent(entered ? "pointerenter" : "pointerleave", {
+    bubbles: false
+  }));
+}
+
+function flushPendingLeaves(hoveredKey: string | null): void {
+  if (pendingLeaves.size === 0 || isButtonWindowGeometryTransitionActive()) return;
+  const keys = [...pendingLeaves];
+  pendingLeaves.clear();
+  keys.forEach((key) => {
+    if (key !== hoveredKey) dispatchNativeHover(key, false);
+  });
+}
+
+function shapeKeyFor(hitbox: InteractiveHitbox): string {
+  let key = shapeKeys.get(hitbox.element);
+  if (!key) {
+    nextShapeKey += 1;
+    key = `shape-${nextShapeKey}`;
+    shapeKeys.set(hitbox.element, key);
+  }
+  knownHitboxes.set(key, hitbox);
+  return key;
+}
+
+function pruneKnownHitboxes(): void {
+  for (const [key, hitbox] of knownHitboxes) {
+    if (!hitbox.element.isConnected) knownHitboxes.delete(key);
+  }
+}
 
 function interactiveHitboxIsInert(hitbox: InteractiveHitbox): boolean {
   return Boolean(
@@ -85,35 +142,31 @@ function findInteractiveInventory(root: HTMLElement): InteractiveInventory {
   };
 }
 
-function pointHitsInteractiveElement(
-  hitbox: InteractiveHitbox,
-  clientX: number,
-  clientY: number
-): boolean {
-  if (interactiveHitboxIsInert(hitbox)) return false;
-  if (hitbox.buttonHost) {
-    return buttonCoreContainsClientPoint(hitbox.element, clientX, clientY);
-  }
-
-  // Viewport positions can change when an ancestor semantic frame moves even
-  // though neither this element nor its size changed. Keep membership cached,
-  // but read the exact rect live so synthetic hover matches WebView click hit testing.
-  const rect = hitbox.element.getBoundingClientRect();
-  if (!buttonWindowRectContainsPoint(
-    { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
-    { x: clientX, y: clientY }
-  )) {
-    return false;
-  }
-
-  const { element } = hitbox;
-  const root = element.getRootNode();
-  const hit = root instanceof ShadowRoot
-    ? root.elementFromPoint(clientX, clientY)
-    : document.elementFromPoint(clientX, clientY);
-  return hit === element || (hit !== null && element.contains(hit));
+/** The element whose painted area is a Button's hit area. */
+function buttonHitShapeElement(core: Element): Element {
+  const authored = core.querySelector("[data-hit-shape]");
+  return authored?.isConnected ? authored : core;
 }
 
+function hasRunningFiniteAnimation(shadowRoots: Iterable<ShadowRoot>): boolean {
+  const running = (animations: Animation[]) => animations.some((animation) => {
+    if (animation.playState !== "running") return false;
+    const end = animation.effect?.getComputedTiming().endTime;
+    return typeof end === "number" && Number.isFinite(end);
+  });
+  if (typeof document.getAnimations === "function" && running(document.getAnimations())) return true;
+  for (const shadowRoot of shadowRoots) {
+    if (typeof shadowRoot.getAnimations === "function" && running(shadowRoot.getAnimations())) return true;
+  }
+  return false;
+}
+
+/**
+ * Native hover for a transparent Button window. The page only publishes its
+ * exact hit shapes when its layout changes; Rust tests every mouse move against
+ * them, switches the window's click-through itself, and sends ordered
+ * enter/leave transitions that drive ButtonHost's existing hover logic.
+ */
 export function useNativeButtonHitboxes(args: {
   rootRef: RefObject<HTMLElement | null>;
   broadPhaseRef?: RefObject<HTMLElement | null>;
@@ -132,57 +185,60 @@ export function useNativeButtonHitboxes(args: {
 
   useEffect(() => {
     const currentWindow = getCurrentWindow();
+    const label = currentWindow.label;
+    const session = `${label}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
     let cancelled = false;
-    let scopeActive = false;
+    let revision = 0;
+    let lastPublishedSignature = "";
+    let releaseManaged: (() => void) | null = null;
     let currentHoverState: boolean | null = null;
-    let windowPosition: { x: number; y: number } | null = null;
-    let scaleFactor: number | null = null;
+    let hoveredKey: string | null = null;
     let transitionBlockedSince: number | null = null;
-    let positionEventRevision = 0;
-    let scaleEventRevision = 0;
-    let animationFrame: number | null = null;
-    let transitionRetryTimer: number | null = null;
-    let pollInFlight = false;
-    let pendingSnapshot: NativeInputSnapshot | null = null;
-    let latestSnapshot: NativeInputSnapshot | null = null;
     let inventory: InteractiveInventory = { hitboxes: [], buttonHosts: [] };
     let inventoryDirty = true;
     let inventoryRefreshedAt = 0;
     let currentSpaceState: boolean | null = null;
-    let mutationObserver: MutationObserver | null = null;
-    let resizeObserver: ResizeObserver | null = null;
+    let measureFrame: number | null = null;
+    let measureTimer: number | null = null;
+    let transitionRetryTimer: number | null = null;
+    let safetyInterval: number | null = null;
     let observedResizeElements = new Set<Element>();
+    let observedShadowRoots = new Set<ShadowRoot>();
+    let unlistenHover: (() => void) | null = null;
     let unlistenNativeInput: (() => void) | null = null;
-    let unlistenScopeInput: (() => void) | null = null;
-    let unlistenMoved: (() => void) | null = null;
     let unlistenScaleChanged: (() => void) | null = null;
-    let nativeInputListenerRetryTimer: number | null = null;
-    let nativeSnapshotRetryTimer: number | null = null;
-    let scopeInputListenerRetryTimer: number | null = null;
-    let scopeInputStateRetryTimer: number | null = null;
-    let nativeInputListenerAttempts = 0;
-    let nativeSnapshotAttempts = 0;
-    let scopeInputListenerAttempts = 0;
-    let scopeInputStateAttempts = 0;
-    let nativeInputEventRevision = 0;
-    let scopeInputEventRevision = 0;
-    let requestSnapshotPoll: (snapshot?: NativeInputSnapshot) => void = () => {};
-    let scheduleTransitionRetry = () => {};
-    const cursorIgnoreController = createNativeCursorIgnoreController((ignored) =>
-      currentWindow.setIgnoreCursorEvents(ignored)
-    );
-    const previousCursorIgnoreController = activeCursorIgnoreControllers.get(currentWindow.label);
-    activeCursorIgnoreControllers.set(currentWindow.label, cursorIgnoreController);
-    previousCursorIgnoreController?.shutdown(() => {
-      activeCursorIgnoreControllers.get(currentWindow.label)?.invalidate();
-    });
-    cursorIgnoreController.request(true);
+    const retryTimers = new Set<number>();
+    let requestMeasure: () => void = () => {};
 
     const notifyNativeSpace = (spaceDown: boolean) => {
       if (currentSpaceState === spaceDown) return;
       currentSpaceState = spaceDown;
       onNativeSpaceChangeRef.current?.(spaceDown);
     };
+
+    const markDirtyAndMeasure = () => {
+      inventoryDirty = true;
+      requestMeasure();
+    };
+    const measureOnAnimation = () => requestMeasure();
+    const mutationObserver = typeof MutationObserver !== "undefined"
+      ? new MutationObserver(markDirtyAndMeasure)
+      : null;
+    const shapeObserver = typeof MutationObserver !== "undefined"
+      ? new MutationObserver(markDirtyAndMeasure)
+      : null;
+    const shadowObserver = typeof MutationObserver !== "undefined"
+      ? new MutationObserver(markDirtyAndMeasure)
+      : null;
+    const transitionObserver = typeof MutationObserver !== "undefined"
+      ? new MutationObserver(() => {
+        flushPendingLeaves(hoveredKey);
+        requestMeasure();
+      })
+      : null;
+    const resizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(markDirtyAndMeasure)
+      : null;
 
     // Do not alter the transition marker: another geometry operation may own
     // it. If it remains set unusually long, resume hit testing from the latest
@@ -208,10 +264,14 @@ export function useNativeButtonHitboxes(args: {
         inventory = findInteractiveInventory(root);
         inventoryDirty = false;
         inventoryRefreshedAt = now;
+        pruneKnownHitboxes();
+        const shapeTargets = inventory.hitboxes.map((hitbox) =>
+          hitbox.buttonHost ? buttonHitShapeElement(hitbox.element) : hitbox.element);
         const broadPhaseElement = args.broadPhaseRef?.current;
         const nextResizeElements = new Set<Element>([
           ...(broadPhaseElement ? [broadPhaseElement] : []),
-          ...inventory.hitboxes.map(({ element }) => element)
+          ...inventory.hitboxes.map(({ element }) => element),
+          ...shapeTargets
         ]);
         observedResizeElements.forEach((element) => {
           if (!nextResizeElements.has(element)) resizeObserver?.unobserve(element);
@@ -220,477 +280,253 @@ export function useNativeButtonHitboxes(args: {
           if (!observedResizeElements.has(element)) resizeObserver?.observe(element);
         });
         observedResizeElements = nextResizeElements;
+
+        // Skins change their shapes inside shadow roots, which the light-DOM
+        // observer cannot see: watch each hit target and each skin's tree.
+        shapeObserver?.disconnect();
+        new Set([...inventory.hitboxes.map(({ element }) => element), ...shapeTargets]).forEach((target) => {
+          shapeObserver?.observe(target, { attributes: true, attributeFilter: SHAPE_ATTRIBUTE_FILTER });
+        });
+        const nextShadowRoots = new Set(inventory.buttonHosts.flatMap(({ buttonHost }) =>
+          buttonHost?.shadowRoot ? [buttonHost.shadowRoot] : []));
+        shadowObserver?.disconnect();
+        nextShadowRoots.forEach((shadowRoot) => {
+          shadowObserver?.observe(shadowRoot, { childList: true, subtree: true });
+          if (!observedShadowRoots.has(shadowRoot)) {
+            ANIMATION_EVENTS.forEach((type) => shadowRoot.addEventListener(type, measureOnAnimation));
+          }
+        });
+        observedShadowRoots.forEach((shadowRoot) => {
+          if (!nextShadowRoots.has(shadowRoot)) {
+            ANIMATION_EVENTS.forEach((type) => shadowRoot.removeEventListener(type, measureOnAnimation));
+          }
+        });
+        observedShadowRoots = nextShadowRoots;
       }
       return inventory;
     };
 
-    const dispatchSyntheticButtonHover = (
-      buttonHosts: readonly InteractiveHitbox[],
-      clientX: number,
-      clientY: number,
-      allowEnter: boolean
-    ) => {
-      for (const hitbox of buttonHosts) {
-        const host = hitbox.buttonHost;
-        if (!host?.isConnected || !hitbox.element.isConnected) continue;
-        const coreHovered = host.getAttribute("data-button-pointer-hover") === "true";
-        const hostHovered = allowEnter && pointHitsInteractiveElement(
-          hitbox,
-          clientX,
-          clientY
-        );
-        if (hostHovered && !coreHovered) {
-          hitbox.element.dispatchEvent(new PointerEvent("pointerenter", {
-            clientX,
-            clientY,
-            bubbles: false
-          }));
-        } else if (
-          !hostHovered &&
-          coreHovered &&
-          host.getAttribute("data-button-pointer-pressed") !== "true"
-        ) {
-          hitbox.element.dispatchEvent(new PointerEvent("pointerleave", {
-            clientX,
-            clientY,
-            bubbles: false
-          }));
-        }
-      }
-    };
-
-    const setIgnored = (ignored: boolean): Promise<void> => {
-      cursorIgnoreController.request(ignored);
-      return Promise.resolve();
-    };
-
-    const poll = async (snapshot: NativeInputSnapshot) => {
-      notifyNativeSpace(snapshot.spaceDown);
-      const root = args.rootRef.current;
-      if (cancelled || !root || !scopeActive || args.enabled === false) {
-        onButtonHoverChangeRef.current?.(null);
-        if (currentHoverState !== false) {
-          currentHoverState = false;
-          onHoverChangeRef.current?.(false);
-        }
-        await setIgnored(true);
-        return;
-      }
-      const pointerPressActive = root.querySelector<HTMLElement>(
-        '[data-button-skin-host][data-button-pointer-pressed="true"],[data-close-control-dragging="true"],[data-button-field-dragging="true"]'
-      ) !== null;
-
-      if (!windowPosition || scaleFactor === null) {
-        return;
-      }
-
-      if (geometryTransitionBlocksHitTest()) {
-        scheduleTransitionRetry();
-        return;
-      }
-
-      // Programmatic envelope moves can outrun or coalesce native move events.
-      // While a Button is hovered, refresh the origin directly so hit testing
-      // and the synthetic pointerleave always use the frame's current position.
-      if (currentHoverState === true) {
-        const livePosition = await currentWindow.outerPosition().catch(() => null);
-        if (livePosition && !cancelled) {
-          windowPosition = livePosition;
-        }
-      }
-      if (geometryTransitionBlocksHitTest()) {
-        scheduleTransitionRetry();
-        return;
-      }
-
-      // Native cursor/window positions are physical pixels. WebView CSS pixels
-      // can differ from the native monitor DPI (for example when WebView zoom
-      // is 105%), so devicePixelRatio is the authoritative conversion here.
-      const clientPoint = resolveButtonWindowClientPoint(
-        snapshot,
-        windowPosition,
-        scaleFactor,
-        window.devicePixelRatio
-      );
-      const clientX = clientPoint.x;
-      const clientY = clientPoint.y;
-      const currentInventory = refreshInventory(root);
-      const broadPhaseElement = args.broadPhaseRef?.current;
-      if (broadPhaseElement) {
-        const rect = broadPhaseElement.getBoundingClientRect();
-        const insideBroadPhase = buttonWindowRectContainsPoint(
-          { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
-          { x: clientX, y: clientY },
-          args.broadPhasePadding ?? 0
-        );
-        const overCloseControl = currentInventory.hitboxes.some((hitbox) =>
-          hitbox.element.hasAttribute("data-button-window-close-control") &&
-          pointHitsInteractiveElement(hitbox, clientX, clientY)
-        );
-        if (!insideBroadPhase && !overCloseControl) {
-          onButtonHoverChangeRef.current?.(null);
-          if (currentHoverState !== false) {
-            dispatchSyntheticButtonHover(
-              currentInventory.buttonHosts,
-              clientX,
-              clientY,
-              false
-            );
-            currentHoverState = false;
-            onHoverChangeRef.current?.(false);
-          }
-          await setIgnored(
-            shouldIgnoreButtonWindowCursor(scopeActive, false, pointerPressActive)
-          );
-          return;
-        }
-      }
-
-      const connectedHitboxes = currentInventory.hitboxes.filter(
-        ({ element }) => element.isConnected
-      );
-      if (connectedHitboxes.length === 0) {
-        onButtonHoverChangeRef.current?.(null);
-        if (currentHoverState !== false) {
-          currentHoverState = false;
-          onHoverChangeRef.current?.(false);
-        }
-        await setIgnored(
-          shouldIgnoreButtonWindowCursor(scopeActive, false, pointerPressActive)
-        );
-        return;
-      }
-      const covered = !pointerPressActive && snapshot.coveredButtonWindows?.includes(currentWindow.label) === true;
-      const hovered = !covered && connectedHitboxes.some((hitbox) =>
-        pointHitsInteractiveElement(hitbox, clientX, clientY)
-      );
-      const hoveredButton = covered ? undefined : currentInventory.buttonHosts.find((hitbox) =>
-        pointHitsInteractiveElement(hitbox, clientX, clientY)
-      );
-      onButtonHoverChangeRef.current?.(hoveredButton?.buttonHost ?? null);
-
-      // While the window ignores cursor events the webview receives no pointer
-      // events. Drive hover from each authored target's live bounds so native
-      // gating and the browser's authored core/inner-shape target stay aligned.
-      dispatchSyntheticButtonHover(currentInventory.buttonHosts, clientX, clientY, !covered);
-
-      if (currentHoverState !== hovered) {
-        currentHoverState = hovered;
-        onHoverChangeRef.current?.(hovered);
-      }
-      await setIgnored(
-        shouldIgnoreButtonWindowCursor(scopeActive, hovered, pointerPressActive)
-      );
-    };
-
-    requestSnapshotPoll = (snapshot) => {
-      if (snapshot) latestSnapshot = snapshot;
-      if (cancelled || !latestSnapshot) return;
-      pendingSnapshot = latestSnapshot;
-      if (animationFrame !== null || pollInFlight) return;
-      animationFrame = window.requestAnimationFrame(() => {
-        animationFrame = null;
-        if (cancelled || pollInFlight) return;
-        const snapshotToPoll = pendingSnapshot ?? latestSnapshot;
-        pendingSnapshot = null;
-        if (!snapshotToPoll) return;
-        pollInFlight = true;
-        void poll(snapshotToPoll).finally(() => {
-          pollInFlight = false;
-          if (!cancelled && pendingSnapshot) requestSnapshotPoll();
-        });
-      });
-    };
-
-    scheduleTransitionRetry = () => {
+    const scheduleTransitionRetry = () => {
       if (cancelled || transitionRetryTimer !== null) return;
       transitionRetryTimer = window.setTimeout(() => {
         transitionRetryTimer = null;
-        requestSnapshotPoll();
-      }, 16);
+        requestMeasure();
+      }, GEOMETRY_TRANSITION_RECHECK_MS);
     };
 
-    if (typeof MutationObserver !== "undefined") {
-      mutationObserver = new MutationObserver(() => {
-        inventoryDirty = true;
-        requestSnapshotPoll();
-      });
+    const measure = () => {
+      if (measureFrame !== null) window.cancelAnimationFrame(measureFrame);
+      if (measureTimer !== null) window.clearTimeout(measureTimer);
+      measureFrame = null;
+      measureTimer = null;
+      if (cancelled) return;
+      flushPendingLeaves(hoveredKey);
       const root = args.rootRef.current;
-      if (root) {
-        mutationObserver.observe(root, {
-          attributes: true,
-          attributeFilter: [
-            "class",
-            "disabled",
-            "hidden",
-            "inert",
-            "style",
-            "data-button-pointer-pressed",
-            "data-button-field-dragging"
-          ],
-          childList: true,
-          subtree: true
+      const enabled = root !== null && args.enabled !== false;
+      const suspended = enabled && geometryTransitionBlocksHitTest();
+      const shapes: NativeButtonHoverShape[] = [];
+      let clip: NativeButtonHoverShapes["clip"] = null;
+      if (root && enabled && !suspended) {
+        const current = refreshInventory(root);
+        const broadPhaseElement = args.broadPhaseRef?.current;
+        if (broadPhaseElement) {
+          const rect = broadPhaseElement.getBoundingClientRect();
+          const padding = Math.max(0, args.broadPhasePadding ?? 0);
+          clip = {
+            x: rect.left - padding,
+            y: rect.top - padding,
+            width: rect.width + padding * 2,
+            height: rect.height + padding * 2
+          };
+        }
+        for (const hitbox of current.hitboxes) {
+          if (!hitbox.element.isConnected || interactiveHitboxIsInert(hitbox)) continue;
+          const target = hitbox.buttonHost ? buttonHitShapeElement(hitbox.element) : hitbox.element;
+          const geometries = measureNativeHoverGeometry(target);
+          if (geometries.length === 0) continue;
+          const key = shapeKeyFor(hitbox);
+          const ignoreClip = hitbox.element.hasAttribute("data-button-window-close-control");
+          for (const geometry of geometries) {
+            shapes.push({
+              key,
+              button: hitbox.buttonHost !== null,
+              ...(ignoreClip ? { ignoreClip } : {}),
+              geometry
+            });
+          }
+        }
+      }
+      if (suspended || pendingLeaves.size > 0) scheduleTransitionRetry();
+
+      const payload = {
+        session,
+        pixelRatio: window.devicePixelRatio > 0 ? window.devicePixelRatio : 1,
+        enabled,
+        suspended,
+        clip,
+        shapes
+      };
+      const signature = JSON.stringify(payload);
+      if (signature !== lastPublishedSignature) {
+        lastPublishedSignature = signature;
+        revision += 1;
+        void publishNativeButtonHoverShapes({ ...payload, revision }).then((accepted) => {
+          if (cancelled) return;
+          // A failed publish is retried by the next measure (at the latest the
+          // 1 s safety check) even when the layout has not changed.
+          if (!accepted) {
+            if (lastPublishedSignature === signature) lastPublishedSignature = "";
+            return;
+          }
+          releaseManaged ??= retainNativeButtonHoverManaged();
         });
       }
-    }
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(() => {
-        inventoryDirty = true;
-        requestSnapshotPoll();
-      });
-    }
+      // Follow running geometry (Fan motion, hover transforms) frame by frame.
+      if (!suspended && hasRunningFiniteAnimation(observedShadowRoots)) requestMeasure();
+    };
+
+    requestMeasure = () => {
+      if (cancelled || measureFrame !== null) return;
+      measureFrame = window.requestAnimationFrame(measure);
+      measureTimer ??= window.setTimeout(measure, MEASURE_FALLBACK_MS);
+    };
+
+    const applyHoverEvent = (event: NativeButtonHoverEvent) => {
+      if (cancelled) return;
+      for (const transition of event.transitions) {
+        dispatchNativeHover(transition.key, transition.entered);
+      }
+      hoveredKey = event.hovered;
+      const hovered = event.hovered ? knownHitboxes.get(event.hovered) : undefined;
+      onButtonHoverChangeRef.current?.(hovered?.buttonHost?.isConnected ? hovered.buttonHost : null);
+      if (currentHoverState !== event.inside) {
+        currentHoverState = event.inside;
+        onHoverChangeRef.current?.(event.inside);
+      }
+      // A skin may move or resize its hit shape on hover or press.
+      if (event.transitions.length > 0) requestMeasure();
+    };
 
     const retryDelay = (attempt: number) =>
       [50, 100, 250, 500, 1_000][Math.min(attempt, 4)];
-
-    const applyScopeInputState = (active: boolean) => {
+    const retryLater = (attempt: number, action: () => void) => {
       if (cancelled) return;
-      scopeActive = active;
-      // Rust and the opener can force the real HWND back to ignored without
-      // going through this controller. Discard its cached applied state, then
-      // start every scope transition fail-closed until fresh geometry is read.
-      cursorIgnoreController.reset(true);
-      if (!active) {
-        onButtonHoverChangeRef.current?.(null);
-        if (currentHoverState !== false) {
-          currentHoverState = false;
-          onHoverChangeRef.current?.(false);
-        }
-        return;
-      }
-      requestSnapshotPoll();
+      const timer = window.setTimeout(() => {
+        retryTimers.delete(timer);
+        action();
+      }, retryDelay(attempt));
+      retryTimers.add(timer);
     };
 
-    const scheduleNativeSnapshotRetry = () => {
-      if (cancelled || nativeSnapshotRetryTimer !== null) return;
-      const delay = retryDelay(nativeSnapshotAttempts);
-      nativeSnapshotAttempts += 1;
-      nativeSnapshotRetryTimer = window.setTimeout(() => {
-        nativeSnapshotRetryTimer = null;
-        syncNativeSnapshot();
-      }, delay);
+    // Subscribe before the first publish so the first enter is never missed.
+    const subscribeHover = (attempt = 0) => {
+      if (cancelled || unlistenHover) return;
+      void listenNativeButtonHover(label, applyHoverEvent)
+        .then((unlisten) => {
+          if (cancelled) {
+            unlisten();
+            return;
+          }
+          unlistenHover = unlisten;
+          requestMeasure();
+        })
+        .catch(() => retryLater(attempt, () => subscribeHover(attempt + 1)));
     };
 
-    const syncNativeSnapshot = () => {
-      if (cancelled) return;
-      const queryRevision = nativeInputEventRevision;
+    const syncNativeSpace = (attempt = 0) => {
       void getNativeInputSnapshot().then((snapshot) => {
-        if (
-          cancelled ||
-          !isNativeQueryRevisionCurrent(queryRevision, nativeInputEventRevision)
-        ) return;
-        if (!snapshot) {
-          void setIgnored(true);
-          scheduleNativeSnapshotRetry();
-          return;
-        }
-        nativeSnapshotAttempts = 0;
-        requestSnapshotPoll(snapshot);
+        if (cancelled) return;
+        if (snapshot) notifyNativeSpace(snapshot.spaceDown);
+        else retryLater(attempt, () => syncNativeSpace(attempt + 1));
       });
     };
 
-    const scheduleNativeInputListenerRetry = () => {
-      if (cancelled || nativeInputListenerRetryTimer !== null) return;
-      const delay = retryDelay(nativeInputListenerAttempts);
-      nativeInputListenerAttempts += 1;
-      nativeInputListenerRetryTimer = window.setTimeout(() => {
-        nativeInputListenerRetryTimer = null;
-        subscribeNativeInput();
-      }, delay);
-    };
-
-    const subscribeNativeInput = () => {
+    const subscribeNativeInput = (attempt = 0) => {
       if (cancelled || unlistenNativeInput) return;
-      void listenNativeInputSnapshots((snapshot) => {
-        nativeInputEventRevision += 1;
-        if (nativeSnapshotRetryTimer !== null) {
-          window.clearTimeout(nativeSnapshotRetryTimer);
-          nativeSnapshotRetryTimer = null;
-        }
-        nativeSnapshotAttempts = 0;
-        requestSnapshotPoll(snapshot);
-      })
+      void listenNativeInputSnapshots((snapshot) => notifyNativeSpace(snapshot.spaceDown))
         .then((unlisten) => {
           if (cancelled) {
             unlisten();
             return;
           }
           unlistenNativeInput = unlisten;
-          nativeInputListenerAttempts = 0;
-          // Subscribe before querying so the initial state cannot change in a
-          // gap between the command response and listener installation.
-          syncNativeSnapshot();
+          syncNativeSpace();
         })
-        .catch(() => {
-          void setIgnored(true);
-          scheduleNativeInputListenerRetry();
-        });
+        .catch(() => retryLater(attempt, () => subscribeNativeInput(attempt + 1)));
     };
 
-    const scheduleScopeInputStateRetry = () => {
-      if (cancelled || scopeInputStateRetryTimer !== null) return;
-      const delay = retryDelay(scopeInputStateAttempts);
-      scopeInputStateAttempts += 1;
-      scopeInputStateRetryTimer = window.setTimeout(() => {
-        scopeInputStateRetryTimer = null;
-        syncScopeInputState();
-      }, delay);
-    };
-
-    const syncScopeInputState = () => {
-      if (cancelled) return;
-      const queryRevision = scopeInputEventRevision;
-      void getScopedWindowInputState(currentWindow.label)
-        .then((active) => {
-          if (
-            cancelled ||
-            !isNativeQueryRevisionCurrent(queryRevision, scopeInputEventRevision)
-          ) return;
-          scopeInputStateAttempts = 0;
-          applyScopeInputState(active);
-        })
-        .catch(() => {
-          if (
-            cancelled ||
-            !isNativeQueryRevisionCurrent(queryRevision, scopeInputEventRevision)
-          ) return;
-          applyScopeInputState(false);
-          scheduleScopeInputStateRetry();
-        });
-    };
-
-    const scheduleScopeInputListenerRetry = () => {
-      if (cancelled || scopeInputListenerRetryTimer !== null) return;
-      const delay = retryDelay(scopeInputListenerAttempts);
-      scopeInputListenerAttempts += 1;
-      scopeInputListenerRetryTimer = window.setTimeout(() => {
-        scopeInputListenerRetryTimer = null;
-        subscribeScopeInput();
-      }, delay);
-    };
-
-    const subscribeScopeInput = () => {
-      if (cancelled || unlistenScopeInput) return;
-      void listenScopedWindowInputState(currentWindow.label, (active) => {
-        scopeInputEventRevision += 1;
-        if (scopeInputStateRetryTimer !== null) {
-          window.clearTimeout(scopeInputStateRetryTimer);
-          scopeInputStateRetryTimer = null;
-        }
-        scopeInputStateAttempts = 0;
-        applyScopeInputState(active);
+    const root = args.rootRef.current;
+    if (root) {
+      mutationObserver?.observe(root, {
+        attributes: true,
+        attributeFilter: [
+          "class",
+          "disabled",
+          "hidden",
+          "inert",
+          "style",
+          "data-button-pointer-pressed",
+          "data-button-field-dragging",
+          "data-button-hover",
+          "data-button-pressed",
+          "data-button-held",
+          "data-button-release"
+        ],
+        childList: true,
+        subtree: true
+      });
+      ANIMATION_EVENTS.forEach((type) => root.addEventListener(type, measureOnAnimation));
+    }
+    transitionObserver?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: [BUTTON_WINDOW_GEOMETRY_TRANSITION_ATTRIBUTE]
+    });
+    const onResize = () => markDirtyAndMeasure();
+    window.addEventListener("resize", onResize);
+    safetyInterval = window.setInterval(() => requestMeasure(), INTERACTIVE_INVENTORY_SAFETY_REFRESH_MS);
+    void currentWindow
+      .onScaleChanged(() => markDirtyAndMeasure())
+      .then((unlisten) => {
+        if (cancelled) unlisten();
+        else unlistenScaleChanged = unlisten;
       })
-        .then((unlisten) => {
-          if (cancelled) {
-            unlisten();
-            return;
-          }
-          unlistenScopeInput = unlisten;
-          scopeInputListenerAttempts = 0;
-          syncScopeInputState();
-        })
-        .catch(() => {
-          applyScopeInputState(false);
-          scheduleScopeInputListenerRetry();
-        });
-    };
+      .catch(() => {});
 
+    subscribeHover();
     subscribeNativeInput();
-    subscribeScopeInput();
-
-    void currentWindow
-      .onMoved(({ payload }) => {
-        if (!cancelled) {
-          positionEventRevision += 1;
-          windowPosition = payload;
-          requestSnapshotPoll();
-        }
-      })
-      .then((unlisten) => {
-        if (cancelled) {
-          unlisten();
-        } else {
-          unlistenMoved = unlisten;
-        }
-      })
-      .catch(() => {});
-    void currentWindow
-      .onScaleChanged(({ payload }) => {
-        if (!cancelled && Number.isFinite(payload.scaleFactor) && payload.scaleFactor > 0) {
-          scaleEventRevision += 1;
-          scaleFactor = payload.scaleFactor;
-          inventoryDirty = true;
-          requestSnapshotPoll();
-        }
-      })
-      .then((unlisten) => {
-        if (cancelled) {
-          unlisten();
-        } else {
-          unlistenScaleChanged = unlisten;
-        }
-      })
-      .catch(() => {});
-
-    const initialPositionRevision = positionEventRevision;
-    void currentWindow
-      .outerPosition()
-      .then((value) => {
-        if (!cancelled && positionEventRevision === initialPositionRevision) {
-          windowPosition = value;
-          requestSnapshotPoll();
-        }
-      })
-      .catch(() => {});
-    const initialScaleRevision = scaleEventRevision;
-    void currentWindow
-      .scaleFactor()
-      .then((value) => {
-        if (
-          !cancelled &&
-          scaleEventRevision === initialScaleRevision &&
-          Number.isFinite(value) &&
-          value > 0
-        ) {
-          scaleFactor = value;
-          requestSnapshotPoll();
-        }
-      })
-      .catch(() => {});
 
     return () => {
       cancelled = true;
-      if (animationFrame !== null) {
-        window.cancelAnimationFrame(animationFrame);
-      }
-      if (transitionRetryTimer !== null) {
-        window.clearTimeout(transitionRetryTimer);
-      }
-      if (nativeInputListenerRetryTimer !== null) {
-        window.clearTimeout(nativeInputListenerRetryTimer);
-      }
-      if (nativeSnapshotRetryTimer !== null) {
-        window.clearTimeout(nativeSnapshotRetryTimer);
-      }
-      if (scopeInputListenerRetryTimer !== null) {
-        window.clearTimeout(scopeInputListenerRetryTimer);
-      }
-      if (scopeInputStateRetryTimer !== null) {
-        window.clearTimeout(scopeInputStateRetryTimer);
-      }
+      if (measureFrame !== null) window.cancelAnimationFrame(measureFrame);
+      if (measureTimer !== null) window.clearTimeout(measureTimer);
+      if (transitionRetryTimer !== null) window.clearTimeout(transitionRetryTimer);
+      if (safetyInterval !== null) window.clearInterval(safetyInterval);
+      retryTimers.forEach((timer) => window.clearTimeout(timer));
+      retryTimers.clear();
+      unlistenHover?.();
       unlistenNativeInput?.();
-      unlistenScopeInput?.();
-      unlistenMoved?.();
       unlistenScaleChanged?.();
       mutationObserver?.disconnect();
+      shapeObserver?.disconnect();
+      shadowObserver?.disconnect();
+      transitionObserver?.disconnect();
       resizeObserver?.disconnect();
       observedResizeElements.clear();
-      if (activeCursorIgnoreControllers.get(currentWindow.label) === cursorIgnoreController) {
-        activeCursorIgnoreControllers.delete(currentWindow.label);
-      }
-      cursorIgnoreController.shutdown(() => {
-        activeCursorIgnoreControllers.get(currentWindow.label)?.invalidate();
+      observedShadowRoots.forEach((shadowRoot) => {
+        ANIMATION_EVENTS.forEach((type) => shadowRoot.removeEventListener(type, measureOnAnimation));
       });
+      observedShadowRoots.clear();
+      if (root) ANIMATION_EVENTS.forEach((type) => root.removeEventListener(type, measureOnAnimation));
+      window.removeEventListener("resize", onResize);
+      // Rust's leave for this registration may reach no listener, so end the
+      // hover here; a later native leave for it is then a no-op.
+      if (hoveredKey) dispatchNativeHover(hoveredKey, false);
+      if (hoveredKey || currentHoverState) {
+        onButtonHoverChangeRef.current?.(null);
+        onHoverChangeRef.current?.(false);
+      }
+      releaseManaged?.();
+      void clearNativeButtonHoverShapes(session);
     };
   }, [
     args.broadPhasePadding,

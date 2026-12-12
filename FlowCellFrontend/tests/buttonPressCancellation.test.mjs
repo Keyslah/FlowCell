@@ -4,7 +4,6 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { resolveButtonPressEventPlan } from "./.compiled-button-system/button/runtime/ButtonRuntimeAdapter.js";
-import { shouldIgnoreButtonWindowCursor } from "./.compiled-button-system/button/windows/nativeCursorIgnoreController.js";
 
 // Execute the component's actual event wiring without replacing its press handlers.
 const source = readFileSync(new URL("../src/button/ButtonHost.tsx", import.meta.url), "utf8");
@@ -154,14 +153,11 @@ for (const cause of ["window blur", "lost pointer capture"]) {
       const down = h.pointer("pointerdown");
       assert.equal(down.defaultPrevented, true, "ordinary mouse press does not focus the core");
       assert.equal(h.state.pressed, true);
-      assert.equal(shouldIgnoreButtonWindowCursor(true, false, h.state.pressed), false);
       if (cause === "window blur") h.targetWindow.dispatchEvent(new Event("blur"));
       else h.pointer("lostpointercapture");
       assert.equal(h.state.pressed, false);
       assert.equal(h.pointerActive.current, false);
       assert.equal(h.timers.size, 0, "a cancelled press cannot later become held");
-      assert.equal(shouldIgnoreButtonWindowCursor(true, false, h.state.pressed), true,
-        "a full-monitor Button host must return to click-through outside its controls");
       h.targetWindow.dispatchEvent(new Event("blur"));
       h.pointer("lostpointercapture");
       h.pointer("pointerup");

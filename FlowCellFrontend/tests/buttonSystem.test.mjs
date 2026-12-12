@@ -447,13 +447,11 @@ import {
   translateButtonDesktopBounds
 } from "./.compiled-button-system/button/windows/buttonWindowGeometry.js";
 import {
-  createNativeCursorIgnoreController,
-  isNativeQueryRevisionCurrent,
-  shouldIgnoreButtonWindowCursor
-} from "./.compiled-button-system/button/windows/nativeCursorIgnoreController.js";
-import {
-  buttonCoreContainsClientPoint
-} from "./.compiled-button-system/button/windows/buttonCoreHitTest.js";
+  clipPathGeometry,
+  flattenSvgPath,
+  resolveCornerRadius,
+  roundedRectPolygon
+} from "./.compiled-button-system/button/windows/nativeHoverShapes.js";
 import {
   readProgramGroupWindow,
   readProgramGroupWindows,
@@ -1235,83 +1233,6 @@ test("fixed Button cursor and frame mapping honor the WebView pixel ratio", () =
   assert.ok(Math.abs(canvasRect.top * 1.05 - 879) < 0.0001);
   assert.ok(Math.abs(canvasRect.width * 1.05 - 680) < 0.0001);
   assert.ok(Math.abs(canvasRect.height * 1.05 - 268) < 0.0001);
-});
-
-test("native Button cursor gating fails closed outside the owning program", () => {
-  assert.equal(shouldIgnoreButtonWindowCursor(false, true), true);
-  assert.equal(shouldIgnoreButtonWindowCursor(false, false), true);
-  assert.equal(shouldIgnoreButtonWindowCursor(false, true, true), true);
-  assert.equal(shouldIgnoreButtonWindowCursor(false, false, true), true);
-  assert.equal(shouldIgnoreButtonWindowCursor(true, false), true);
-  assert.equal(shouldIgnoreButtonWindowCursor(true, true), false);
-  assert.equal(shouldIgnoreButtonWindowCursor(true, false, true), false);
-  assert.equal(isNativeQueryRevisionCurrent(4, 4), true);
-  assert.equal(isNativeQueryRevisionCurrent(4, 5), false);
-});
-
-test("native Button cursor-ignore failures retry and converge to the latest state", async () => {
-  const retryCalls = [];
-  let firstAttempt = true;
-  const retryController = createNativeCursorIgnoreController(async (ignored) => {
-    retryCalls.push(ignored);
-    if (firstAttempt) {
-      firstAttempt = false;
-      throw new Error("transient native failure");
-    }
-  }, { retryDelaysMs: [0] });
-  retryController.request(true);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(retryCalls, [true, true]);
-  retryController.shutdown();
-
-  const latestCalls = [];
-  let releaseFirst;
-  const firstApply = new Promise((resolve) => {
-    releaseFirst = resolve;
-  });
-  const latestController = createNativeCursorIgnoreController(async (ignored) => {
-    latestCalls.push(ignored);
-    if (latestCalls.length === 1) await firstApply;
-  }, { retryDelaysMs: [0] });
-  latestController.request(false);
-  await Promise.resolve();
-  latestController.request(true);
-  releaseFirst();
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(latestCalls, [false, true]);
-  latestController.shutdown();
-});
-
-test("native Button cursor controller invalidates external HWND changes and shuts down ignored", async () => {
-  const invalidationCalls = [];
-  const invalidationController = createNativeCursorIgnoreController(async (ignored) => {
-    invalidationCalls.push(ignored);
-  }, { retryDelaysMs: [0] });
-  invalidationController.request(false);
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  invalidationController.invalidate();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(invalidationCalls, [false, false]);
-  invalidationController.reset(true);
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(invalidationCalls, [false, false, true]);
-  invalidationController.shutdown();
-
-  const shutdownCalls = [];
-  let releaseActiveApply;
-  const activeApply = new Promise((resolve) => {
-    releaseActiveApply = resolve;
-  });
-  const shutdownController = createNativeCursorIgnoreController(async (ignored) => {
-    shutdownCalls.push(ignored);
-    if (shutdownCalls.length === 1) await activeApply;
-  }, { retryDelaysMs: [0] });
-  shutdownController.request(false);
-  await Promise.resolve();
-  shutdownController.shutdown();
-  releaseActiveApply();
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(shutdownCalls, [false, true]);
 });
 
 test("equal Button envelopes bypass only when no geometry transition is pending", () => {
@@ -2701,67 +2622,70 @@ test("text offsets use one HTML path and host-owned SVG line positions", () => {
   assert.equal(scaledSvgLine.getAttribute("dy"), "3");
 });
 
-test("Button hit testing uses the authored target bounds only as broad phase", () => {
-  const descendant = {};
-  const outside = {};
-  let hit = outside;
-  let authoredHitShape = null;
-  let exactQueries = 0;
-  const root = {
-    elementFromPoint() {
-      exactQueries += 1;
-      return hit;
+function pointInContours(contours, x, y, evenOdd) {
+  let winding = 0;
+  let crossings = 0;
+  for (const contour of contours) {
+    for (let index = 0; index < contour.length; index += 1) {
+      const [ax, ay] = contour[index];
+      const [bx, by] = contour[(index + 1) % contour.length];
+      if ((ay <= y) === (by <= y)) continue;
+      const crossX = ax + ((y - ay) / (by - ay)) * (bx - ax);
+      if (crossX <= x) continue;
+      crossings += 1;
+      winding += by > ay ? 1 : -1;
     }
-  };
-  const core = {
-    isConnected: true,
-    querySelector() {
-      return authoredHitShape;
-    },
-    getBoundingClientRect() {
-      return { left: 10, top: 20, right: 110, bottom: 70, width: 100, height: 50 };
-    },
-    getRootNode() {
-      return root;
-    },
-    contains(candidate) {
-      return candidate === descendant;
-    }
-  };
+  }
+  return evenOdd ? crossings % 2 === 1 : winding !== 0;
+}
 
-  hit = core;
-  assert.equal(buttonCoreContainsClientPoint(core, 50, 40), true);
-  hit = descendant;
-  assert.equal(buttonCoreContainsClientPoint(core, 50, 40), true);
-  hit = outside;
-  assert.equal(
-    buttonCoreContainsClientPoint(core, 12, 22),
-    false,
-    "a browser-rejected transparent corner must remain inactive"
-  );
-  const queriesBeforeBroadReject = exactQueries;
-  assert.equal(buttonCoreContainsClientPoint(core, 9, 40), false);
-  assert.equal(exactQueries, queriesBeforeBroadReject);
-  authoredHitShape = {
-    isConnected: true,
-    getBoundingClientRect() {
-      return { left: 120, top: 20, right: 150, bottom: 50, width: 30, height: 30 };
-    }
-  };
-  hit = descendant;
-  assert.equal(
-    buttonCoreContainsClientPoint(core, 135, 35),
-    true,
-    "a translated authored hit shape must supply the native broad-phase bounds"
-  );
-  authoredHitShape = null;
-  assert.equal(buttonCoreContainsClientPoint({ ...core, isConnected: false }, 50, 40), false);
-  assert.equal(buttonCoreContainsClientPoint({
-    ...core,
-    getBoundingClientRect() {
-      return { left: 10, top: 20, right: 10, bottom: 70, width: 0, height: 50 };
-    }
-  }, 10, 40), false);
+test("native hover shapes keep rounded corners, clip-path outlines and SVG holes", () => {
+  assert.deepEqual(resolveCornerRadius("12px", 100, 40), [12, 12]);
+  assert.deepEqual(resolveCornerRadius("50% 25%", 100, 40), [50, 10]);
+  assert.deepEqual(resolveCornerRadius("0px", 100, 40), [0, 0]);
+
+  // Oversized radii shrink to a pill exactly like CSS border-radius.
+  const pill = roundedRectPolygon(0, 0, 100, 40, [100, 100, 100, 100, 100, 100, 100, 100]);
+  assert.equal(pointInContours([pill], 50, 20, false), true);
+  assert.equal(pointInContours([pill], 1, 1, false), false, "the transparent corner stays click-through");
+  assert.equal(pointInContours([pill], 20, 20, false), true);
+
+  const inset = clipPathGeometry("inset(10px 20px round 8px)", { left: 0, top: 0, width: 100, height: 60, scaleX: 1, scaleY: 1 });
+  assert.equal(inset?.kind, "rect");
+  assert.deepEqual([inset.x, inset.y, inset.width, inset.height], [20, 10, 60, 40]);
+  assert.deepEqual(inset.radii, [8, 8, 8, 8, 8, 8, 8, 8]);
+
+  const pillClip = clipPathGeometry("inset(0 0 0 0 round 100em)", { left: 5, top: 5, width: 120, height: 40, scaleX: 1, scaleY: 1 });
+  assert.equal(pillClip?.kind, "rect");
+  assert.deepEqual([pillClip.x, pillClip.y, pillClip.width, pillClip.height], [5, 5, 120, 40]);
+
+  const circle = clipPathGeometry("circle(50% at 50% 50%)", { left: 0, top: 0, width: 40, height: 40, scaleX: 1, scaleY: 1 });
+  assert.equal(circle?.kind, "polygon");
+  assert.equal(pointInContours(circle.contours, 20, 20, circle.evenOdd), true);
+  assert.equal(pointInContours(circle.contours, 2, 2, circle.evenOdd), false);
+
+  const triangle = clipPathGeometry("polygon(evenodd, 50% 0%, 100% 100%, 0% 100%)", { left: 0, top: 0, width: 100, height: 100, scaleX: 1, scaleY: 1 });
+  assert.equal(triangle?.kind, "polygon");
+  assert.equal(triangle.evenOdd, true);
+  assert.deepEqual(triangle.contours, [[[50, 0], [100, 100], [0, 100]]]);
+  assert.equal(clipPathGeometry("none", { left: 0, top: 0, width: 10, height: 10, scaleX: 1, scaleY: 1 }), null);
+
+  // A ring: outer square plus an inner square drawn the other way is a hole
+  // under both fill rules; the same direction is a hole only under evenodd.
+  const ring = flattenSvgPath("M0 0 H100 V100 H0 Z M25 25 V75 H75 V25 Z");
+  assert.equal(ring.length, 2);
+  assert.equal(pointInContours(ring, 10, 10, false), true);
+  assert.equal(pointInContours(ring, 50, 50, false), false);
+  assert.equal(pointInContours(ring, 50, 50, true), false);
+  const sameDirection = flattenSvgPath("M0 0 H100 V100 H0 Z m25 25 h50 v50 h-50 z");
+  assert.equal(pointInContours(sameDirection, 50, 50, false), true);
+  assert.equal(pointInContours(sameDirection, 50, 50, true), false);
+
+  const arc = flattenSvgPath("M0 50 A50 50 0 1 1 100 50 A50 50 0 1 1 0 50 Z");
+  assert.equal(arc.length, 1);
+  assert.equal(pointInContours(arc, 50, 50, false), true);
+  assert.equal(pointInContours(arc, 3, 3, false), false);
+  assert.deepEqual(flattenSvgPath("M0 0 L"), [], "malformed path data is dropped, not guessed");
 });
 
 test("selection uses the authored pressed state while Main and native input stay core-shaped", () => {
@@ -2791,8 +2715,9 @@ test("selection uses the authored pressed state while Main and native input stay
   assert.doesNotMatch(buttonHost, /button-system-host--selected|coreElement\.focus/);
   assert.match(skinRenderer, /pointerEvents: "none"/);
   assert.match(nativeHitboxes, /shadowRoot\?\.querySelector<HTMLElement \| SVGElement>\("\[data-core\]"\)/);
-  assert.match(nativeHitboxes, /buttonCoreContainsClientPoint\(hitbox\.element, clientX, clientY\)/);
-  assert.match(nativeHitboxes, /hitbox\.element\.dispatchEvent\(new PointerEvent\("pointerenter"/);
+  assert.match(nativeHitboxes, /measureNativeHoverGeometry\(target\)/);
+  assert.match(nativeHitboxes, /core\.querySelector\("\[data-hit-shape\]"\)/);
+  assert.match(nativeHitboxes, /hitbox\.element\.dispatchEvent\(new PointerEvent\(entered \? "pointerenter" : "pointerleave"/);
   assert.doesNotMatch(nativeHitboxes, /element\.hasAttribute\("data-button-skin-host"\)/);
   assert.doesNotMatch(mainCss, /button-system-host--selected|fc-selected-highlight/);
 });
@@ -2849,11 +2774,14 @@ test("skin hover highlight follows the visual latch with a legacy placement fall
   );
   assert.match(pointerDownBlock, /try \{[\s\S]*setPointerCapture[\s\S]*\} catch \{/);
   assert.match(nativeHitboxes, /shadowRoot\?\.querySelector<HTMLElement \| SVGElement>\("\[data-core\]"\)/);
-  assert.match(nativeHitboxes, /host\.getAttribute\("data-button-pointer-hover"\) === "true"/);
-  assert.match(nativeHitboxes, /data-button-skin-host.*data-button-pointer-pressed/);
-  assert.match(
-    nativeHitboxes,
-    /shouldIgnoreButtonWindowCursor\(scopeActive,\s*(?:false|hovered),\s*pointerPressActive\)/
+  // Rust owns hover, press capture and click-through; the page only publishes
+  // shapes and replays Rust's transitions, so trusted browser events are skipped.
+  assert.match(nativeHitboxes, /publishNativeButtonHoverShapes\(/);
+  assert.match(nativeHitboxes, /listenNativeButtonHover\(label, applyHoverEvent\)/);
+  assert.doesNotMatch(nativeHitboxes, /outerPosition|setIgnoreCursorEvents|elementFromPoint/);
+  assert.equal(
+    buttonHost.match(/if \(event\.isTrusted && isNativeButtonHoverManaged\(\)\) return;/g)?.length,
+    2
   );
   assert.doesNotMatch(nativeHitboxes, /host\.getAttribute\("data-button-hover"\) === "true"/);
 });

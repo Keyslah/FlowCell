@@ -49,6 +49,7 @@ import {
 } from "./runtime/ButtonActivationStateBus";
 import { buttonPlacementActivationCycleUsesResultMatches } from "./runtime/buttonActivationResultSync";
 import { isButtonWindowGeometryTransitionActive } from "./windows/buttonWindowGeometryTransition";
+import { isNativeButtonHoverManaged } from "./windows/nativeButtonHover";
 import { showButtonInputsContextMenu } from "./runtime/buttonInputs";
 import { captureInstalledPageAnchor } from "./runtime/installedPageAnchor";
 
@@ -1015,6 +1016,9 @@ export function ButtonHost({
       }
     };
     const handlePointerEnter = (event: Event) => {
+      // In a Button window, Rust's native hover is the only enter/leave source;
+      // the browser's own events would repeat it once the window takes input.
+      if (event.isTrusted && isNativeButtonHoverManaged()) return;
       if (hoverActiveRef.current) return;
       const resumesActiveHoverSession = (
         pointerActiveRef.current &&
@@ -1035,6 +1039,7 @@ export function ButtonHost({
       setHovered(true);
     };
     const handlePointerLeave = (event: Event) => {
+      if (event.isTrusted && isNativeButtonHoverManaged()) return;
       if (isButtonWindowGeometryTransitionActive()) return;
       if (!hoverActiveRef.current) return;
       hoverActiveRef.current = false;

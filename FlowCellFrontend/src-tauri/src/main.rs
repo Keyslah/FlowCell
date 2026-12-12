@@ -257,6 +257,8 @@ fn main() {
             get_foreground_process_info,
             forward_program_undo,
             get_native_input_snapshot,
+            publish_button_hover_shapes,
+            clear_button_hover_shapes,
             commands::monitor_transition::get_monitor_layout_transition,
             show_save_layout_dialog,
             show_open_layout_dialog,

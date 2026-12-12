@@ -15,7 +15,6 @@ import {
   programPopoutThemeProgramKey,
   programPopoutThemeWindowRange
 } from "../windows/programPopoutThemeScreenRange";
-import { listenNativeInputSnapshots } from "../../lib/nativeKeyState";
 import { resolveToolSetOwnerActivationTarget } from "../runtime/toolSetOwnerHotkeyBridge";
 import {
   applyCurrentButtonCanvasForContentBounds,
@@ -274,22 +273,6 @@ export default function ButtonProgramGroupWindowPage({ context }: ButtonProgramG
     return () => { disposed = true; stop?.(); };
   }, []);
 
-  useEffect(() => {
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    void listenNativeInputSnapshots((snapshot) => {
-      const x = (snapshot.x - metrics.left) / Math.max(metrics.scaleFactor, 0.01);
-      const y = (snapshot.y - metrics.top) / Math.max(metrics.scaleFactor, 0.01);
-      for (const key of suppressReopen.current) {
-        const rect = entryElements.current.get(key)?.getBoundingClientRect();
-        if (!rect || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
-          suppressReopen.current.delete(key);
-        }
-      }
-    }).then((unlisten) => { if (disposed) unlisten(); else stop = unlisten; }).catch(() => {});
-    return () => { disposed = true; stop?.(); };
-  }, [metrics.left, metrics.top, metrics.scaleFactor]);
-
   const entries = useMemo(
     () => activeContext.entries.filter((entry) => !entry.hidden),
     [activeContext.entries]
@@ -388,6 +371,11 @@ export default function ButtonProgramGroupWindowPage({ context }: ButtonProgramG
         : null;
       hoveredEntry.current = entry;
       if (entry) cancelClose(entry);
+      // An entry closed by its owner reopens on hover only after the pointer
+      // has left that entry's Buttons.
+      for (const key of suppressReopen.current) {
+        if (key !== entry) suppressReopen.current.delete(key);
+      }
     }
   });
 

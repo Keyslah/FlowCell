@@ -1,6 +1,8 @@
+[![Donate](https://img.shields.io/badge/Donate-Stripe-635BFF?style=for-the-badge)](https://buy.stripe.com/aFa3cw2rF5fR7xyauo8AE01)
+
 # FlowCell
 
-FlowCell is a desktop app to fire scripts with buttons, macros, and hotkeys without digging through menus or using tiny pathetic buttons.
+FlowCell is a desktop app to fire scripts with buttons, macros, and hotkeys without digging through menus or using tiny buttons.
 
 Its a small control deck that only stays on top of its respective program.
 
