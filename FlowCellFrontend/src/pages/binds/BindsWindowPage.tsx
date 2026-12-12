@@ -412,41 +412,6 @@ export default function BindsWindowPage({
     setIsShortcutMenuOpen(false);
   };
 
-  const handleGlobalButtonPick = (
-    programName: string,
-    panelName: string,
-    buttonId: string
-  ) => {
-    const nextSelection = {
-      programName,
-      panelName,
-      buttonId
-    };
-    selectionRef.current = nextSelection;
-    setTargetMode("button");
-    setSelection(nextSelection);
-    setStatusMessage("");
-    setIsShortcutMenuOpen(false);
-  };
-
-  const handleGlobalMacroPick = (
-    programName: string,
-    panelName: string,
-    macroId: string
-  ) => {
-    const nextSelection = reconcileSelection(workspace, {
-      programName,
-      panelName,
-      buttonId: ""
-    });
-    selectionRef.current = nextSelection;
-    setTargetMode("macro");
-    setSelection(nextSelection);
-    setSelectedMacroId(macroId);
-    setStatusMessage("");
-    setIsShortcutMenuOpen(false);
-  };
-
   const handleMacroPick = (macroId: string) => {
     setTargetMode("macro");
     setSelectedMacroId(macroId);
@@ -585,26 +550,6 @@ export default function BindsWindowPage({
       : panelButtonScope.currentPanelButtons;
   const currentTargetId =
     targetMode === "macro" ? panelMacroScope.selectedMacroId : selection.buttonId;
-  const globalTargetGroups =
-    workspace?.programs.flatMap((program) =>
-      program.panels
-        .map((panel) => ({
-          programName: program.name,
-          panelName: panel.name,
-          targets:
-            targetMode === "macro"
-              ? deriveBindsPanelMacroScope(
-                  workspace.macros,
-                  workspace.bindings.actionHotkeys,
-                  program.name,
-                  panel.name,
-                  ""
-                ).macroButtons
-              : panel.buttons
-        }))
-        .filter((group) => group.targets.length > 0)
-    ) ?? [];
-
   return (
     <main className="binds-window-page">
       <section className="binds-window">
@@ -921,60 +866,6 @@ export default function BindsWindowPage({
               )}
             </article>
 
-            <article className="binds-window__card">
-              <header className="binds-window__section-header">
-                <div>
-                  <h2>Global {targetMode === "macro" ? "Macros" : "Buttons"}</h2>
-                  <p>All programs / panels</p>
-                </div>
-              </header>
-
-              <div className="binds-window__global-list">
-                {globalTargetGroups.map((group) => (
-                  <section
-                    key={`${group.programName}:${group.panelName}`}
-                    className="binds-window__global-group"
-                  >
-                    <h3>
-                      {group.programName} / {group.panelName}
-                    </h3>
-                    <div className="binds-window__global-buttons">
-                      {group.targets.map((target) => (
-                        <button
-                          key={target.id}
-                          type="button"
-                          className={`binds-window__global-button ${
-                            group.programName === selection.programName &&
-                            group.panelName === selection.panelName &&
-                            (targetMode === "macro"
-                              ? target.target === panelMacroScope.selectedMacroId
-                              : target.id === selection.buttonId)
-                              ? "is-selected"
-                              : ""
-                          }`}
-                          onClick={() =>
-                            targetMode === "macro"
-                              ? handleGlobalMacroPick(
-                                  group.programName,
-                                  group.panelName,
-                                  target.target
-                                )
-                              : handleGlobalButtonPick(
-                                  group.programName,
-                                  group.panelName,
-                                  target.id
-                                )
-                          }
-                        >
-                          <span>{target.label}</span>
-                          <small>{formatBoundShortcut(target.shortcut)}</small>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            </article>
           </section>
         </section>
       </section>

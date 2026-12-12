@@ -221,6 +221,8 @@ owners. Selecting an owner inserts only that owner's canonical children into
 the selector and scopes Current Panel Binds to the same owner/child group;
 children from sibling Tool Sets do not leak into either surface. Selecting a
 child leaves that exact child visible as the active binding target.
+The list shows only targets in the selected Program and Panel, in both Button
+and Macro modes. Selecting another Program or Panel changes that list.
 The displayed source-backed Button name comes from the current canonical Button,
 and Binds refreshes it after Button commits. In the Shortcut field, press a key
 with Control, Alt, Shift, and/or Windows to capture the chord directly; the

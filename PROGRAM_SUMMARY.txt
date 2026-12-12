@@ -1,3 +1,7 @@
+2026-12-12 Binds selected-panel list
+- Removed the Global Buttons/Macros section and its navigation; Current Panel Binds fills the available width and shows only the currently selected Program and Panel in either mode. Existing Tool Set owner/child scoping, shortcut capture, save and conflict warnings remain.
+- Added a focused component interaction test for changing panel and program, checking displayed Button/Macro rows, and saving each target. Compiled the test modules and ran 19 focused Binds and shortcut tests: 19 passed, 0 failed. TypeScript --noEmit passed. No application rebuild, restart or live UI verification was performed.
+
 2026-12-12 GitHub Backup release exclusion, Binds, and Default Gray
 - Removed GitHub Backup and its compatibility launcher from the tracked Windows release catalog and sent the removed files to the Recycle Bin. The existing Button-owned development and installed copies remain local. The Windows release package guard rejects both the package folder and launcher if reintroduced.
 - Returned release v0.1.26 to draft because its installer contains GitHub Backup; its existing tag and assets are preserved. GitHub falls back to public v0.1.25, which also contains GitHub Backup; no replacement release was built.
