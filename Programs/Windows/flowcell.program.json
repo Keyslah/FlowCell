@@ -78,21 +78,6 @@
       "installOnAdd": true
     },
     {
-      "id": "windows.github-backup",
-      "version": "1.1.0",
-      "panelName": "Files",
-      "sourcePath": "Windows Git Scripts/Files/GitHub Backup",
-      "importKind": "script",
-      "displayLabel": "GitHub Back Up",
-      "legacyMatchLabel": "github back up",
-      "legacyMatchKind": "script",
-      "sourceKind": "script",
-      "required": false,
-      "dependencies": [],
-      "installEffects": [],
-      "installOnAdd": true
-    },
-    {
       "id": "windows.pull-github",
       "version": "1.0.0",
       "panelName": "Files",

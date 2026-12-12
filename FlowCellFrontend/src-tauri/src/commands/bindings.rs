@@ -478,6 +478,17 @@ fn is_tool_set_source_record(kind: &str, has_children: bool) -> bool {
         || source_kind.eq_ignore_ascii_case("tool_set")
 }
 
+fn bindable_source_label(
+    state: Option<&BindableButtonStateSnapshot>,
+    owner_button_id: &str,
+    source_label: &str,
+) -> String {
+    state
+        .and_then(|snapshot| snapshot.buttons.get(owner_button_id))
+        .map(|button| button.label.clone())
+        .unwrap_or_else(|| source_label.to_string())
+}
+
 fn list_bindable_tool_set_children(
     state: &BindableButtonStateSnapshot,
     program_name: &str,
@@ -530,6 +541,13 @@ fn list_bindable_buttons_for_panel(
     let records = program_sources::execute::list_active_source_records(program_name, panel_name)?;
     let mut buttons = Vec::new();
     for resolution in records {
+        // Source records retain their installation label; the canonical Button
+        // owns the current name after the user renames it.
+        let label = bindable_source_label(
+            button_state,
+            &resolution.record.owner_button_id,
+            &resolution.record.label,
+        );
         let is_tool_set = is_tool_set_source_record(
             &resolution.record.kind,
             !resolution.record.children.is_empty(),
@@ -557,7 +575,7 @@ fn list_bindable_buttons_for_panel(
                 // prefill events still select this source record. The typed
                 // binding target is the canonical owner Button ID below.
                 id: format!("{program_name}::{panel_name}::{}", resolution.file_name),
-                label: resolution.record.label.clone(),
+                label: label.clone(),
                 kind: TOOL_SET_OWNER_BINDING_KIND.to_string(),
                 target: resolution.record.owner_button_id.clone(),
                 execution_target: None,
@@ -577,7 +595,7 @@ fn list_bindable_buttons_for_panel(
             let binding = find_script_binding_for_target(bindings, program_tab_id, &target);
             buttons.push(BindableButtonRecord {
                 id: format!("{program_name}::{panel_name}::{}", resolution.file_name),
-                label: resolution.record.label.clone(),
+                label,
                 kind: resolution.record.kind,
                 target,
                 execution_target: None,
@@ -649,6 +667,15 @@ fn remove_program_action_hotkeys(document: &mut IniDocument, action_ids: &[Strin
 #[cfg(test)]
 mod program_bind_action_tests {
     use super::*;
+    #[test]
+    fn bindable_source_uses_the_renamed_canonical_button_label() {
+        let document = serde_json::json!({"buttons": {
+            "screenshots-owner": {"id": "screenshots-owner", "label": "My Screenshots"}
+        }});
+        let state = parse_bindable_button_state(Some(&document)).unwrap().unwrap();
+        assert_eq!(bindable_source_label(Some(&state), "screenshots-owner", "Screenshots"), "My Screenshots");
+        assert_eq!(bindable_source_label(Some(&state), "other", "Source label"), "Source label");
+    }
     #[test]
     fn package_declared_actions_keep_existing_user_shortcuts() {
         let mut bindings = FrontendBindingsState::default();

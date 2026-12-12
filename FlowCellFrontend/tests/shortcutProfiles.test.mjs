@@ -1,11 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { formatShortcutForDisplay, parseShortcutInput, shortcutFromKeyboardEvent } from "./.compiled-button-system/lib/bindings.js";
 import {
   buildShortcutPickerOptions,
   computeAvailableShortcutChoices,
   UNBOUND_SHORTCUT_LABEL,
   validateShortcutInput
 } from "./.compiled-button-system/lib/shortcutProfiles.js";
+
+test("keyboard capture keeps the number key when Shift changes the character", () => {
+  const shifted = [")", "!", "@", "#", "$", "%", "^", "&", "*", "("];
+  for (let digit = 0; digit <= 9; digit += 1) {
+    const shortcut = shortcutFromKeyboardEvent({
+      key: shifted[digit], code: `Digit${digit}`,
+      ctrlKey: true, shiftKey: true, altKey: true, metaKey: false
+    });
+    assert.equal(shortcut, `^!+${digit}`);
+    assert.equal(parseShortcutInput(formatShortcutForDisplay(shortcut)), shortcut);
+  }
+  assert.equal(shortcutFromKeyboardEvent({
+    key: "ArrowDown", code: "ArrowDown", ctrlKey: true, shiftKey: true, altKey: false, metaKey: false
+  }), "^+Down");
+});
 
 function createWorkspace(shortcutProfiles) {
   return {

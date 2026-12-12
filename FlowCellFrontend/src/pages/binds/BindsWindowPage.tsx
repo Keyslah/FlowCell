@@ -8,7 +8,8 @@ import {
 } from "../../lib/binds";
 import { deriveBindsPanelButtonScope } from "../../lib/bindsButtonScope";
 import { deriveBindsPanelMacroScope } from "../../lib/bindsMacroScope";
-import { formatShortcutForDisplay, parseShortcutInput } from "../../lib/bindings";
+import { formatShortcutForDisplay, parseShortcutInput, shortcutFromKeyboardEvent } from "../../lib/bindings";
+import { subscribeButtonCommits } from "../../button/state/ButtonDraftBus";
 import {
   MACRO_PANEL_CHANGED_EVENT,
   saveMacroShortcut
@@ -195,6 +196,17 @@ export default function BindsWindowPage({
       workspaceMountedRef.current = false;
       workspaceLoadSequenceRef.current += 1;
       unlisteners.forEach((unlisten) => unlisten());
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const subscription = subscribeButtonCommits(() => {
+      if (!cancelled) void reloadWorkspace().catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+      void subscription.then((unlisten) => unlisten()).catch(() => {});
     };
   }, []);
 
@@ -760,33 +772,22 @@ export default function BindsWindowPage({
                     key === "Alt" ||
                     key === "Meta" ||
                     key === "OS" ||
-                    key === "ContextMenu" ||
-                    key === "Dead"
+                    key === "ContextMenu"
                   ) {
                     return;
                   }
 
-                  // Capture a pressed key chord (any Ctrl/Alt/Win combo, or a
-                  // function key) so you can just press the shortcut. Plain text
-                  // typing and the ▼ dropdown still work for everything else.
+                  // Capture the physical key with its modifiers, including
+                  // Shift+number where event.key is a symbol such as "!".
                   const isFunctionKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
                   const hasChordModifier =
-                    event.ctrlKey || event.altKey || event.metaKey;
+                    event.ctrlKey || event.altKey || event.metaKey || event.shiftKey;
                   if (!hasChordModifier && !isFunctionKey) {
                     return;
                   }
 
                   event.preventDefault();
-                  const parts: string[] = [];
-                  if (event.ctrlKey) parts.push("ctrl");
-                  if (event.altKey) parts.push("alt");
-                  if (event.shiftKey) parts.push("shift");
-                  if (event.metaKey) parts.push("win");
-                  parts.push(
-                    key === " " ? "space" : key.length === 1 ? key.toLowerCase() : key
-                  );
-
-                  const parsed = parseShortcutInput(parts.join(" + "));
+                  const parsed = shortcutFromKeyboardEvent(event);
                   if (parsed.trim()) {
                     setShortcutInput(formatShortcutForDisplay(parsed));
                     setStatusMessage("");

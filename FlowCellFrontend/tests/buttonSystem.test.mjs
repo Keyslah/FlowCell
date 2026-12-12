@@ -7,6 +7,7 @@ import {
 } from "./.compiled-button-system/button/state/buttonDefaults.js";
 import {
   DEFAULT_BUTTON_SKIN,
+  enableDefaultGrayHoverHighlightOnce,
   LEGACY_DEFAULT_BUTTON_SKIN_STRUCTURE
 } from "./.compiled-button-system/button/skins/defaultButtonSkin.js";
 import {
@@ -2191,6 +2192,18 @@ test("Button Color normalizes alpha and keeps text color separate from authored 
   )?.[0];
   assert.ok(restoredLabelRule);
   assert.doesNotMatch(restoredLabelRule, /color:var\(--flowcell-button-text-color\)/);
+});
+
+test("Default Gray enables hover highlight once and preserves later user choices", () => {
+  assert.match(DEFAULT_BUTTON_SKIN.base, /--flowcell-button-highlight-on-hover:1;/);
+  const saved = structuredClone(DEFAULT_BUTTON_SKIN);
+  delete saved.metadata.defaultGrayHoverHighlightV1;
+  saved.base = saved.base.replace("--flowcell-button-highlight-on-hover:1;", "--flowcell-button-highlight-on-hover:0;");
+  assert.equal(enableDefaultGrayHoverHighlightOnce(saved), true);
+  assert.equal(readButtonSkinHighlightOnHover(saved), true);
+  saved.base = saved.base.replace("--flowcell-button-highlight-on-hover:1;", "--flowcell-button-highlight-on-hover:0;");
+  assert.equal(enableDefaultGrayHoverHighlightOnce(saved), false);
+  assert.equal(readButtonSkinHighlightOnHover(saved), false);
 });
 
 test("skin hover highlight is an explicit portable Base setting", () => {

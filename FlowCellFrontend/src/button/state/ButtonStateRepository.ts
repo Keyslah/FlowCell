@@ -18,7 +18,7 @@ import {
   ensureMainPageSkinDefaults
 } from "./buttonDefaults.js";
 import { MAIN_KEY_BUTTON_SKIN_ID } from "../skins/mainKeyButtonSkin.js";
-import { DEFAULT_BUTTON_SKIN, getDefaultButtonSize } from "../skins/defaultButtonSkin.js";
+import { DEFAULT_BUTTON_SKIN, enableDefaultGrayHoverHighlightOnce, getDefaultButtonSize } from "../skins/defaultButtonSkin.js";
 import {
   buttonSpacingPixelsFromMillimeters,
   buttonRectsOverlap,
@@ -326,6 +326,9 @@ async function bootstrapButtonStateDocumentInner(): Promise<ButtonStateBootstrap
   if (saved === null || saved === undefined || saved === "") {
     // A computer with no saved Button state starts from the shipped Main page settings.
     document = await saveButtonStateDocument(withDefaultMainLook(document), document.revision);
+  }
+  if (enableDefaultGrayHoverHighlightOnce(document.skins[DEFAULT_BUTTON_SKIN.id])) {
+    document = await saveButtonStateDocument(document, document.revision);
   }
   if (repairLegacyAlignmentToolSet(document)) {
     document = await saveButtonStateDocument(document, document.revision);

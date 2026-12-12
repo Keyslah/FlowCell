@@ -49,15 +49,21 @@ const SPECIAL_KEY_INPUT_MAP: Record<string, string> = {
   home: "Home",
   end: "End",
   "page up": "PgUp",
+  pageup: "PgUp",
   pgup: "PgUp",
   prior: "PgUp",
   "page down": "PgDn",
+  pagedown: "PgDn",
   pgdn: "PgDn",
   next: "PgDn",
   up: "Up",
+  arrowup: "Up",
   down: "Down",
+  arrowdown: "Down",
   left: "Left",
+  arrowleft: "Left",
   right: "Right",
+  arrowright: "Right",
   "caps lock": "CapsLock",
   capslock: "CapsLock",
   "num lock": "NumLock",
@@ -222,6 +228,35 @@ export function normalizeShortcut(value: string): string {
     .replace(/\{([^{}]+)\}/g, "$1")
     .toLowerCase()
     .replace(/\s+/g, "");
+}
+
+/** Convert a key press to the AHK shortcut used by the binding runtime. */
+export function shortcutFromKeyboardEvent(event: {
+  key: string;
+  code: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+}): string {
+  const digit = /^Digit([0-9])$/.exec(event.code);
+  const letter = /^Key([A-Z])$/.exec(event.code);
+  const numpad: Record<string, string> = {
+    NumpadAdd: "NumpadAdd", NumpadSubtract: "NumpadSub",
+    NumpadMultiply: "NumpadMult", NumpadDivide: "NumpadDiv",
+    NumpadDecimal: "NumpadDot", NumpadEnter: "NumpadEnter"
+  };
+  const punctuation: Record<string, string> = {
+    Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]",
+    Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",",
+    Period: ".", Slash: "/", Backquote: "`"
+  };
+  const key = digit?.[1] ?? letter?.[1] ??
+    (/^Numpad[0-9]$/.test(event.code) ? event.code : numpad[event.code]) ??
+    punctuation[event.code] ?? parseDisplayKeyToken(event.key === " " ? "Space" : event.key);
+  if (!key || /^(Control|Shift|Alt|Meta|OS|Dead)$/i.test(key)) return "";
+  const modifiers = `${event.ctrlKey ? "^" : ""}${event.altKey ? "!" : ""}${event.shiftKey ? "+" : ""}${event.metaKey ? "#" : ""}`;
+  return `${modifiers}${key}`;
 }
 
 export function parseShortcutInput(value: string): string {

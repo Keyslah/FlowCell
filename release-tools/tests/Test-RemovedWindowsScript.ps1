@@ -20,6 +20,9 @@ Assert (@($manifest.bundledSources | Where-Object {
     $_.id -eq 'windows.sync-recent-creative-shortcuts' -or
     $_.sourcePath -match 'sync_recent_creative_shortcuts\.ps1$'
 }).Count -eq 0) 'The removed script is absent from the Windows catalog.'
+Assert (@($manifest.bundledSources | Where-Object { $_.id -eq 'windows.github-backup' }).Count -eq 0) 'Private GitHub Backup is absent from the Windows catalog.'
+Assert (-not (Test-Path -LiteralPath (Join-Path $programRoot 'Windows Git Scripts/Files/GitHub Backup'))) 'Private GitHub Backup package is absent from release sources.'
+Assert (-not (Test-Path -LiteralPath (Join-Path $programRoot 'Windows Git Scripts/Files/file_github_back_up.ps1'))) 'Private GitHub Backup compatibility launcher is absent from release sources.'
 Assert (-not (Test-Path -LiteralPath (Join-Path $programRoot 'Windows Git Scripts/Utility/sync_recent_creative_shortcuts.ps1'))) 'The removed script has no distributable source.'
 Assert (@($manifest.bundledSources | Where-Object { $_.id -in @('windows.open-chrome-workspace', 'windows.save-chrome-workspace') }).Count -eq 0) 'The removed Chrome Workspace Buttons are absent from the manifest.'
 foreach ($folder in @('Open Chrome Workspace', 'Save Chrome Workspace')) {
@@ -37,6 +40,15 @@ foreach ($entry in @(
     try { Assert-ProgramPackageEntries @($manifestEntry, $entry) 'Windows' @() 'Test payload' }
     catch { $message = $_.Exception.Message }
     Assert ($message -like '*removed Sync Recent Creative Shortcuts script*') "The retired script is rejected at every package path: $entry"
+}
+foreach ($entry in @(
+    'Programs/Windows/Windows Git Scripts/Files/GitHub Backup/flowcell.script.json',
+    'Programs/Windows/Windows Git Scripts/Files/file_github_back_up.ps1'
+)) {
+    $message = ''
+    try { Assert-ProgramPackageEntries @($manifestEntry, $entry) 'Windows' @() 'Test payload' }
+    catch { $message = $_.Exception.Message }
+    Assert ($message -like '*private GitHub Backup script*') "Private GitHub Backup is rejected from release payloads: $entry"
 }
 foreach ($entry in @(
     'Programs/Windows/Windows Git Scripts/Utility/Open Chrome Workspace/flowcell.script.json',

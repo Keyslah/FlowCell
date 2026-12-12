@@ -221,6 +221,10 @@ owners. Selecting an owner inserts only that owner's canonical children into
 the selector and scopes Current Panel Binds to the same owner/child group;
 children from sibling Tool Sets do not leak into either surface. Selecting a
 child leaves that exact child visible as the active binding target.
+The displayed source-backed Button name comes from the current canonical Button,
+and Binds refreshes it after Button commits. In the Shortcut field, press a key
+with Control, Alt, Shift, and/or Windows to capture the chord directly; the
+field also accepts typed shortcuts and offers suggestions in its dropdown.
 
 Owner deletion removes its typed owner and child records by `OwnerButtonId`. Normal source updates
 retain canonical child IDs by slot, while delete/re-add creates a new graph and
@@ -612,7 +616,7 @@ preserving material alpha. Text selections are opaque so a transparent clipped-t
 technique cannot make the selector appear to do nothing.
 
 `Highlight on hover` follows the color rows and belongs to the isolated working
-skin. It defaults off and records an explicit
+skin. It defaults off when a skin does not declare it; Default Gray defaults on. It records an explicit
 `--flowcell-button-highlight-on-hover: 1|0` declaration in Base, so Assign Skin,
 Assign Skin to Selection, Assign Skin to Panel, Save skin, and Save as new skin carry the choice. The host
 uses it for the host-owned brightness-and-glow highlight while the real authored shape is hovered;
