@@ -38,6 +38,7 @@ import { prepareLastLayoutPanelUpdates } from "./lastLayoutPanelUpdates.js";
 import { readLastLayoutPath } from "../../lib/startupSettings.js";
 import type { LayoutSnapshot } from "../../types.js";
 import { validateInstalledButtonLayout } from "./installedButtonLayoutValidation.js";
+import { DEFAULT_MAIN_LOOK } from "./defaultMainLook.js";
 import { resolveInstalledToolFields } from "./installedToolFields.js";
 import { assignInstalledToolSetSkins, type InstalledToolSetAppearance, type InstalledToolSetPlacementPresentation } from "./installedToolSetSkins.js";
 import { normalizeGridToolSetPaintOrder } from "./toolsetLayoutOrder.js";
@@ -150,6 +151,21 @@ function normalizeLoadedToolSetPaintOrder(document: ButtonStateDocument): Button
     );
   }
   return document;
+}
+
+/** The shipped Main page settings (sizes, skins, theme overrides) on top of a new, empty document. */
+function withDefaultMainLook(document: ButtonStateDocument): ButtonStateDocument {
+  const look = structuredClone(DEFAULT_MAIN_LOOK) as unknown as Pick<
+    ButtonStateDocument, "settings" | "surfaces" | "buttons" | "placements" | "skins" | "themeOverrides"
+  >;
+  const next = cloneButtonDocument(document);
+  next.settings = { ...next.settings, ...look.settings };
+  next.surfaces = { ...next.surfaces, ...look.surfaces };
+  next.buttons = { ...next.buttons, ...look.buttons };
+  next.placements = { ...next.placements, ...look.placements };
+  next.skins = { ...next.skins, ...look.skins };
+  next.themeOverrides = { ...next.themeOverrides, ...look.themeOverrides };
+  return next;
 }
 
 function parseLoadedDocument(value: unknown): ButtonStateDocument {
@@ -306,6 +322,11 @@ async function bootstrapButtonStateDocumentInner(): Promise<ButtonStateBootstrap
   let response = await invoke<unknown>("load_button_state");
   let document = parseLoadedDocument(response);
   const initialRevision = document.revision;
+  const saved = unpackButtonDocumentTransport(response);
+  if (saved === null || saved === undefined || saved === "") {
+    // A computer with no saved Button state starts from the shipped Main page settings.
+    document = await saveButtonStateDocument(withDefaultMainLook(document), document.revision);
+  }
   if (repairLegacyAlignmentToolSet(document)) {
     document = await saveButtonStateDocument(document, document.revision);
   }
