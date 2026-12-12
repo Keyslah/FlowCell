@@ -1,3 +1,4 @@
+# Description: Dated backup of the clipboard folder, with a Git snapshot when available.
 param(
     [switch]$BackgroundWorker,
     [switch]$ConfigureOnly,

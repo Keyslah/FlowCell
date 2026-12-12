@@ -1,4 +1,15 @@
-# Description: Create, update, and apply Blender Remesh modifiers from a compact FlowCell tool set.
+# Description: Remesh modifier controls.
+# Description mode_cycle: Cycle the remesh mode between Voxel, Smooth, Sharp, and Blocks.
+# Description set_voxel_size_mm: Voxel size in millimeters.
+# Description set_adaptivity: Voxel adaptivity.
+# Description set_octree_depth: Octree depth.
+# Description set_scale: Block scale.
+# Description set_threshold: Sharp threshold.
+# Description set_sharpness: Remesh sharpness.
+# Description toggle_smooth_shading: Toggle smooth shading on the remesh result.
+# Description toggle_remove_disconnected: Toggle removing disconnected geometry.
+# Description create_update_remesh: Create or update the Remesh modifier with the current values.
+# Description apply_remesh: Apply the Remesh modifier with the current values.
 
 
 

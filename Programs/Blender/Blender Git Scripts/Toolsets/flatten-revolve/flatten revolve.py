@@ -1,4 +1,12 @@
 # Description: Flatten the active mesh into a centered profile, hide the source object, and revolve the profile in place.
+# Description pivot_select: Choose the shared pivot used by Flatten and Revolve.
+# Description flatten_profile: Flatten the active mesh into a centered profile using the current field values.
+# Description flatten_axis_select: Choose the axis collapsed by Flatten.
+# Description generate_revolve: Generate revolve geometry from the current flattened profile and field values.
+# Description revolve_axis_select: Choose the axis used by Revolve.
+# Description angle_input: Revolve angle in degrees.
+# Description steps_input: Number of revolve steps.
+# Description merge_input: Revolve merge distance.
 
 
 from __future__ import annotations

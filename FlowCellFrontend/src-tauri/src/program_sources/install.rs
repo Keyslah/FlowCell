@@ -1598,7 +1598,10 @@ fn prepare_source(
                 package_source_root: package_root.to_path_buf(),
                 source_relative_to_package: source_relative,
                 label: script.label.trim().to_string(),
-                tooltip: script.tooltip.trim().to_string(),
+                // The script's own top Description line wins over the manifest copy.
+                tooltip: crate::read_top_description(&executable)
+                    .filter(|description| !description.is_empty())
+                    .unwrap_or_else(|| script.tooltip.trim().to_string()),
                 kind: "script".to_string(),
                 bridge_data: script.bridge_data,
                 state_query: None,
@@ -1726,6 +1729,8 @@ fn prepare_source(
         ));
     }
 
+    // Descriptions at the top of the tool-set script win over the manifest copies.
+    let script_descriptions = crate::read_script_descriptions(&executable).unwrap_or_default();
     let mut seen_slots = Vec::<String>::new();
     let mut children = Vec::new();
     for child in toolset.children {
@@ -1750,10 +1755,16 @@ fn prepare_source(
             validate_core_execution_target(&format!("child slot '{slot}'"), execution_target)?;
         }
         seen_slots.push(slot.clone());
+        let tooltip = script_descriptions
+            .slots
+            .get(&slot.to_lowercase())
+            .filter(|description| !description.is_empty())
+            .cloned()
+            .unwrap_or(child.tooltip);
         children.push(ActiveSourceChild {
             slot,
             label: child.label,
-            tooltip: child.tooltip,
+            tooltip,
             payload: child.payload,
             execution_target: child.execution_target,
         });
@@ -1782,7 +1793,11 @@ fn prepare_source(
         package_source_root: package_root.to_path_buf(),
         source_relative_to_package: source_relative,
         label: toolset.label,
-        tooltip: toolset.tooltip,
+        tooltip: script_descriptions
+            .owner
+            .clone()
+            .filter(|description| !description.is_empty())
+            .unwrap_or(toolset.tooltip),
         kind: if toolset.kind.trim().is_empty() {
             "toolset".to_string()
         } else {

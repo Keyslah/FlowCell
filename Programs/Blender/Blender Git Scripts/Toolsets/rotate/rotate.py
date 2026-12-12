@@ -1,4 +1,22 @@
-# Description: Rotate the selection around an axis or make evenly spaced copies around a pivot.
+# Description: Rotate objects or distribute copies around a pivot.
+# Description axis_z: Z rotation axis.
+# Description axis_y: Y rotation axis.
+# Description axis_x: X rotation axis.
+# Description preset_30: 30° positive.
+# Description preset_45: 45° positive.
+# Description preset_90: 90° positive.
+# Description preset_180: 180° positive.
+# Description preset_270: 270° positive.
+# Description center_geometry: Geometry center pivot.
+# Description center_origin: Object origin pivot.
+# Description center_world: World origin pivot.
+# Description center_cursor: 3D cursor pivot.
+# Description center_object: Active object pivot.
+# Description mode_transform: Rotate selected objects.
+# Description mode_distribute: Evenly spaced copies around the pivot.
+# Description apply_negative: Apply in the negative direction.
+# Description apply_positive: Apply in the positive direction.
+# Description value_input: Rotation angle or distribution count.
 
 
 

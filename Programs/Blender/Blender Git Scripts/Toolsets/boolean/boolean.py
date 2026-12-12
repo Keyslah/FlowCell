@@ -1,4 +1,13 @@
-# Description: Select the cutter meshes, then select the mesh you want to change last. Choose Difference to cut, Union to combine, or Intersect to keep the overlap. Click Run.
+# Description: Quick Boolean with I/U/D operation buttons, solver fanout, SI/HT/HC/S toggles, and Run.
+# Description operation_intersect: Intersect
+# Description operation_union: Union
+# Description operation_difference: Difference
+# Description solver_cycle: Cycle Exact, Float, and Manifold.
+# Description toggle_self_intersection: self-intersection
+# Description toggle_hole_tolerant: hole-tolerant
+# Description toggle_hide_cutter: Hide cutters in the trash.
+# Description toggle_backup_active: snapshot
+# Description run_boolean: Run
 
 
 

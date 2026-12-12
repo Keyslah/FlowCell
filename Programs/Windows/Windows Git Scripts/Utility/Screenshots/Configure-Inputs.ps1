@@ -19,7 +19,7 @@ if (-not $context.editInputs -and -not $InitialFolder -and
         if (Test-Path -LiteralPath $InitialFolder -PathType Container) {
             [pscustomobject]@{
                 label = $InitialName
-                tooltip = "Capture a rectangle to $InitialFolder. Escape cancels without saving."
+                tooltip = 'Save a screenshot to the selected folder, right-click to edit.'
                 values = @{ folder = $InitialFolder }
             } | ConvertTo-Json -Compress
             exit 0
@@ -86,7 +86,7 @@ try {
     }
     [pscustomobject]@{
         label = $name
-        tooltip = "Capture a rectangle to $folder. Escape cancels without saving."
+        tooltip = 'Save a screenshot to the selected folder, right-click to edit.'
         values = @{ folder = $folder }
     } | ConvertTo-Json -Compress
 }

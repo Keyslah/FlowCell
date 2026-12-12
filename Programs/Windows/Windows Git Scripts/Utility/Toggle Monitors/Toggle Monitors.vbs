@@ -1,3 +1,4 @@
+' Description: Toggle monitor selection on or off and remember the layout.
 ' Toggle Monitors launcher.
 ' Nothing here is hardcoded to one machine: on the first successful Button press
 ' it finds Python and opens the owned two-group checkbox picker. Both groups are

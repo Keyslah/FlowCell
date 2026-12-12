@@ -1,4 +1,7 @@
-# Description: Show live X, Y, and Z dimensions for the active selected object in inches.
+# Description: Active object dimensions in inches.
+# Description dimension_x: Display the active selected object's X dimension in inches.
+# Description dimension_y: Display the active selected object's Y dimension in inches.
+# Description dimension_z: Display the active selected object's Z dimension in inches.
 
 
 

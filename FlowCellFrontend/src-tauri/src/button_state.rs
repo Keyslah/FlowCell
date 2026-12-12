@@ -2013,6 +2013,137 @@ pub(crate) fn configure_button_inputs(
     Err("Button changed while configuring its inputs. Run it again.".into())
 }
 
+// Descriptions live at the top of each Button's script. After every new build or install
+// (a different exe), saved Buttons take their scripts' descriptions once; edits made in
+// FlowCell afterwards stay until the next build or install.
+const SCRIPT_DESCRIPTIONS_BUILD_MARKER: &str = ".script-descriptions-build-v1";
+
+fn current_build_identity() -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|error| format!("Cannot locate FlowCell: {error}"))?;
+    let metadata = fs::metadata(&exe).map_err(|error| format!("Cannot read {}: {error}", exe.display()))?;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    Ok(format!("{}:{}", metadata.len(), modified))
+}
+
+fn tool_set_child_id_prefix(owner: &str, slot: &str) -> String {
+    let segment = slot
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|character| format!("{:x}", character as u32))
+        .collect::<Vec<_>>()
+        .join("-");
+    format!("button-child-{owner}-{}-", if segment.is_empty() { "item".to_string() } else { segment })
+}
+
+fn set_saved_button_tooltip(document: &mut Value, button_id: &str, tooltip: &str) -> bool {
+    let Some(button) = document.get_mut("buttons").and_then(|buttons| buttons.get_mut(button_id)).and_then(Value::as_object_mut) else {
+        return false;
+    };
+    let previous = button.get("tooltip").cloned();
+    if previous.as_ref().and_then(Value::as_str) == Some(tooltip) {
+        return false;
+    }
+    button.insert("tooltip".into(), Value::String(tooltip.into()));
+    if let Some(placements) = document.get_mut("placements").and_then(Value::as_object_mut) {
+        for placement in placements.values_mut() {
+            if placement.get("buttonId").and_then(Value::as_str) != Some(button_id) { continue; }
+            let Some(presentation) = placement.get_mut("presentationOverride").and_then(Value::as_object_mut) else { continue; };
+            if presentation.contains_key("tooltip") && presentation.get("tooltip") == previous.as_ref() {
+                presentation.insert("tooltip".into(), Value::String(tooltip.into()));
+            }
+        }
+    }
+    true
+}
+
+/// Applies one record's script descriptions to the saved Buttons and the record. Returns
+/// how many saved Button descriptions changed.
+fn apply_script_descriptions_to_record(
+    document: &mut Value,
+    record: &mut crate::program_sources::records::ActiveSourceRecord,
+    descriptions: &crate::ScriptDescriptions,
+) -> usize {
+    let owner = record.owner_button_id.clone();
+    let mut changed = 0;
+    if let Some(description) = descriptions.owner.as_deref().filter(|text| !text.is_empty()) {
+        if set_saved_button_tooltip(document, &owner, description) { changed += 1; }
+        record.tooltip = description.to_string();
+    }
+    let child_ids: Vec<String> = document
+        .get("buttons")
+        .and_then(Value::as_object)
+        .map(|buttons| buttons.iter()
+            .filter(|(_, button)| button.get("toolSetParentId").and_then(Value::as_str) == Some(owner.as_str()))
+            .map(|(id, _)| id.clone())
+            .collect())
+        .unwrap_or_default();
+    for child in &mut record.children {
+        let Some(description) = descriptions.slots.get(&child.slot.to_lowercase()).filter(|text| !text.is_empty()) else { continue; };
+        let prefix = tool_set_child_id_prefix(&owner, &child.slot);
+        for id in child_ids.iter().filter(|id| {
+            id.strip_prefix(&prefix).is_some_and(|index| !index.is_empty() && index.chars().all(|c| c.is_ascii_digit()))
+        }) {
+            if set_saved_button_tooltip(document, id, description) { changed += 1; }
+        }
+        child.tooltip = description.clone();
+    }
+    changed
+}
+
+pub(crate) fn refresh_button_descriptions_from_scripts_on_startup() -> Result<usize, String> {
+    let path = button_state_path()?;
+    let marker = path.with_file_name(SCRIPT_DESCRIPTIONS_BUILD_MARKER);
+    let identity = current_build_identity()?;
+    if fs::read_to_string(&marker).ok().as_deref() == Some(identity.as_str()) {
+        return Ok(0);
+    }
+    let guard = button_state_commit_guard()?;
+    let source_guard = crate::program_sources::source_quarantine_guard()?;
+    recover_button_state(&path)?;
+    let mut changed = 0;
+    if path.is_file() {
+        let mut document = read_button_state_document(&path)?;
+        let mut records = Vec::new();
+        for record_path in crate::list_active_source_record_paths() {
+            let result = (|| -> Result<(), String> {
+                let mut record = crate::program_sources::records::read_active_record(&record_path)?;
+                let manifest = crate::program_sources::manifest::load_program_manifest(&record.program_name)?;
+                let source = crate::program_sources::execute::resolve_owned_source_paths(&manifest, &record)?.source_path;
+                let Some(descriptions) = crate::read_script_descriptions(&source) else { return Ok(()); };
+                let before = serde_json::to_value(&record).map_err(|error| error.to_string())?;
+                changed += apply_script_descriptions_to_record(&mut document, &mut record, &descriptions);
+                if serde_json::to_value(&record).map_err(|error| error.to_string())? != before {
+                    records.push((record_path.clone(), record));
+                }
+                Ok(())
+            })();
+            if let Err(error) = result {
+                crate::append_flowcell_local_log("button_descriptions.log", &format!("Skipped {}: {error}", record_path.display()));
+            }
+        }
+        if changed > 0 {
+            let revision = document_revision(&document)?.checked_add(1).ok_or("Button revision overflow.")?;
+            document["revision"] = Value::from(revision);
+            atomic_write_json(&path, &document)?;
+        }
+        for (record_path, record) in records {
+            if let Err(error) = crate::program_sources::records::atomic_replace_json(&record_path, &record) {
+                crate::append_flowcell_local_log("button_descriptions.log", &format!("Could not update {}: {error}", record_path.display()));
+            }
+        }
+    }
+    drop(source_guard);
+    drop(guard);
+    fs::write(&marker, identity).map_err(|error| format!("Cannot record {}: {error}", marker.display()))?;
+    Ok(changed)
+}
+
 pub(crate) fn recover_button_source_transactions_on_startup() -> Result<(), String> {
     let lock = BUTTON_STATE_COMMIT_LOCK.get_or_init(|| Mutex::new(()));
     let guard = lock

@@ -1,3 +1,4 @@
+# Description: Build reusable Windows folder rules and install Buttons for saved organization profiles.
 [CmdletBinding()]
 param(
     [Parameter()]

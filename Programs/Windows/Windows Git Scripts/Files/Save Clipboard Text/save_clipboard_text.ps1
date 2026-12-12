@@ -1,3 +1,4 @@
+# Description: Save text from the Windows clipboard as a timestamped UTF-8 .txt file in a first-use selected folder.
 #Requires -Version 5.1
 <#
 .SYNOPSIS

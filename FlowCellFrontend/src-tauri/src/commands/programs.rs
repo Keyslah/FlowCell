@@ -1917,7 +1917,7 @@ fn strip_case_insensitive_prefix<'a>(value: &'a str, prefix: &str) -> Option<&'a
     }
 }
 
-fn parse_description_comment(line: &str) -> Option<String> {
+fn description_comment_body(line: &str) -> Option<&str> {
     let trimmed = line.trim_start();
     let rest = if let Some(rest) = trimmed.strip_prefix('#') {
         rest
@@ -1938,12 +1938,90 @@ fn parse_description_comment(line: &str) -> Option<String> {
     } else {
         return None;
     };
+    Some(rest)
+}
 
-    let rest = rest.trim_start();
+fn parse_description_comment(line: &str) -> Option<String> {
+    let rest = description_comment_body(line)?.trim_start();
     let rest = strip_case_insensitive_prefix(rest, "Description")?;
     let rest = rest.trim_start();
     let rest = rest.strip_prefix(':')?;
     Some(rest.trim().to_string())
+}
+
+// "Description <slot>: text" names one tool-set child's description.
+fn parse_slot_description_comment(line: &str) -> Option<(String, String)> {
+    let rest = description_comment_body(line)?.trim_start();
+    let rest = strip_case_insensitive_prefix(rest, "Description")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let (slot, text) = rest.split_once(':')?;
+    let slot = slot.trim();
+    if slot.is_empty()
+        || !slot.chars().all(|character| character.is_alphanumeric() || matches!(character, '_' | '-' | '.'))
+    {
+        return None;
+    }
+    Some((slot.to_lowercase(), text.trim().to_string()))
+}
+
+/// Descriptions declared in a script's top comment block: the Button's own
+/// `Description:` line and one `Description <slot>:` line per tool-set child.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ScriptDescriptions {
+    pub owner: Option<String>,
+    pub slots: std::collections::BTreeMap<String, String>,
+}
+
+pub(crate) fn parse_script_descriptions(content: &str) -> ScriptDescriptions {
+    let mut descriptions = ScriptDescriptions::default();
+    for (index, line) in content.trim_start_matches('\u{feff}').lines().enumerate() {
+        if index == 0 && line.starts_with("#!") {
+            continue;
+        }
+        if let Some(description) = parse_description_comment(line) {
+            descriptions.owner.get_or_insert(description);
+            continue;
+        }
+        if let Some((slot, description)) = parse_slot_description_comment(line) {
+            descriptions.slots.entry(slot).or_insert(description);
+            continue;
+        }
+        if line.trim().is_empty() || is_supported_header_comment(line) {
+            continue;
+        }
+        break;
+    }
+    descriptions
+}
+
+pub(crate) fn read_script_descriptions(path: &Path) -> Option<ScriptDescriptions> {
+    fs::read_to_string(path).ok().map(|content| parse_script_descriptions(&content))
+}
+
+/// Every active source record (`Panels/<panel>/*.flowcell-source.json`) of every program.
+pub(crate) fn list_active_source_record_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let Ok(programs_root) = resolve_programs_root() else { return paths; };
+    let Ok(programs) = list_child_directory_names(&programs_root) else { return paths; };
+    for program in programs {
+        let Ok(Some(panels_root)) = resolve_panels_root(&program, false) else { continue; };
+        let Ok(panels) = fs::read_dir(&panels_root) else { continue; };
+        for panel in panels.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()) {
+            let Ok(files) = fs::read_dir(&panel) else { continue; };
+            for file in files.flatten().map(|entry| entry.path()) {
+                let is_record = file.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+                    name.to_ascii_lowercase().ends_with(program_sources::records::ACTIVE_SOURCE_RECORD_SUFFIX)
+                });
+                if is_record && file.is_file() {
+                    paths.push(file);
+                }
+            }
+        }
+    }
+    paths.sort();
+    paths
 }
 
 fn is_supported_header_comment(line: &str) -> bool {
@@ -7667,5 +7745,24 @@ mod managed_program_setup_tests {
         assert_eq!(setup_organization.panel_name, "Files");
         assert_eq!(setup_organization.source_kind, "page");
         assert!(setup_organization.default_selected);
+    }
+}
+
+#[cfg(test)]
+mod script_description_tests {
+    use super::parse_script_descriptions;
+
+    #[test]
+    fn script_descriptions_read_owner_and_slot_lines_from_the_top_block_only() {
+        let parsed = parse_script_descriptions(
+            "\u{feff}#!/usr/bin/env python\n# Description: Align things.\n# Description x_surface: Align to outside the active object bounds.\n#   description X_GEO : Align origin to the active object.\n\nimport bpy\n# Description y_geo: ignored after code\n",
+        );
+        assert_eq!(parsed.owner.as_deref(), Some("Align things."));
+        assert_eq!(parsed.slots.get("x_surface").map(String::as_str), Some("Align to outside the active object bounds."));
+        assert_eq!(parsed.slots.get("x_geo").map(String::as_str), Some("Align origin to the active object."));
+        assert!(!parsed.slots.contains_key("y_geo"));
+        let vbs = parse_script_descriptions("' Description: Save a screenshot to the selected folder, right-click to edit.\r\nOption Explicit\r\n");
+        assert_eq!(vbs.owner.as_deref(), Some("Save a screenshot to the selected folder, right-click to edit."));
+        assert!(parse_script_descriptions("# Descriptions: no\n").owner.is_none());
     }
 }

@@ -424,6 +424,11 @@ fn main() {
             if let Err(error) = retire_old_flowcell_content_on_startup() {
                 append_flowcell_local_log("themes.log", &format!("Retired themes and skins will be removed on next startup: {error}"));
             }
+            match button_state::refresh_button_descriptions_from_scripts_on_startup() {
+                Ok(0) => {}
+                Ok(count) => append_flowcell_local_log("button_descriptions.log", &format!("Updated {count} Button descriptions from their scripts.")),
+                Err(error) => append_flowcell_local_log("button_descriptions.log", &format!("Button descriptions will be read from their scripts on next startup: {error}")),
+            }
             start_flowcell_backend().map_err(std::io::Error::other)?;
 
             #[cfg(windows)]

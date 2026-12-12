@@ -1,4 +1,4 @@
-# Description: Set Blender UI theme and HDRI values, plus a fixed viewport picture with Blender's native grid.
+# Description: Open the Blender-owned Theme page for UI colors, Place Picture, grid, and HDRI controls.
 
 
 

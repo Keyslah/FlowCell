@@ -1,4 +1,4 @@
-# Description: Save Blender in place or create a safely named project from the Save Blender page.
+# Description: Save the current Blender file or create a named project with optional Setup Organization.
 from __future__ import annotations
 
 import os

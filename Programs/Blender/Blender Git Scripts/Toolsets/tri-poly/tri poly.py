@@ -1,4 +1,12 @@
-# Description: Create triangle and regular polygon prism shapes from a compact Tri & Poly tool set.
+# Description: Triangular and polygonal prisms.
+# Description triangle_equilateral: Equilateral triangular prism.
+# Description triangle_isosceles: Isosceles triangular prism.
+# Description triangle_50: Triangular prism with the specified apex angle.
+# Description triangle_right: Right triangular prism.
+# Description triangle_scalene: Scalene triangular prism.
+# Description polygon_create: Regular polygon prism.
+# Description angle_input: Triangular prism apex angle.
+# Description sides_input: Number of polygon sides.
 
 
 from __future__ import annotations

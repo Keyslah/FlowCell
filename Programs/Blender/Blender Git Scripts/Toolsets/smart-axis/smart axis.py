@@ -1,4 +1,9 @@
-# Description: Smart Axis Lock stores selected object bounds, cycles pinned axis sides, and can run live while scaling.
+# Description: Pin object bounds while scaling.
+# Description baseline: Store the current bounds as the Smart Axis baseline.
+# Description cycle_x: Cycle the X-axis pins.
+# Description cycle_y: Cycle the Y-axis pins.
+# Description cycle_z: Cycle the Z-axis pins.
+# Description toggle_live: Toggle Smart Axis live pinning.
 
 
 

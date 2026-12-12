@@ -1,4 +1,4 @@
-' Description: Hidden launcher for Screenshots screenshots.
+' Description: Save a screenshot to the selected folder, right-click to edit.
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 
