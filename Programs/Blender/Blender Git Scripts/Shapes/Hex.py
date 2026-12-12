@@ -1,4 +1,4 @@
-# Description: Low-poly hexagonal prism
+# Description: Create a hexagon by default (6 sides). Shift-click prompts for the number of sides (minimum 3).
 
 import math
 

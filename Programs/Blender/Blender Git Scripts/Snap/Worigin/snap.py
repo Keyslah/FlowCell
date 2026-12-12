@@ -1,4 +1,4 @@
-# Description: Snap selected Blender objects or the 3D cursor from FlowCell snap buttons.
+# Description: Move the 3D cursor to the world origin.
 
 import bpy
 from mathutils import Vector

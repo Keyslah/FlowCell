@@ -1,6 +1,6 @@
 // FlowCell Layers Builder catalog source.
 // This document-global action does not depend on Layer Tree highlights.
-// Description: Record the current layer lock states as the baseline.
+// Description: Baseline of locked layers
 
 #target illustrator
 

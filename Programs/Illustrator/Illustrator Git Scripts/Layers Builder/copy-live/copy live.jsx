@@ -2,7 +2,7 @@
 // Uses Illustrator's current artwork selection; no Layer Tree highlight is required.
 #target illustrator
 
-// Description: Copy the selected item into a new Live sublayer.
+// Description: Runs 15 Copy Selected To New Live Sublayer.
 (function () {
     var ROOT_LIVE = "Live";
 

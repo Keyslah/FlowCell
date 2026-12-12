@@ -1,6 +1,6 @@
 // FlowCell Layers Builder catalog source.
 // This document-global action does not depend on Layer Tree highlights.
-// Description: Remove empty sublayers from the active layer structure.
+// Description: Delete Empty Sublayers.
 
 #target illustrator
 

@@ -1,4 +1,4 @@
-# Description: Restore selected stored objects to their source collections; snapshots swap places with the current original and hide it.
+# Description: Restore selected snapshot, trash, or archive objects to their source collections and move the current original to Trash first.
 
 from __future__ import annotations
 

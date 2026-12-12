@@ -1,5 +1,5 @@
 //@target illustrator
-// Description: Open FlowCell Illustrator rotate controls for transform and radial distribution.
+// Description: Rotate a selection or distribute rotated copies around an artboard or anchor pivot.
 
 (function () {
     function findProgramRoot() {

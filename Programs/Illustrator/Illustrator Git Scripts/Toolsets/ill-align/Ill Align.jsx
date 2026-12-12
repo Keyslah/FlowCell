@@ -1,5 +1,5 @@
 //@target illustrator
-// Description: Open FlowCell Illustrator anchor alignment controls using visibleBounds.
+// Description: Align Illustrator selections to the FlowCell anchor or active artboard.
 
 (function () {
     function findProgramRoot() {

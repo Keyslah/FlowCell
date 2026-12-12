@@ -1,6 +1,6 @@
 #target illustrator
 
-// Description: Move selected microscopic objects into Trash > vacuum bin.
+// Description: Move selected objects smaller than 0.1 mm in both visible X and Y into Trash > vacuum bin; no artwork is deleted.
 (function () {
     var ROOT_TRASH = "Trash";
     var VACUUM_BIN = "vacuum bin";

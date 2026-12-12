@@ -1,6 +1,6 @@
 // FlowCell Layers Builder catalog source.
 // This global initializer does not depend on Layer Tree highlights.
-// Description: Create and order the Live, Snapshots, 3D, Trash, and Archive root layers.
+// Description: Creates Live Snapshots Trash Archive layers. Visible layers go to Live layer
 
 #target illustrator
 

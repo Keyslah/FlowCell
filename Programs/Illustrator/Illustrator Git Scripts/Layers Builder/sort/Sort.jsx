@@ -1,6 +1,6 @@
 // FlowCell Layers Builder catalog source.
 // This document-global action does not depend on Layer Tree highlights.
-// Description: Sort top-level layers into Live, Snapshots, and Trash.
+// Description: Runs 08 Sort Layers Into Live Snapshots Trash.
 #target illustrator
 
 /*

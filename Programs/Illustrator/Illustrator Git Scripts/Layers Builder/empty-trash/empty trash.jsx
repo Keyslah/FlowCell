@@ -1,6 +1,6 @@
 // FlowCell Layers Builder catalog source.
 // This document-global action does not depend on Layer Tree highlights.
-// Description: Delete all contents currently stored in Trash.
+// Description: Empty Trash
 
 
 #target illustrator

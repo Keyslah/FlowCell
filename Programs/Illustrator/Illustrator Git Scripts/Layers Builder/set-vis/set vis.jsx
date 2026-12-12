@@ -1,6 +1,6 @@
 // FlowCell Layers Builder catalog source.
 // This document-global action does not depend on Layer Tree highlights.
-// Description: Restore layer visibility from the saved baseline.
+// Description: Go back to baseline visibility
 
 #target illustrator
 

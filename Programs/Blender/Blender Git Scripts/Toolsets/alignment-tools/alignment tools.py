@@ -1,19 +1,19 @@
 # Description: Selected objects go to the active-object min, center, max, surface, and origin alignment.
-# Description z_min: Align Z minimum to the active object; Shift: world origin; Control: 3D cursor.
-# Description z_center: Center Z bounds; Alt: align object origins to the active origin. Shift: world; Control: cursor.
-# Description z_max: Align Z maximum to the active object; Shift: world origin; Control: 3D cursor.
-# Description z_surface: Align to outside the active object bounds.
-# Description z_geo: Align origin to the active object.
-# Description y_min: Align Y minimum to the active object; Shift: world origin; Control: 3D cursor.
-# Description y_center: Center Y bounds; Alt: align object origins to the active origin. Shift: world; Control: cursor.
-# Description y_max: Align Y maximum to the active object; Shift: world origin; Control: 3D cursor.
-# Description y_surface: Align to outside the active object bounds.
-# Description y_geo: Align origin to the active object.
 # Description x_min: Align X minimum to the active object; Shift: world origin; Control: 3D cursor.
 # Description x_center: Center X bounds; Alt: align object origins to the active origin. Shift: world; Control: cursor.
 # Description x_max: Align X maximum to the active object; Shift: world origin; Control: 3D cursor.
 # Description x_surface: Align to outside the active object bounds.
 # Description x_geo: Align origin to the active object.
+# Description y_min: Align Y minimum to the active object; Shift: world origin; Control: 3D cursor.
+# Description y_center: Center Y bounds; Alt: align object origins to the active origin. Shift: world; Control: cursor.
+# Description y_max: Align Y maximum to the active object; Shift: world origin; Control: 3D cursor.
+# Description y_surface: Align to outside the active object bounds.
+# Description y_geo: Align origin to the active object.
+# Description z_min: Align Z minimum to the active object; Shift: world origin; Control: 3D cursor.
+# Description z_center: Center Z bounds; Alt: align object origins to the active origin. Shift: world; Control: cursor.
+# Description z_max: Align Z maximum to the active object; Shift: world origin; Control: 3D cursor.
+# Description z_surface: Align to outside the active object bounds.
+# Description z_geo: Align origin to the active object.
 # Description center_everything: Center the selection to the active object across all axes. Shift: world origin; Control: 3D cursor.
 # Description center_xy: Center selected objects on the active object in X and Y without changing Z.
 
